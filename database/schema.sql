@@ -325,6 +325,8 @@ CREATE TABLE IF NOT EXISTS sync_outbox (
  lease_token TEXT,
  lease_until TEXT,
  acknowledged_at TEXT,
+ receiver_receipt_json TEXT,
+ receiver_receipt_sha256 TEXT CHECK(receiver_receipt_sha256 IS NULL OR length(receiver_receipt_sha256)=64),
  last_error TEXT NOT NULL DEFAULT '',
  UNIQUE(aggregate_type,aggregate_id,aggregate_version)
 );

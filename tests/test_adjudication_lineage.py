@@ -92,7 +92,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudication_claim_snapshots").fetchone()[0], 0)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_claim_snapshots'").fetchone())
 
-    def test_schema_v6_database_migrates_to_v7_without_losing_records(self):
+    def test_schema_v6_database_migrates_to_v8_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "v6.sqlite"
             schema = SCHEMA.read_text(encoding="utf-8")

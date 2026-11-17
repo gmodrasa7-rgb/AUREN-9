@@ -47,6 +47,20 @@ CREATE TABLE IF NOT EXISTS change_events (
 );
 CREATE TRIGGER IF NOT EXISTS change_events_no_update BEFORE UPDATE ON change_events BEGIN SELECT RAISE(ABORT,'change_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS change_events_no_delete BEFORE DELETE ON change_events BEGIN SELECT RAISE(ABORT,'change_events is append-only'); END;
+CREATE TABLE IF NOT EXISTS ingestion_runs (
+ run_id TEXT PRIMARY KEY, provider TEXT NOT NULL, query TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('RUNNING','SUCCEEDED','PARTIAL','FAILED')),
+ requested_limit INTEGER NOT NULL, fetched_count INTEGER NOT NULL DEFAULT 0, inserted_count INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+ started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS source_candidates (
+ candidate_id TEXT PRIMARY KEY, provider TEXT NOT NULL, provider_id TEXT NOT NULL, doi TEXT, title TEXT NOT NULL, landing_url TEXT NOT NULL,
+ published_at TEXT, authors TEXT NOT NULL DEFAULT '', abstract TEXT NOT NULL DEFAULT '', raw_json TEXT NOT NULL,
+ review_status TEXT NOT NULL DEFAULT 'PENDING' CHECK(review_status IN ('PENDING','ACCEPTED','REJECTED','DUPLICATE')),
+ discovered_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(provider,provider_id)
+);
+CREATE INDEX IF NOT EXISTS idx_candidates_status ON source_candidates(review_status);
+CREATE INDEX IF NOT EXISTS idx_candidates_doi ON source_candidates(doi);
 CREATE VIRTUAL TABLE IF NOT EXISTS research_fts USING fts5(entity_type UNINDEXED,entity_id UNINDEXED,title,body,tokenize='unicode61');
 CREATE TRIGGER IF NOT EXISTS claims_ai AFTER INSERT ON claims BEGIN INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('claim',new.claim_id,'',new.claim_text || ' ' || new.scope); END;
 CREATE TRIGGER IF NOT EXISTS claims_ad AFTER DELETE ON claims BEGIN DELETE FROM research_fts WHERE entity_type='claim' AND entity_id=old.claim_id; END;
@@ -57,4 +71,5 @@ CREATE TRIGGER IF NOT EXISTS sources_au AFTER UPDATE ON sources BEGIN DELETE FRO
 CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memory_items BEGIN INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('memory',new.memory_id,new.title,new.body); END;
 CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memory_items BEGIN DELETE FROM research_fts WHERE entity_type='memory' AND entity_id=old.memory_id; END;
 CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memory_items BEGIN DELETE FROM research_fts WHERE entity_type='memory' AND entity_id=old.memory_id; INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('memory',new.memory_id,new.title,new.body); END;
-INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(1,'Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation, append-only events and FTS5');
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(1,'Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5');
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(2,'Add bounded source discovery candidates and ingestion run audit records');

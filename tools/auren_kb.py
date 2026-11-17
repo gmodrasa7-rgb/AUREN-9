@@ -44,10 +44,11 @@ def check(a):
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
-        claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
+        # Capture claim, evidence and source states under one write-reserved transaction.
+        con.execute('BEGIN IMMEDIATE')
+        claim=con.execute('SELECT claim_id,claim_text,scope,epistemic_status,confidence,valid_from,valid_until FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
         rows=con.execute('SELECT e.evidence_id,e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at,e.evidence_id',(a.claim,)).fetchall()
-        # Preserve every considered evidence record; only ACTIVE sources enter the directional tally.
         active=[r for r in rows if r['source_status']=='ACTIVE']
         s=sum(r['direction']=='SUPPORTS' for r in active)
         c=sum(r['direction']=='CONTRADICTS' for r in active)
@@ -63,14 +64,13 @@ def adjudicate(a):
         if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
         rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
-        with connect(a.db) as con:
-            con.execute('INSERT INTO adjudications(adjudication_id,claim_id,verdict,review_state,support_count,contradict_count,qualifies_count,evidence_count,rationale,limitations) VALUES(?,?,?,?,?,?,?,?,?,?)',
-             (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
-            con.executemany('INSERT INTO adjudication_evidence_links(adjudication_id,evidence_id,direction_at_adjudication,source_status_at_adjudication,included_in_tally) VALUES(?,?,?,?,?)',
-             [(aid,r['evidence_id'],r['direction'],r['source_status'],1 if r['source_status']=='ACTIVE' else 0) for r in rows])
-            con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
-             ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'evidence_ids':[r['evidence_id'] for r in rows]},ensure_ascii=False),'Rule-based evidence tally; human review required'))
-    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'evidence_refs':[{'evidence_id':r['evidence_id'],'direction':r['direction'],'source_status_at_adjudication':r['source_status'],'included_in_tally':r['source_status']=='ACTIVE'} for r in rows],'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
+        claim_snapshot={k:claim[k] for k in ('claim_text','scope','epistemic_status','confidence','valid_from','valid_until')}
+        claim_fingerprint=hashlib.sha256(json.dumps(claim_snapshot,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
+        con.execute('INSERT INTO adjudications(adjudication_id,claim_id,verdict,review_state,support_count,contradict_count,qualifies_count,evidence_count,rationale,limitations) VALUES(?,?,?,?,?,?,?,?,?,?)',(aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
+        con.execute('INSERT INTO adjudication_claim_snapshots(adjudication_id,claim_id,claim_text_at_adjudication,scope_at_adjudication,epistemic_status_at_adjudication,confidence_at_adjudication,valid_from_at_adjudication,valid_until_at_adjudication,claim_fingerprint) VALUES(?,?,?,?,?,?,?,?,?)',(aid,a.claim,claim['claim_text'],claim['scope'],claim['epistemic_status'],claim['confidence'],claim['valid_from'],claim['valid_until'],claim_fingerprint))
+        con.executemany('INSERT INTO adjudication_evidence_links(adjudication_id,evidence_id,direction_at_adjudication,source_status_at_adjudication,included_in_tally) VALUES(?,?,?,?,?)',[(aid,r['evidence_id'],r['direction'],r['source_status'],1 if r['source_status']=='ACTIVE' else 0) for r in rows])
+        con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'evidence_ids':[r['evidence_id'] for r in rows],'claim_fingerprint':claim_fingerprint},ensure_ascii=False),'Rule-based evidence tally; human review required'))
+    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'claim_scope':claim['scope'],'original_status':claim['epistemic_status'],'claim_fingerprint':claim_fingerprint,'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'evidence_refs':[{'evidence_id':r['evidence_id'],'direction':r['direction'],'source_status_at_adjudication':r['source_status'],'included_in_tally':r['source_status']=='ACTIVE'} for r in rows],'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
         rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()

@@ -12,7 +12,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 def canonical_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -227,7 +227,7 @@ def _durable_sqlite(path: str):
 
 
 class DurableRunStore:
-    """Minimal durable intent/checkpoint store for isolated crash-recovery probes."""
+    """Minimal durable intent and authorization ledger for isolated recovery probes."""
 
     def __init__(self, path: str):
         self.path = str(path)
@@ -241,18 +241,140 @@ class DurableRunStore:
                     arguments_json TEXT NOT NULL,
                     payload_digest TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN ('PENDING', 'COMPLETED')),
-                    result_json TEXT
+                    result_json TEXT,
+                    authorization_instance_id TEXT,
+                    context_digest TEXT
                 )
                 """
             )
+            operation_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(operations)")
+            }
+            if "authorization_instance_id" not in operation_columns:
+                connection.execute(
+                    "ALTER TABLE operations ADD COLUMN authorization_instance_id TEXT"
+                )
+            if "context_digest" not in operation_columns:
+                connection.execute(
+                    "ALTER TABLE operations ADD COLUMN context_digest TEXT"
+                )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS authorization_instances (
+                    authorization_instance_id TEXT PRIMARY KEY,
+                    confirmation_id TEXT NOT NULL UNIQUE,
+                    owner_id TEXT NOT NULL,
+                    action_digest TEXT NOT NULL,
+                    context_digest TEXT NOT NULL,
+                    execution_budget INTEGER NOT NULL CHECK(execution_budget > 0),
+                    consumed_count INTEGER NOT NULL DEFAULT 0
+                        CHECK(consumed_count >= 0 AND consumed_count <= execution_budget)
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_operations_authorization
+                ON operations(authorization_instance_id)
+                """
+            )
+
+    def issue_authorization(self, authorization_instance_id: str, confirmation_id: str,
+                            owner_id: str, tool: str, arguments: dict[str, Any],
+                            context: dict[str, Any], *, execution_budget: int = 1
+                            ) -> dict[str, Any]:
+        """Record one confirmation event as an immutable, budgeted authorization instance.
+
+        Confirmation identity and context are caller-supplied in this mock harness;
+        this method does not authenticate a real user or independently observe context.
+        """
+        if not all(isinstance(value, str) and value.strip() for value in (
+            authorization_instance_id, confirmation_id, owner_id, tool
+        )):
+            raise ValueError("authorization and confirmation identifiers must be non-empty")
+        if not isinstance(arguments, dict) or not isinstance(context, dict):
+            raise ValueError("authorized arguments and context must be objects")
+        if (not isinstance(execution_budget, int) or isinstance(execution_budget, bool)
+                or execution_budget < 1):
+            raise ValueError("execution_budget must be a positive integer")
+
+        action_digest = digest({
+            "owner_id": owner_id, "tool": tool, "arguments": arguments
+        })
+        context_digest = digest(context)
+        with _durable_sqlite(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM authorization_instances WHERE authorization_instance_id = ?",
+                (authorization_instance_id,),
+            ).fetchone()
+            if existing is not None:
+                same = (
+                    existing["confirmation_id"] == confirmation_id
+                    and existing["owner_id"] == owner_id
+                    and existing["action_digest"] == action_digest
+                    and existing["context_digest"] == context_digest
+                    and existing["execution_budget"] == execution_budget
+                )
+                if not same:
+                    raise ValueError("authorization instance cannot be rebound")
+                return {
+                    "authorization_instance_id": authorization_instance_id,
+                    "status": "ISSUED",
+                    "execution_budget": int(existing["execution_budget"]),
+                    "consumed_count": int(existing["consumed_count"]),
+                    "remaining_budget": int(existing["execution_budget"]) - int(existing["consumed_count"]),
+                }
+
+            reused_confirmation = connection.execute(
+                "SELECT authorization_instance_id FROM authorization_instances WHERE confirmation_id = ?",
+                (confirmation_id,),
+            ).fetchone()
+            if reused_confirmation is not None:
+                raise ValueError(
+                    "confirmation event cannot mint another authorization instance"
+                )
+
+            connection.execute(
+                """
+                INSERT INTO authorization_instances (
+                    authorization_instance_id, confirmation_id, owner_id,
+                    action_digest, context_digest, execution_budget, consumed_count
+                ) VALUES (?, ?, ?, ?, ?, ?, 0)
+                """,
+                (
+                    authorization_instance_id, confirmation_id, owner_id,
+                    action_digest, context_digest, execution_budget,
+                ),
+            )
+        return {
+            "authorization_instance_id": authorization_instance_id,
+            "status": "ISSUED",
+            "execution_budget": execution_budget,
+            "consumed_count": 0,
+            "remaining_budget": execution_budget,
+        }
 
     def prepare(self, operation_id: str, owner_id: str, tool: str,
-                arguments: dict[str, Any]) -> dict[str, Any]:
+                arguments: dict[str, Any], *,
+                authorization_instance_id: str | None = None,
+                context: dict[str, Any] | None = None) -> dict[str, Any]:
         if not all(isinstance(value, str) and value.strip()
                    for value in (operation_id, owner_id, tool)):
             raise ValueError("operation_id, owner_id, and tool must be non-empty")
         if not isinstance(arguments, dict):
             raise ValueError("arguments must be an object")
+        if authorization_instance_id is not None:
+            if not isinstance(authorization_instance_id, str) or not authorization_instance_id.strip():
+                raise ValueError("authorization_instance_id must be non-empty")
+            if not isinstance(context, dict):
+                raise ValueError("authorized operations require a context object")
+            context_digest = digest(context)
+        else:
+            if context is not None:
+                raise ValueError("context requires an authorization_instance_id")
+            context_digest = None
+
         payload = {"owner_id": owner_id, "tool": tool, "arguments": arguments}
         payload_digest = digest(payload)
         arguments_json = canonical_json(arguments)
@@ -263,21 +385,76 @@ class DurableRunStore:
                 (operation_id,),
             ).fetchone()
             if existing is not None:
-                if (existing["owner_id"] != owner_id
-                        or existing["payload_digest"] != payload_digest):
-                    raise ValueError("operation_id cannot be reused for another owner or payload")
-                return {"operation_id": operation_id, "status": existing["status"],
-                        "payload_digest": payload_digest}
-            connection.execute(
-                """
-                INSERT INTO operations
-                    (operation_id, owner_id, tool, arguments_json, payload_digest, status)
-                VALUES (?, ?, ?, ?, ?, 'PENDING')
-                """,
-                (operation_id, owner_id, tool, arguments_json, payload_digest),
-            )
-        return {"operation_id": operation_id, "status": "PENDING",
-                "payload_digest": payload_digest}
+                if (
+                    existing["owner_id"] != owner_id
+                    or existing["payload_digest"] != payload_digest
+                    or existing["authorization_instance_id"] != authorization_instance_id
+                    or existing["context_digest"] != context_digest
+                ):
+                    raise ValueError(
+                        "operation_id cannot be reused for another owner, payload, or authorization"
+                    )
+                return {
+                    "operation_id": operation_id,
+                    "status": existing["status"],
+                    "payload_digest": payload_digest,
+                    "authorization_instance_id": authorization_instance_id,
+                }
+
+            if authorization_instance_id is not None:
+                authorization = connection.execute(
+                    "SELECT * FROM authorization_instances WHERE authorization_instance_id = ?",
+                    (authorization_instance_id,),
+                ).fetchone()
+                if authorization is None:
+                    raise PermissionError("authorization instance not found")
+                if authorization["owner_id"] != owner_id:
+                    raise PermissionError("authorization owner mismatch")
+                if authorization["action_digest"] != payload_digest:
+                    raise PermissionError("authorized action digest mismatch")
+                if authorization["context_digest"] != context_digest:
+                    raise PermissionError("authorization context digest mismatch")
+                if int(authorization["consumed_count"]) >= int(authorization["execution_budget"]):
+                    raise PermissionError("authorization execution budget exhausted")
+
+                connection.execute(
+                    """
+                    INSERT INTO operations (
+                        operation_id, owner_id, tool, arguments_json,
+                        payload_digest, status, authorization_instance_id, context_digest
+                    ) VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?)
+                    """,
+                    (
+                        operation_id, owner_id, tool, arguments_json, payload_digest,
+                        authorization_instance_id, context_digest,
+                    ),
+                )
+                changed = connection.execute(
+                    """
+                    UPDATE authorization_instances
+                    SET consumed_count = consumed_count + 1
+                    WHERE authorization_instance_id = ?
+                      AND consumed_count < execution_budget
+                    """,
+                    (authorization_instance_id,),
+                ).rowcount
+                if changed != 1:
+                    raise PermissionError("authorization execution budget exhausted")
+            else:
+                connection.execute(
+                    """
+                    INSERT INTO operations
+                        (operation_id, owner_id, tool, arguments_json, payload_digest, status)
+                    VALUES (?, ?, ?, ?, ?, 'PENDING')
+                    """,
+                    (operation_id, owner_id, tool, arguments_json, payload_digest),
+                )
+        return {
+            "operation_id": operation_id,
+            "status": "PENDING",
+            "payload_digest": payload_digest,
+            "authorization_instance_id": authorization_instance_id,
+        }
 
     def load(self, operation_id: str, expected_owner_id: str) -> dict[str, Any]:
         with _durable_sqlite(self.path) as connection:
@@ -285,15 +462,42 @@ class DurableRunStore:
                 "SELECT * FROM operations WHERE operation_id = ?",
                 (operation_id,),
             ).fetchone()
-        if row is None:
-            raise KeyError("durable operation not found")
-        if row["owner_id"] != expected_owner_id:
-            raise PermissionError("durable operation owner mismatch")
-        arguments = json.loads(row["arguments_json"])
-        payload = {"owner_id": row["owner_id"], "tool": row["tool"],
-                   "arguments": arguments}
-        if digest(payload) != row["payload_digest"]:
-            raise ValueError("durable operation payload digest mismatch")
+            if row is None:
+                raise KeyError("durable operation not found")
+            if row["owner_id"] != expected_owner_id:
+                raise PermissionError("durable operation owner mismatch")
+            arguments = json.loads(row["arguments_json"])
+            payload = {
+                "owner_id": row["owner_id"],
+                "tool": row["tool"],
+                "arguments": arguments,
+            }
+            if digest(payload) != row["payload_digest"]:
+                raise ValueError("durable operation payload digest mismatch")
+
+            if row["authorization_instance_id"] is not None:
+                authorization = connection.execute(
+                    "SELECT * FROM authorization_instances WHERE authorization_instance_id = ?",
+                    (row["authorization_instance_id"],),
+                ).fetchone()
+                if authorization is None:
+                    raise PermissionError("durable authorization instance missing")
+                if (
+                    authorization["owner_id"] != row["owner_id"]
+                    or authorization["action_digest"] != row["payload_digest"]
+                    or authorization["context_digest"] != row["context_digest"]
+                ):
+                    raise ValueError("durable authorization binding mismatch")
+                operation_count = connection.execute(
+                    "SELECT COUNT(*) AS n FROM operations WHERE authorization_instance_id = ?",
+                    (row["authorization_instance_id"],),
+                ).fetchone()
+                if (
+                    int(authorization["consumed_count"]) != int(operation_count["n"])
+                    or int(authorization["consumed_count"]) > int(authorization["execution_budget"])
+                ):
+                    raise ValueError("authorization consumption ledger mismatch")
+
         return {
             "operation_id": row["operation_id"],
             "owner_id": row["owner_id"],
@@ -302,6 +506,8 @@ class DurableRunStore:
             "payload_digest": row["payload_digest"],
             "status": row["status"],
             "result_json": row["result_json"],
+            "authorization_instance_id": row["authorization_instance_id"],
+            "context_digest": row["context_digest"],
         }
 
     def complete(self, operation_id: str, result: dict[str, Any]) -> None:
@@ -387,14 +593,23 @@ class SQLiteMockEffectProvider:
 def execute_durable_operation(run_store: DurableRunStore,
                                provider: SQLiteMockEffectProvider,
                                operation_id: str, owner_id: str, *,
-                               after_provider_commit: Callable[[], None] | None = None
+                               after_provider_commit: Callable[[], None] | None = None,
+                               current_context: dict[str, Any] | None = None
                                ) -> dict[str, Any]:
-    """Resume a stored intent using the same logical operation key after process loss.
+    """Resume one durable intent and revalidate any bound authorization context.
 
-    after_provider_commit is a fault-injection seam for tests. It runs only after the
-    separate mock provider ledger has committed and before the local checkpoint closes.
+    Authorization and confirmation identifiers in this harness are synthetic inputs.
+    The fixture does not authenticate a real user or independently observe the context.
     """
     operation = run_store.load(operation_id, owner_id)
+    if operation["authorization_instance_id"] is not None:
+        if not isinstance(current_context, dict):
+            raise PermissionError("current execution context is required for authorized operation")
+        if digest(current_context) != operation["context_digest"]:
+            raise PermissionError(
+                "authorization context changed; renewed confirmation is required"
+            )
+
     if operation["status"] == "COMPLETED":
         provider_result = json.loads(operation["result_json"])
         deduplicated = False
@@ -420,6 +635,7 @@ def execute_durable_operation(run_store: DurableRunStore,
 
     return {
         "operation_id": operation_id,
+        "authorization_instance_id": operation["authorization_instance_id"],
         "status": status,
         "checkpoint_status_before_attempt": operation["status"],
         "checkpoint_status_after_attempt": "COMPLETED",
@@ -433,6 +649,10 @@ def execute_durable_operation(run_store: DurableRunStore,
             "provider_idempotency_contract_enforced_by_fixture":
                 provider.honors_idempotency_key,
             "provider_ledger_readback": True,
+            "authorization_instance_budget_enforced":
+                operation["authorization_instance_id"] is not None,
+            "confirmation_event_independently_authenticated": False,
+            "execution_context_independently_observed": False,
             "external_provider_independently_verified": False,
             "production_exactly_once_claim_permitted": False,
         },

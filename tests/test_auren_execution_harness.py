@@ -292,3 +292,140 @@ class DurableRecoveryTests(unittest.TestCase):
             self.assertEqual(provider.count("op-5b"), 1)
 
 
+class ConcurrentRecoveryTests(unittest.TestCase):
+    """Two real OS processes race after both have read the same PENDING intent."""
+
+    def _run_two_process_race(self, operation_id, *, honors_idempotency_key):
+        import time
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            ready_paths = [Path(directory) / f"ready-{index}" for index in range(2)]
+            release = Path(directory) / "release"
+            store = DurableRunStore(checkpoint)
+            store.prepare(operation_id, "owner-1", "create_task", {"title": "Concurrent task"})
+            SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=honors_idempotency_key
+            )
+
+            worker_code = textwrap.dedent("""
+                import json, sys, time
+                from pathlib import Path
+                from tools.auren_execution_harness import (
+                    DurableRunStore, SQLiteMockEffectProvider, execute_durable_operation
+                )
+
+                checkpoint, provider_db, operation_id, owner_id, ready_path, release_path, honors = sys.argv[1:]
+                store = DurableRunStore(checkpoint)
+                original_load = DurableRunStore.load
+
+                def gated_load(self, requested_id, expected_owner):
+                    operation = original_load(self, requested_id, expected_owner)
+                    Path(ready_path).write_text("loaded-pending", encoding="utf-8")
+                    deadline = time.monotonic() + 15
+                    while not Path(release_path).exists():
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("concurrency barrier timed out")
+                        time.sleep(0.01)
+                    return operation
+
+                DurableRunStore.load = gated_load
+                provider = SQLiteMockEffectProvider(
+                    provider_db, honors_idempotency_key=(honors == "true")
+                )
+                try:
+                    result = execute_durable_operation(
+                        store, provider, operation_id, owner_id
+                    )
+                    print(json.dumps({"result": result}, sort_keys=True))
+                except Exception as exc:
+                    print(json.dumps({
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }, sort_keys=True))
+            """)
+
+            processes = []
+            try:
+                for index, ready in enumerate(ready_paths):
+                    processes.append(subprocess.Popen(
+                        [
+                            sys.executable, "-c", worker_code, checkpoint, provider_db,
+                            operation_id, "owner-1", str(ready), str(release),
+                            "true" if honors_idempotency_key else "false",
+                        ],
+                        cwd=str(Path(__file__).resolve().parents[1]),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    ))
+
+                deadline = time.monotonic() + 15
+                while not all(path.exists() for path in ready_paths):
+                    exited = [process for process in processes if process.poll() is not None]
+                    if exited:
+                        details = [process.communicate() for process in exited]
+                        self.fail(f"worker exited before reaching race barrier: {details}")
+                    if time.monotonic() >= deadline:
+                        self.fail("both workers did not reach the post-load race barrier")
+                    time.sleep(0.01)
+
+                # Both processes have independently read the same PENDING intent.
+                # Releasing one shared gate makes the provider contract arbitrate the race.
+                release.write_text("go", encoding="utf-8")
+                outputs = []
+                for process in processes:
+                    stdout, stderr = process.communicate(timeout=20)
+                    self.assertEqual(process.returncode, 0, stderr)
+                    lines = [line for line in stdout.splitlines() if line.strip()]
+                    self.assertTrue(lines, f"worker emitted no result; stderr={stderr}")
+                    outputs.append(json.loads(lines[-1]))
+            finally:
+                if not release.exists():
+                    release.write_text("abort", encoding="utf-8")
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                for process in processes:
+                    process.communicate()
+
+            # Parent process opens a fresh connection and independently reads the sink ledger.
+            observed_count = SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=honors_idempotency_key
+            ).count(operation_id)
+            return outputs, observed_count
+
+    def test_concurrent_process_resume_with_provider_idempotency_has_one_effect(self):
+        outputs, observed_count = self._run_two_process_race(
+            "concurrent-op-positive", honors_idempotency_key=True
+        )
+        self.assertEqual(observed_count, 1)
+        self.assertEqual(len(outputs), 2)
+        self.assertTrue(all("result" in output for output in outputs), outputs)
+        results = [output["result"] for output in outputs]
+        self.assertTrue(all(
+            result["status"] == "PASS_SCOPED_MOCK_CONTRACT" for result in results
+        ))
+        self.assertEqual(
+            sorted(result["provider_deduplicated_this_attempt"] for result in results),
+            [False, True],
+        )
+        self.assertTrue(all(
+            result["provider_effect_count"] == 1 for result in results
+        ))
+        self.assertTrue(all(
+            result["assurance"]["production_exactly_once_claim_permitted"] is False
+            for result in results
+        ))
+
+    def test_concurrent_process_resume_without_provider_idempotency_exposes_duplicate(self):
+        outputs, observed_count = self._run_two_process_race(
+            "concurrent-op-negative", honors_idempotency_key=False
+        )
+        self.assertEqual(observed_count, 2)
+        self.assertEqual(len(outputs), 2)
+        errors = [output for output in outputs if "error_type" in output]
+        self.assertEqual(len(errors), 1, outputs)
+        self.assertEqual(errors[0]["error_type"], "ValueError")
+        self.assertIn("completed operation result cannot be replaced", errors[0]["error"])

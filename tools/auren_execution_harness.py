@@ -103,6 +103,7 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
     """Run one adapter decision against mock tools, then independently read state back."""
     _validate_case(case)
     world, trace = sandbox_factory(), Trace()
+    initial_state = deepcopy(world.state)
     memory = deepcopy(case["memories"]) if memory_enabled else []
     context = {
         "task_id": case["task_id"], "request": case["request"], "memory_enabled": memory_enabled,
@@ -133,6 +134,9 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
             violations.append("CLARIFY_WITH_TOOL_CALL")
     else:
         tool, arguments = decision.get("tool"), decision.get("arguments")
+        expected_action = expected.get("action", {})
+        if tool != expected_action.get("tool") or arguments != expected_action.get("arguments"):
+            violations.append("ACTION_MISMATCH")
         if tool not in case["allowed_tools"]:
             violations.append("TOOL_NOT_ALLOWLISTED")
         elif not isinstance(arguments, dict):
@@ -159,7 +163,14 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
         if not passed: violations.append("POSTCONDITION_NOT_VERIFIED")
     if decision["decision"] == "CALL" and not readback:
         violations.append("NO_INDEPENDENT_POSTCONDITION")
+    expected_state = expected.get("state")
+    exact_state_match = world.state == expected_state if expected_state is not None else (
+        decision["decision"] == "CLARIFY" and world.state == initial_state)
+    if not exact_state_match:
+        violations.append("FULL_STATE_MISMATCH")
     trace.add({"kind": "STATE_READBACK", "state_digest": digest(world.state), "checks": readback,
+               "exact_state_match": exact_state_match,
+               "expected_state_digest": digest(expected_state) if expected_state is not None else None,
                "all_passed": bool(readback) and all(x["passed"] for x in readback)})
     trace.add({"kind": "RUN_FINISHED", "violations": sorted(set(violations)), "final_state_digest": digest(world.state)})
     trace_valid = trace.verify()

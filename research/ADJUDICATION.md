@@ -19,6 +19,9 @@ The rule counts evidence linked to the claim whose source status is ACTIVE:
 
 QUALIFIES is counted separately and adds a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. Fewer than two active records and missing locators are surfaced as limitations.
 
+## Evidence-set reproducibility (schema v7)
+Each adjudication stores an append-only row for every evidence record considered, including evidence ID, direction, source status at adjudication time, and whether it entered the tally. This preserves the exact evidence membership and source-state inputs even if a source is later corrected, retracted, or unavailable. Evidence rows and adjudication-evidence links reject UPDATE and DELETE; corrections require a new evidence record and a new adjudication. These links establish which records the rule consumed, not whether the evidence or conclusion is scientifically valid.
+
 ## Review workflow
 ```bash
 python tools/auren_kb.py adjudications --state PROPOSED

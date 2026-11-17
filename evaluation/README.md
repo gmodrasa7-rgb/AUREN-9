@@ -28,3 +28,8 @@ Measure before optimizing. Maintain a versioned, representative test set and com
 - latency and cost per accepted research record
 
 Do not invent target values before establishing a baseline. Report sample size, test conditions, confidence intervals where feasible, and regressions.
+
+
+## Capability retention gate
+
+A deterministic evaluator is available at `tools/auren_capability_eval.py`. It compares paired existing tasks, reports per-family regressions, evaluates held-out transfer, and checks explicit cost/latency limits and exact benchmark-context identifiers. It never promotes automatically. See [CAPABILITY_RETENTION.md](CAPABILITY_RETENTION.md) for the input contract, decision semantics, usage, and limitations.

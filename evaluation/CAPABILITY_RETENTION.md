@@ -1,0 +1,65 @@
+# Capability retention evaluation
+
+Status: IMPLEMENTED AS A LOCAL EVALUATOR; empirical benchmark evidence is not supplied by this repository.
+
+## Purpose
+
+Compare a candidate against a baseline without allowing new-task gains to conceal losses on previously passing tasks. The evaluator is deterministic and uses only Python's standard library.
+
+## Inputs
+
+The JSON input has three parts:
+
+- `baseline_results`: non-empty list of prior `EXISTING` tasks.
+- `candidate_results`: the same `EXISTING` task IDs plus at least one `HELD_OUT` transfer task.
+- `metadata`: paired environment/task-set/budget identifiers, generator and evaluator identifiers, independence attestation, and explicit acceptance thresholds.
+
+Every task row requires `task_id`, `family`, `split`, `status`, `cost_usd`, and `latency_ms`. Status is one of `PASS`, `FAIL`, `SKIPPED`, or `UNVERIFIED`. Missing, skipped, or unverified task outcomes do not count as passing evidence.
+
+The baseline and candidate must have exactly matching existing-task IDs and task families. The following context identifiers must match exactly between baseline and candidate:
+- `baseline_environment_snapshot` / `candidate_environment_snapshot`
+- `baseline_taskset_version` / `candidate_taskset_version`
+- `baseline_budget_id` / `candidate_budget_id`
+
+The caller must additionally attest `matched_context_attested: true`. The equality check catches inconsistent identifiers; the attestation itself is not independently authenticated.
+
+## Explicit thresholds
+
+No universal acceptance thresholds are hard-coded. The input must provide:
+- `minimum_heldout_pass_rate` in [0, 1]
+- `max_cost_increase_pct` as a non-negative percentage
+- `max_latency_increase_pct` as a non-negative percentage
+
+These are study-specific policy choices, not scientifically established universal constants. Choose them before inspecting candidate results to reduce threshold cherry-picking.
+
+## Decision semantics
+
+- `HOLD`: any required evidence is missing, an existing baseline-pass task regresses, held-out transfer is insufficient, cost/latency limits are exceeded, context identifiers do not match, or evaluator independence is not attested.
+- `ELIGIBLE_FOR_INDEPENDENT_REVIEW`: every implemented gate passes. This is not approval, deployment authorization, or promotion.
+- `automatic_promotion` and `promotion_eligible` are always false.
+
+Capability retention is calculated only over tasks that passed in the baseline. Regressions are enumerated by task ID and family. Held-out transfer is reported separately. Cost and latency are compared as arithmetic means over matched, observed existing tasks; these summaries can conceal tail latency and subgroup effects, so inspect per-task records as well.
+
+## Evaluator independence
+
+The evaluator requires distinct non-empty `generator_id` and `evaluator_id`, plus `evaluator_independent: true`. These are submitted attestations, not proof of organizational, model, prompt, data, or source independence. A real independent evaluation requires a separately controlled evaluator, blinded candidate identity where feasible, and provenance/read-back of the benchmark and raw results.
+
+## Use
+
+```bash
+python tools/auren_capability_eval.py path/to/evaluation.json
+python tools/auren_capability_eval.py path/to/evaluation.json --output path/to/report.json
+```
+
+## Known limitations
+
+- Does not execute agents or benchmark tasks.
+- Does not verify model identity, environment snapshots, raw logs, cost invoices, wall-clock measurements, or evaluator independence.
+- Does not calculate confidence intervals, statistical power, inter-rater reliability, tail latency, or family-weighted aggregate effects.
+- A task set can be unrepresentative or contaminated; held-out labels alone do not establish external validity.
+- A zero baseline cost/latency with a non-zero candidate value makes the percentage delta undefined and therefore fails closed.
+- No capability improvement or AGI claim follows from passing synthetic unit tests.
+
+## Required next validation
+
+Before using this for a real capability decision, create a frozen, versioned benchmark with task-family coverage, preregistered thresholds, raw execution logs, repeat runs, blinded independent evaluation, and held-out transfer tasks. Keep failures and benchmark revisions in the evidence record.

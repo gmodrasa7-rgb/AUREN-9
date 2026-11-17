@@ -135,7 +135,13 @@ def evaluate_capability_change(payload: dict[str, Any]) -> dict[str, Any]:
         and isinstance(evaluator_id, str) and bool(evaluator_id.strip())
         and generator_id != evaluator_id
     )
-    matched_context = (\n        all(metadata.get(key) for key in REQUIRED_CONTEXT)\n        and metadata.get("baseline_environment_snapshot") == metadata.get("candidate_environment_snapshot")\n        and metadata.get("baseline_taskset_version") == metadata.get("candidate_taskset_version")\n        and metadata.get("baseline_budget_id") == metadata.get("candidate_budget_id")\n        and metadata.get("matched_context_attested") is True\n    )
+    matched_context = (
+        all(metadata.get(key) for key in REQUIRED_CONTEXT)
+        and metadata.get("baseline_environment_snapshot") == metadata.get("candidate_environment_snapshot")
+        and metadata.get("baseline_taskset_version") == metadata.get("candidate_taskset_version")
+        and metadata.get("baseline_budget_id") == metadata.get("candidate_budget_id")
+        and metadata.get("matched_context_attested") is True
+    )
     max_cost_increase = metadata.get("max_cost_increase_pct")
     max_latency_increase = metadata.get("max_latency_increase_pct")
     transfer_threshold = metadata.get("minimum_heldout_pass_rate")

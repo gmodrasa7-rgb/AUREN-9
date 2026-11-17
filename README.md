@@ -7,7 +7,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
 - Adaptive research-session ledger (schema v4): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
-- GitHub Actions CI for unit tests and Python compilation.
+- Capability-retention evaluator: paired existing-task regression checks, held-out transfer, exact environment/task-set/budget matching, independent-evaluator attestation, and cost/latency gates; no automatic promotion.\n- GitHub Actions CI for unit tests, dedicated capability-evaluation tests, and Python compilation.
 
 ## Not implemented
 - Hosted or synchronized database.

@@ -144,4 +144,14 @@ class AdaptiveResearchTests(unittest.TestCase):
   self.assertNotEqual(fp(original),fp('https://example.org/Case?b=2&a=1'))
   self.assertEqual(fp(original),fp('https://example.org/Case?a=1&b=2&utm_source=tracker'))
 
+
+ def test_query_result_counts_reject_new_count_above_total(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Count integrity')['session_id']
+   q=self.run_cli(db,'add-query','--session',sid,'--query','count integrity','--provider','manual')
+   p=subprocess.run([sys.executable,str(TOOL),'finish-query','--query-id',q['query_id'],'--status','EXECUTED','--results','1','--new-results','2','--db',str(db)],capture_output=True,text=True)
+   self.assertNotEqual(p.returncode,0)
+   self.assertIn('--new-results cannot exceed --results',p.stderr)
+
 if __name__=='__main__': unittest.main()

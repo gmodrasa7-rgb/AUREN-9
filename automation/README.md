@@ -1,27 +1,27 @@
 # Automation status
 
 ## Implemented
-- Local SQLite schema v2.
-- Manual knowledge-base CLI.
-- Bounded metadata-only OpenAlex and Crossref discovery.
-- Provider/query run audit records and PENDING candidate queue.
-- Provider identifier deduplication and request timeouts.
-- Explicit per-candidate accept/reject controls; DOI duplicates are not re-imported.
-- GitHub Actions CI workflow configured for pushes, pull requests, and manual dispatch.
+- SQLite schema v3 and local knowledge-base CLI.
+- Bounded OpenAlex/Crossref metadata discovery into PENDING candidates.
+- Explicit candidate accept/reject.
+- Rule-based claim-evidence adjudication proposals.
+- Explicit human accept/reject of proposals; no automatic claim-status changes.
+- GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
-- Scheduled research discovery.
-- GPT-based evidence review or claim extraction.
-- Automatic candidate acceptance.
-- MCP server or ChatGPT synchronization.
-- Hosted database or persistent background service.
+- Scheduled discovery.
+- LLM/NLI evidence interpretation.
+- Automatic extraction of claims and evidence from full texts.
+- MCP or ChatGPT synchronization.
+- Hosted database/background service.
 
 ## Safe rollout
-1. Run discovery manually with a narrow query and low result limit.
-2. Review candidate metadata and source quality.
-3. Promote only individually reviewed candidates into formal sources.
-4. Expand mocked API, malformed-response, and retry tests.
-5. Enable scheduled read-only discovery only after CI is observed passing and quota behavior is reviewed.
-6. Keep automated writes, publishing, and merges approval-gated.
+1. Run discovery manually at low volume.
+2. Review source metadata and status.
+3. Link evidence to claims with precise locators.
+4. Generate adjudication proposals and inspect all limitations.
+5. Only then explicitly update claim status with a reason and evidence references.
+6. Add source-independence, study-quality, and benchmark evaluation before any automated decisions.
+7. Keep scheduled execution read-only until rate limits, failure recovery, and database backups are tested.
 
-Do not put API keys or personal email addresses in the repository. Optional credentials belong in environment variables or GitHub Actions secrets.
+Never commit API keys, private emails, or sensitive user data.

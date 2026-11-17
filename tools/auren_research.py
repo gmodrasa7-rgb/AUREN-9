@@ -65,7 +65,12 @@ def record(a):
     rid='res_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
         if not con.execute('SELECT 1 FROM research_sessions WHERE session_id=?',(a.session,)).fetchone(): raise SystemExit('session not found')
-        if a.query_id and not con.execute('SELECT 1 FROM research_queries WHERE query_id=? AND session_id=?',(a.query_id,a.session)).fetchone(): raise SystemExit('query does not belong to session')
+        if a.query_id:
+            query=con.execute('SELECT * FROM research_queries WHERE query_id=? AND session_id=?',(a.query_id,a.session)).fetchone()
+            if not query: raise SystemExit('query does not belong to session')
+            if query['status']!='PLANNED': raise SystemExit('cannot attach results to a completed query; create a new query or use a separate late-arrival workflow')
+            if query['provider']!='all' and a.provider not in (query['provider'],'manual'):
+                raise SystemExit('result provider does not match the query provider')
         old=con.execute('SELECT result_id FROM research_results WHERE session_id=? AND record_fingerprint=?',(a.session,fp)).fetchone()
         if old:
             print(json.dumps({'status':'DUPLICATE','existing_result_id':old['result_id'],'fingerprint':fp},ensure_ascii=False)); return
@@ -89,6 +94,7 @@ def resolve_query(a):
         if not query: raise SystemExit('query not found')
         if query['status'] not in ('FAILED','PARTIAL','SKIPPED'):
             raise SystemExit('only FAILED, PARTIAL, or SKIPPED queries can be resolved')
+        if not a.reason.strip(): raise SystemExit('a non-empty reason is required')
         if con.execute('SELECT 1 FROM research_query_resolutions WHERE query_id=?',(a.query_id,)).fetchone():
             raise SystemExit('query already has a resolution record; preserve it and create a new query attempt')
         replacement=None
@@ -99,6 +105,8 @@ def resolve_query(a):
         if a.resolution=='RETRIED':
             if not replacement or replacement['status']!='EXECUTED':
                 raise SystemExit('RETRIED requires a replacement query in the same session with EXECUTED status')
+            if replacement['query_role']!=query['query_role'] or replacement['provider']!=query['provider']:
+                raise SystemExit('RETRIED requires the same query role and provider; use SUPERSEDED for a changed search strategy')
         elif a.resolution=='NOT_APPLICABLE':
             if query['status']!='SKIPPED':
                 raise SystemExit('NOT_APPLICABLE can resolve only a SKIPPED query')

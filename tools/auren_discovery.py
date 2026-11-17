@@ -48,7 +48,25 @@ def crossref(query,limit,timeout):
     return out
 def canonical_fingerprint(item):
     doi=(item.get('doi') or '').strip().lower().replace('https://doi.org/','').replace('http://doi.org/','')
-    canonical='doi:'+doi if doi else (item.get('url') or '').strip().lower().rstrip('/')
+    if doi:
+        canonical='doi:'+doi
+    else:
+        raw=(item.get('url') or '').strip()
+        try:
+            p=urllib.parse.urlsplit(raw)
+            host=(p.hostname or '').lower()
+            if host:
+                port=f':{p.port}' if p.port else ''
+                kept=[]
+                for part in p.query.split('&') if p.query else []:
+                    key=urllib.parse.unquote_plus(part.split('=',1)[0]).lower()
+                    if key.startswith('utm_') or key in {'fbclid','gclid'}: continue
+                    kept.append(part)
+                canonical=urllib.parse.urlunsplit((p.scheme.lower(),host+port,p.path or '/', '&'.join(kept),''))
+            else:
+                canonical=raw
+        except Exception:
+            canonical=raw
     return hashlib.sha256(canonical.encode()).hexdigest() if canonical else ''
 
 def run(a):

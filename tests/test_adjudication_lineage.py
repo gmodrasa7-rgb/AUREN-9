@@ -86,7 +86,17 @@ class AdjudicationLineageTests(unittest.TestCase):
                     con.execute("INSERT INTO adjudication_evidence_links(adjudication_id,evidence_id,direction_at_adjudication,source_status_at_adjudication,included_in_tally) VALUES(?,?,?,?,?)", (aid,"late-evidence","CONTRADICTS","RETRACTED",0))
             report = run_cli(db, "check")
             self.assertEqual(report["seal_integrity"], "ok")
-            self.assertEqual(report["unsealed_legacy_adjudications"], 0)
+            self.assertEqual(report["unsealed_adjudications"], 0)
+            # A privileged edit to a snapshot row must be detected against the sealed manifest.
+            with sqlite3.connect(db) as con:
+                con.execute("DROP TRIGGER adjudication_source_snapshots_no_update")
+                con.execute("UPDATE adjudication_source_snapshots SET title='tampered source title' WHERE adjudication_id=? AND evidence_id=?", (aid,evidence))
+            inconsistent = subprocess.run([sys.executable, str(CLI), "check", "--db", str(db)], cwd=ROOT, text=True, capture_output=True)
+            self.assertNotEqual(inconsistent.returncode, 0)
+            self.assertIn("source_snapshot_mismatch", inconsistent.stdout)
+            with sqlite3.connect(db) as con:
+                con.execute("UPDATE adjudication_source_snapshots SET title='Source at adjudication' WHERE adjudication_id=? AND evidence_id=?", (aid,evidence))
+            self.assertEqual(run_cli(db, "check")["seal_integrity"], "ok")
             reviewed = run_cli(db, "review-adjudication", "--id", aid, "--decision", "ACCEPTED", "--reason", "Human review completed")
             self.assertEqual(reviewed["review_state"], "ACCEPTED")
             with sqlite3.connect(db) as con:

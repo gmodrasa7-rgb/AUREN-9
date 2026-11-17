@@ -69,7 +69,9 @@ def record(a):
             query=con.execute('SELECT * FROM research_queries WHERE query_id=? AND session_id=?',(a.query_id,a.session)).fetchone()
             if not query: raise SystemExit('query does not belong to session')
             if query['status']!='PLANNED': raise SystemExit('cannot attach results to a completed query; create a new query or use a separate late-arrival workflow')
-            if query['provider']!='all' and a.provider not in (query['provider'],'manual'):
+            if query['provider']=='all' and a.provider not in ('openalex','crossref','manual'):
+                raise SystemExit('unsupported result provider for an all-provider query')
+            if query['provider']!='all' and a.provider!=query['provider']:
                 raise SystemExit('result provider does not match the query provider')
         old=con.execute('SELECT result_id FROM research_results WHERE session_id=? AND record_fingerprint=?',(a.session,fp)).fetchone()
         if old:

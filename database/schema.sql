@@ -166,3 +166,27 @@ CREATE INDEX IF NOT EXISTS idx_query_resolutions_query ON research_query_resolut
 CREATE TRIGGER IF NOT EXISTS query_resolutions_no_update BEFORE UPDATE ON research_query_resolutions BEGIN SELECT RAISE(ABORT,'research_query_resolutions is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS query_resolutions_no_delete BEFORE DELETE ON research_query_resolutions BEGIN SELECT RAISE(ABORT,'research_query_resolutions is append-only'); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(5,'Add append-only query failure resolution ledger');
+
+
+-- Schema v6: durable lineage from discovered session records through review
+-- candidates to explicitly accepted canonical sources.
+CREATE TABLE IF NOT EXISTS research_result_candidate_links (
+ result_id TEXT NOT NULL REFERENCES research_results(result_id),
+ candidate_id TEXT NOT NULL REFERENCES source_candidates(candidate_id),
+ link_method TEXT NOT NULL DEFAULT 'PROVIDER_RECORD_ID' CHECK(link_method IN ('PROVIDER_RECORD_ID')),
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ PRIMARY KEY(result_id,candidate_id)
+);
+CREATE INDEX IF NOT EXISTS idx_result_candidate_links_candidate ON research_result_candidate_links(candidate_id);
+CREATE TABLE IF NOT EXISTS source_candidate_source_links (
+ candidate_id TEXT PRIMARY KEY REFERENCES source_candidates(candidate_id),
+ source_id TEXT NOT NULL REFERENCES sources(source_id),
+ resolution_type TEXT NOT NULL CHECK(resolution_type IN ('CREATED','EXISTING_DOI')),
+ linked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_candidate_source_links_source ON source_candidate_source_links(source_id);
+CREATE TRIGGER IF NOT EXISTS result_candidate_links_no_update BEFORE UPDATE ON research_result_candidate_links BEGIN SELECT RAISE(ABORT,'research_result_candidate_links is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS result_candidate_links_no_delete BEFORE DELETE ON research_result_candidate_links BEGIN SELECT RAISE(ABORT,'research_result_candidate_links is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS candidate_source_links_no_update BEFORE UPDATE ON source_candidate_source_links BEGIN SELECT RAISE(ABORT,'source_candidate_source_links is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS candidate_source_links_no_delete BEFORE DELETE ON source_candidate_source_links BEGIN SELECT RAISE(ABORT,'source_candidate_source_links is append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(6,'Add append-only lineage from session results to discovery candidates and canonical sources');

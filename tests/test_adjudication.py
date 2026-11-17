@@ -79,4 +79,44 @@ class AdjudicationTests(unittest.TestCase):
    self.assertEqual(c.execute("SELECT review_state FROM adjudications").fetchone()[0],'PROPOSED')
    c.close()
 
+ def test_one_real_report_covering_three_rcts_does_not_claim_study_count(self):
+  # Real-world negative control: one BMJ Open report analyzes three RCTs.
+  # Zafack et al. (2019), PMID 31110098, DOI 10.1136/bmjopen-2018-026953.
+  # Table 1 identifies NCT00721396, NCT00657709, and NCT00847145.
+  # One report remains one source; the adjudicator must not infer a study count.
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
+   c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
+   c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Source count is not study count','HYPOTHESIS')")
+   summary=('One peer-reviewed report analyzes three RCTs and identifies them as '
+            'NCT00721396, NCT00657709, and NCT00847145.')
+   c.execute(
+    "INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,license,abstract_or_summary,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    ('s1','https://pmc.ncbi.nlm.nih.gov/articles/PMC6530311/',
+     '10.1136/bmjopen-2018-026953',
+     'Adverse events following immunisation with four-component meningococcal serogroup B vaccine',
+     'Zafack et al.','BMJ Open','2019-05-19','peer-reviewed journal article',
+     'CC-BY-NC-4.0',summary,'ACTIVE'))
+   c.execute(
+    "INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary) VALUES(?,?,?,?,?,?)",
+    ('e1','c1','s1','SUPPORTS','Abstract; Methods Table 1',summary))
+   c.commit(); c.close()
+   p=subprocess.run([sys.executable,str(ROOT/'tools/auren_kb.py'),'adjudicate','--db',str(db),'--claim','c1'],capture_output=True,text=True,check=True)
+   result=json.loads(p.stdout)
+   self.assertEqual(result['active_evidence'],1)
+   self.assertEqual(result['distinct_active_sources'],1)
+   self.assertEqual(result['support_sources'],1)
+   self.assertNotIn('independent_study_count',result)
+   self.assertNotIn('study_count',result)
+   self.assertTrue(any('Source independence and study-level lineage are not assessed' in x for x in result['limitations']))
+   c=sqlite3.connect(db)
+   stored=c.execute("SELECT doi,abstract_or_summary FROM sources WHERE source_id='s1'").fetchone()
+   self.assertEqual(stored[0],'10.1136/bmjopen-2018-026953')
+   for nct in ('NCT00721396','NCT00657709','NCT00847145'):
+    self.assertIn(nct,stored[1])
+   self.assertEqual(c.execute("SELECT epistemic_status FROM claims WHERE claim_id='c1'").fetchone()[0],'HYPOTHESIS')
+   self.assertEqual(c.execute("SELECT review_state FROM adjudications").fetchone()[0],'PROPOSED')
+   self.assertEqual(c.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+   c.close()
+
 if __name__=='__main__': unittest.main()

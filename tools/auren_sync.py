@@ -145,7 +145,20 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
         ).fetchone()
         if old:
             if old[0] == digest:
-                return {"status": "DUPLICATE", "event_id": event_id, "payload_sha256": digest}
+                receipt = conn.execute(
+                    """SELECT payload_sha256,outcome FROM sync_receipts
+                       WHERE consumer_id=? AND event_id=?""", (consumer_id, event_id)
+                ).fetchone()
+                if receipt and receipt["payload_sha256"] == digest and receipt["outcome"] == "COMMITTED":
+                    return {"status": "DUPLICATE", "event_id": event_id, "payload_sha256": digest}
+                conn.execute(
+                    """INSERT OR IGNORE INTO sync_quarantine
+                       (consumer_id,event_id,payload_sha256,event_json,reason)
+                       VALUES(?,?,?,?,?)""",
+                    (consumer_id, event_id, digest, canonical_json(body),
+                     "inbox exists but matching durable receipt is missing or inconsistent"),
+                )
+                return {"status": "QUARANTINED", "event_id": event_id, "payload_sha256": digest}
             conn.execute(
                 """INSERT OR IGNORE INTO sync_quarantine
                    (consumer_id,event_id,payload_sha256,event_json,reason)
@@ -175,6 +188,13 @@ def acknowledge(conn: sqlite3.Connection, *, event_id: str, payload_sha256: str,
     ).fetchone()
     if not receipt or receipt["outcome"] != "COMMITTED" or receipt["payload_sha256"] != payload_sha256:
         raise ValueError("durable matching receiver receipt not found")
+    existing = conn.execute(
+        "SELECT status,payload_sha256,target_id FROM sync_outbox WHERE event_id=?", (event_id,)
+    ).fetchone()
+    if existing and existing["status"] == "ACKNOWLEDGED":
+        if existing["payload_sha256"] == payload_sha256 and existing["target_id"] == consumer_id:
+            return
+        raise ValueError("acknowledged event conflicts with supplied receipt")
     with conn:
         cur = conn.execute(
             """UPDATE sync_outbox SET status='ACKNOWLEDGED',acknowledged_at=?,

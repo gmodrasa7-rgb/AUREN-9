@@ -6,14 +6,14 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - SQLite schema v3: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
-- GitHub Actions CI for unit tests and Python compilation.
+- Versioned cross-domain sync-event envelope with a dependency-free validator, valid fixture, adversarial regression tests, and CI execution.
 
 ## Not implemented
 - Hosted or synchronized database.
 - Scheduled recurring discovery.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.
-- Autonomous promotion of research claims.
+- Live event transport, cross-repository propagation, or autonomous promotion of research claims.
 
 ## Quick start
 ```bash
@@ -23,10 +23,11 @@ python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_kb.py adjudicate --claim CLAIM_ID
 python tools/auren_kb.py adjudications --state PROPOSED
+python tools/validate_sync_event.py --event tests/fixtures/sync_event.valid.json
 python -m unittest discover -s tests -v
 ```
 
-Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
+Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required. The event validator implements the JSON Schema keywords used by the current event schema; it is not a general-purpose JSON Schema validator.
 
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.

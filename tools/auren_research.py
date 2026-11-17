@@ -2,7 +2,7 @@
 """Auditable adaptive research-session ledger for AUREN-9."""
 import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+from urllib.parse import urlsplit, urlunsplit, unquote_plus
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 
@@ -50,7 +50,7 @@ def normalize_url(value):
         kept=[]
         for part in p.query.split('&') if p.query else []:
             raw_key=part.split('=',1)[0]
-            key=urllib.parse.unquote_plus(raw_key).lower()
+            key=unquote_plus(raw_key).lower()
             if key.startswith('utm_') or key in {'fbclid','gclid'}: continue
             kept.append(part)
         return urlunsplit((p.scheme.lower(),netloc,p.path or '/', '&'.join(kept),''))

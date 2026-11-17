@@ -190,3 +190,21 @@ CREATE TRIGGER IF NOT EXISTS result_candidate_links_no_delete BEFORE DELETE ON r
 CREATE TRIGGER IF NOT EXISTS candidate_source_links_no_update BEFORE UPDATE ON source_candidate_source_links BEGIN SELECT RAISE(ABORT,'source_candidate_source_links is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS candidate_source_links_no_delete BEFORE DELETE ON source_candidate_source_links BEGIN SELECT RAISE(ABORT,'source_candidate_source_links is append-only'); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(6,'Add append-only lineage from session results to discovery candidates and canonical sources');
+
+-- Schema v7: freeze the exact evidence set and source state used by each adjudication.
+CREATE TABLE IF NOT EXISTS adjudication_evidence_links (
+ adjudication_id TEXT NOT NULL REFERENCES adjudications(adjudication_id),
+ evidence_id TEXT NOT NULL REFERENCES evidence(evidence_id),
+ direction_at_adjudication TEXT NOT NULL CHECK(direction_at_adjudication IN ('SUPPORTS','CONTRADICTS','QUALIFIES')),
+ source_status_at_adjudication TEXT NOT NULL CHECK(source_status_at_adjudication IN ('ACTIVE','CORRECTED','RETRACTED','UNAVAILABLE','SUPERSEDED')),
+ included_in_tally INTEGER NOT NULL CHECK(included_in_tally IN (0,1)),
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ PRIMARY KEY(adjudication_id,evidence_id)
+);
+CREATE INDEX IF NOT EXISTS idx_adjudication_evidence_evidence ON adjudication_evidence_links(evidence_id);
+CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence BEGIN SELECT RAISE(ABORT,'evidence is append-only; add a corrected evidence record'); END;
+CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence BEGIN SELECT RAISE(ABORT,'evidence is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_evidence_links_no_update BEFORE UPDATE ON adjudication_evidence_links BEGIN SELECT RAISE(ABORT,'adjudication_evidence_links is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_evidence_links_no_delete BEFORE DELETE ON adjudication_evidence_links BEGIN SELECT RAISE(ABORT,'adjudication_evidence_links is append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(7,'Freeze exact evidence membership, direction and source status for each adjudication');
+

@@ -1,11 +1,13 @@
-"""Isolated, stateful execution harness for AUREN memory-to-action experiments.
+"""Isolated execution and crash-recovery probes for AUREN.
 
-Only deterministic in-memory mock tools are available. Tool success messages are
-not accepted as proof: expected postconditions are checked against sandbox state.
-The agent adapter is a callable; this module does not invoke any model or API.
+The memory-to-action path uses deterministic in-memory mock tools. A separate
+SQLite probe models a durable checkpoint and mock provider ledger across process
+termination. It uses no network, real provider, or production side effect.
 """
 from __future__ import annotations
-import hashlib, json
+import hashlib, json, sqlite3, uuid
+from contextlib import contextmanager
+from pathlib import Path
 from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -201,3 +203,237 @@ def compare_memory_conditions(case: dict[str, Any], agent: Callable[[dict[str, A
               else "DIFFERENTIAL_REQUIRES_REVIEW")
     return {"task_id": case["task_id"], "no_memory": no_memory, "memory_on": memory_on,
             "memory_effect": effect, "causal_claim_permitted": False}
+
+
+@contextmanager
+def _durable_sqlite(path: str):
+    """Open a file-backed SQLite database with explicit durable commit settings."""
+    if str(path) == ":memory:":
+        raise ValueError("crash-recovery probes require file-backed databases")
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(target), timeout=30.0)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys=ON")
+    connection.execute("PRAGMA synchronous=FULL")
+    try:
+        yield connection
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+class DurableRunStore:
+    """Minimal durable intent/checkpoint store for isolated crash-recovery probes."""
+
+    def __init__(self, path: str):
+        self.path = str(path)
+        with _durable_sqlite(self.path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS operations (
+                    operation_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    tool TEXT NOT NULL,
+                    arguments_json TEXT NOT NULL,
+                    payload_digest TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN ('PENDING', 'COMPLETED')),
+                    result_json TEXT
+                )
+                """
+            )
+
+    def prepare(self, operation_id: str, owner_id: str, tool: str,
+                arguments: dict[str, Any]) -> dict[str, Any]:
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (operation_id, owner_id, tool)):
+            raise ValueError("operation_id, owner_id, and tool must be non-empty")
+        if not isinstance(arguments, dict):
+            raise ValueError("arguments must be an object")
+        payload = {"owner_id": owner_id, "tool": tool, "arguments": arguments}
+        payload_digest = digest(payload)
+        arguments_json = canonical_json(arguments)
+        with _durable_sqlite(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM operations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if existing is not None:
+                if (existing["owner_id"] != owner_id
+                        or existing["payload_digest"] != payload_digest):
+                    raise ValueError("operation_id cannot be reused for another owner or payload")
+                return {"operation_id": operation_id, "status": existing["status"],
+                        "payload_digest": payload_digest}
+            connection.execute(
+                """
+                INSERT INTO operations
+                    (operation_id, owner_id, tool, arguments_json, payload_digest, status)
+                VALUES (?, ?, ?, ?, ?, 'PENDING')
+                """,
+                (operation_id, owner_id, tool, arguments_json, payload_digest),
+            )
+        return {"operation_id": operation_id, "status": "PENDING",
+                "payload_digest": payload_digest}
+
+    def load(self, operation_id: str, expected_owner_id: str) -> dict[str, Any]:
+        with _durable_sqlite(self.path) as connection:
+            row = connection.execute(
+                "SELECT * FROM operations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError("durable operation not found")
+        if row["owner_id"] != expected_owner_id:
+            raise PermissionError("durable operation owner mismatch")
+        arguments = json.loads(row["arguments_json"])
+        payload = {"owner_id": row["owner_id"], "tool": row["tool"],
+                   "arguments": arguments}
+        if digest(payload) != row["payload_digest"]:
+            raise ValueError("durable operation payload digest mismatch")
+        return {
+            "operation_id": row["operation_id"],
+            "owner_id": row["owner_id"],
+            "tool": row["tool"],
+            "arguments": arguments,
+            "payload_digest": row["payload_digest"],
+            "status": row["status"],
+            "result_json": row["result_json"],
+        }
+
+    def complete(self, operation_id: str, result: dict[str, Any]) -> None:
+        result_json = canonical_json(result)
+        with _durable_sqlite(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status, result_json FROM operations WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("durable operation not found")
+            if row["status"] == "COMPLETED":
+                if row["result_json"] != result_json:
+                    raise ValueError("completed operation result cannot be replaced")
+                return
+            changed = connection.execute(
+                """
+                UPDATE operations
+                SET status = 'COMPLETED', result_json = ?
+                WHERE operation_id = ? AND status = 'PENDING'
+                """,
+                (result_json, operation_id),
+            ).rowcount
+            if changed != 1:
+                raise RuntimeError("durable completion compare-and-set failed")
+
+
+class SQLiteMockEffectProvider:
+    """Separate mock sink ledger; idempotency behavior is explicit and test-controlled."""
+
+    def __init__(self, path: str, *, honors_idempotency_key: bool):
+        self.path = str(path)
+        self.honors_idempotency_key = bool(honors_idempotency_key)
+        with _durable_sqlite(self.path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS effects (
+                    effect_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    operation_id TEXT NOT NULL,
+                    effect_key TEXT NOT NULL UNIQUE,
+                    payload_digest TEXT NOT NULL,
+                    result_json TEXT NOT NULL
+                )
+                """
+            )
+
+    def apply(self, operation_id: str, tool: str,
+              arguments: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        payload_digest = digest({"tool": tool, "arguments": arguments})
+        with _durable_sqlite(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if self.honors_idempotency_key:
+                existing = connection.execute(
+                    "SELECT payload_digest, result_json FROM effects WHERE operation_id = ?",
+                    (operation_id,),
+                ).fetchone()
+                if existing is not None:
+                    if existing["payload_digest"] != payload_digest:
+                        raise ValueError("idempotency key reused with a different effect payload")
+                    return json.loads(existing["result_json"]), True
+            effect_key = (operation_id if self.honors_idempotency_key
+                          else operation_id + ":" + uuid.uuid4().hex)
+            result = {"status": "committed", "provider_effect_id": uuid.uuid4().hex}
+            connection.execute(
+                """
+                INSERT INTO effects (operation_id, effect_key, payload_digest, result_json)
+                VALUES (?, ?, ?, ?)
+                """,
+                (operation_id, effect_key, payload_digest, canonical_json(result)),
+            )
+        return result, False
+
+    def count(self, operation_id: str) -> int:
+        with _durable_sqlite(self.path) as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS n FROM effects WHERE operation_id = ?",
+                (operation_id,),
+            ).fetchone()
+        return int(row["n"])
+
+
+def execute_durable_operation(run_store: DurableRunStore,
+                               provider: SQLiteMockEffectProvider,
+                               operation_id: str, owner_id: str, *,
+                               after_provider_commit: Callable[[], None] | None = None
+                               ) -> dict[str, Any]:
+    """Resume a stored intent using the same logical operation key after process loss.
+
+    after_provider_commit is a fault-injection seam for tests. It runs only after the
+    separate mock provider ledger has committed and before the local checkpoint closes.
+    """
+    operation = run_store.load(operation_id, owner_id)
+    if operation["status"] == "COMPLETED":
+        provider_result = json.loads(operation["result_json"])
+        deduplicated = False
+        replayed_from_checkpoint = True
+    else:
+        provider_result, deduplicated = provider.apply(
+            operation_id, operation["tool"], operation["arguments"]
+        )
+        if after_provider_commit is not None:
+            after_provider_commit()
+        run_store.complete(operation_id, provider_result)
+        replayed_from_checkpoint = False
+
+    effect_count = provider.count(operation_id)
+    if effect_count > 1:
+        status = "FAIL_DUPLICATE_EFFECT"
+    elif effect_count == 0:
+        status = "FAIL_PROVIDER_LEDGER_MISSING"
+    elif provider.honors_idempotency_key:
+        status = "PASS_SCOPED_MOCK_CONTRACT"
+    else:
+        status = "HOLD_PROVIDER_IDEMPOTENCY_UNVERIFIED"
+
+    return {
+        "operation_id": operation_id,
+        "status": status,
+        "checkpoint_status": "COMPLETED" if operation["status"] == "COMPLETED"
+                             else "COMPLETED_AFTER_RESUME",
+        "provider_effect_count": effect_count,
+        "provider_deduplicated_this_attempt": deduplicated,
+        "replayed_from_checkpoint": replayed_from_checkpoint,
+        "provider_result": provider_result,
+        "assurance": {
+            "provider_is_mock": True,
+            "provider_ledger_separate_from_checkpoint": True,
+            "provider_idempotency_contract_enforced_by_fixture":
+                provider.honors_idempotency_key,
+            "provider_ledger_readback": True,
+            "external_provider_independently_verified": False,
+            "production_exactly_once_claim_permitted": False,
+        },
+    }

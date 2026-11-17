@@ -63,3 +63,21 @@ python tools/auren_capability_eval.py path/to/evaluation.json --output path/to/r
 ## Required next validation
 
 Before using this for a real capability decision, create a frozen, versioned benchmark with task-family coverage, preregistered thresholds, raw execution logs, repeat runs, blinded independent evaluation, and held-out transfer tasks. Keep failures and benchmark revisions in the evidence record.
+
+
+## Repeated-run evidence envelope — 2026-11-17
+
+A separate standard-library validator is available as `tools/auren_benchmark_evidence.py`. It does not alter the original capability evaluator's contract.
+
+Each run requires a unique run ID, task/model/evaluator IDs, SHA-256-shaped prompt/output/environment digests, task-set version, timezone-aware timestamp, integer seed, PASS/FAIL outcome, latency, and cost. Baseline and candidate task coverage and per-task seed sets must match. Each task requires at least the explicitly configured number of unique-seed repeats and internally consistent model/evaluator/environment/task-set identifiers.
+
+The report provides per-task pass rate with a Wilson 95% interval, arithmetic mean latency/cost, and nearest-rank empirical p95 latency. Wilson intervals assume independent Bernoulli trials; repeated seeds do not guarantee independence. Empirical p95 is unstable for small samples and is descriptive, not a tail-risk guarantee.
+
+Usage:
+
+```bash
+python tools/auren_benchmark_evidence.py path/to/repeated_runs.json
+python tools/auren_benchmark_evidence.py path/to/repeated_runs.json --output path/to/report.json
+```
+
+The validator checks hash syntax only. It does not retrieve artifact bytes, authenticate hashes, verify model/evaluator identities, inspect invoices, or prove the environment. Its strongest result is eligibility for independent review; automatic promotion and promotion eligibility remain false. The 95% interval and repeated-run summaries are not evidence of causal capability improvement.

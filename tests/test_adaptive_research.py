@@ -21,10 +21,11 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(b['status'],'DUPLICATE')
    self.run_cli(db,'finish-query','--query-id',qid,'--status','EXECUTED','--results','1','--new-results','1')
    report=self.run_cli(db,'report','--session',sid)
-   self.assertEqual(report['recommendation'],'REVIEW_FOR_STOPPING')
+   self.assertEqual(report['recommendation'],'CONTINUE_SEARCH')
+   self.assertTrue(any('Required search coverage is missing' in reason for reason in report['reasons']))
    self.assertEqual(report['results']['total'],1)
    self.assertEqual(report['results']['contradicts'],1)
-   self.assertIn('not proof',report['warning'])
+   self.assertIn('cannot prove',report['warning'])
  def test_same_study_link_is_explicit_not_inferred(self):
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'a.sqlite'
@@ -94,7 +95,7 @@ class AdaptiveResearchTests(unittest.TestCase):
    ready=self.run_cli(db,'report','--session',sid)
    self.assertEqual(ready['recommendation'],'REVIEW_FOR_STOPPING')
    self.assertTrue(ready['metrics']['latest_two_queries_zero_yield'])
-   self.assertIn('not proof',ready['warning'])
+   self.assertIn('cannot prove',ready['warning'])
 
  def test_recent_new_results_or_unreviewed_records_block_stopping_review(self):
   with tempfile.TemporaryDirectory() as d:

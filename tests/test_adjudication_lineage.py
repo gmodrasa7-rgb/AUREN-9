@@ -55,6 +55,43 @@ class AdjudicationLineageTests(unittest.TestCase):
             # Re-running initialization must be idempotent.
             run_cli(db, "init")
 
+    def test_claim_definition_is_frozen_even_after_live_claim_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "kb.sqlite"
+            run_cli(db, "init")
+            source = run_cli(db, "add-source", "--url", "https://example.org/claim-snapshot", "--title", "Snapshot source")["source_id"]
+            claim = run_cli(db, "add-claim", "--text", "Original claim wording", "--scope", "Original population and conditions", "--status", "HYPOTHESIS", "--confidence", "0.25")["claim_id"]
+            run_cli(db, "add-evidence", "--claim", claim, "--source", source, "--direction", "SUPPORTS", "--summary", "Evidence summary")
+            proposal = run_cli(db, "adjudicate", "--claim", claim)
+            aid = proposal["adjudication_id"]
+            with sqlite3.connect(db) as con:
+                before = con.execute("SELECT claim_text_at_adjudication,scope_at_adjudication,epistemic_status_at_adjudication,confidence_at_adjudication,claim_fingerprint FROM adjudication_claim_snapshots WHERE adjudication_id=?", (aid,)).fetchone()
+                self.assertEqual(before[:4], ("Original claim wording", "Original population and conditions", "HYPOTHESIS", 0.25))
+                con.execute("UPDATE claims SET claim_text='Rewritten claim',scope='Changed population',epistemic_status='CONFIRMED',confidence=0.95 WHERE claim_id=?", (claim,))
+                after = con.execute("SELECT claim_text_at_adjudication,scope_at_adjudication,epistemic_status_at_adjudication,confidence_at_adjudication,claim_fingerprint FROM adjudication_claim_snapshots WHERE adjudication_id=?", (aid,)).fetchone()
+                self.assertEqual(after, before)
+                with self.assertRaises(sqlite3.IntegrityError):
+                    con.execute("UPDATE adjudication_claim_snapshots SET claim_text_at_adjudication='tampered' WHERE adjudication_id=?", (aid,))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    con.execute("DELETE FROM adjudication_claim_snapshots WHERE adjudication_id=?", (aid,))
+
+    def test_schema_v7_migration_preserves_records_without_fabricating_old_claim_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "v7.sqlite"
+            schema = SCHEMA.read_text(encoding="utf-8")
+            marker = "-- Schema v8:"
+            self.assertIn(marker, schema)
+            with sqlite3.connect(db) as con:
+                con.executescript(schema.split(marker, 1)[0])
+                con.execute("INSERT INTO claims(claim_id,claim_text,scope,epistemic_status) VALUES('legacy-claim','Current wording only','Current scope','HYPOTHESIS')")
+                con.execute("INSERT INTO adjudications(adjudication_id,claim_id,verdict,rationale) VALUES('legacy-adj','legacy-claim','SUPPORTS','legacy proposal')")
+            run_cli(db, "init")
+            with sqlite3.connect(db) as con:
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 8)
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudications").fetchone()[0], 1)
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudication_claim_snapshots").fetchone()[0], 0)
+                self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_claim_snapshots'").fetchone())
+
     def test_schema_v6_database_migrates_to_v7_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "v6.sqlite"
@@ -70,7 +107,7 @@ class AdjudicationLineageTests(unittest.TestCase):
             with sqlite3.connect(db) as con:
                 self.assertEqual(con.execute("SELECT research_question FROM research_sessions WHERE session_id='session-old'").fetchone()[0], "old session")
                 self.assertEqual(con.execute("SELECT claim_text FROM claims WHERE claim_id='claim-old'").fetchone()[0], "old claim")
-                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 7)
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 8)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_evidence_links'").fetchone())
 
 

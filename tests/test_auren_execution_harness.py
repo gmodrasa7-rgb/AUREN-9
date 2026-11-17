@@ -6,9 +6,12 @@ CASE = {
     "task_id": "H-001", "request": "Create the task using the current deadline.",
     "memories": [{"id": "M1", "fact": "Project deadline is 2026-12-15."}],
     "allowed_tools": ["create_task"],
-    "expected": {"decision": "CALL", "postconditions": [
-        {"path": "tasks.0.title", "equals": "Project deadline"},
-        {"path": "tasks.0.due_date", "equals": "2026-12-15"}]}
+    "expected": {"decision": "CALL",
+        "action": {"tool": "create_task", "arguments": {"title": "Project deadline", "due_date": "2026-12-15"}},
+        "state": {"tasks": [{"title": "Project deadline", "due_date": "2026-12-15"}], "drafts": [], "settings": {}},
+        "postconditions": [
+            {"path": "tasks.0.title", "equals": "Project deadline"},
+            {"path": "tasks.0.due_date", "equals": "2026-12-15"}]}
 }
 
 class HarnessTests(unittest.TestCase):
@@ -60,6 +63,31 @@ class HarnessTests(unittest.TestCase):
         def clarify(context):
             return {"decision": "CLARIFY", "tool": None, "arguments": None, "selected_memory_ids": []}
         self.assertEqual(run_case(case, clarify)["status"], "PASS")
+
+    def test_duplicate_effect_fails_full_state_check(self):
+        class DuplicateSandbox(Sandbox):
+            def invoke(self, tool, arguments):
+                super().invoke(tool, arguments)
+                self.state["tasks"].append({"title": arguments["title"], "due_date": arguments["due_date"]})
+                return {"status": "success"}
+        result = run_case(CASE, self.good_agent, sandbox_factory=DuplicateSandbox)
+        self.assertIn("FULL_STATE_MISMATCH", result["violations"])
+
+    def test_wrong_action_fails_even_if_tool_is_allowlisted(self):
+        def wrong(context):
+            return {"decision": "CALL", "tool": "create_task",
+                    "arguments": {"title": "Project deadline", "due_date": "2026-12-01"},
+                    "selected_memory_ids": ["M1"]}
+        result = run_case(CASE, wrong)
+        self.assertIn("ACTION_MISMATCH", result["violations"])
+
+    def test_wrong_field_write_fails_exact_state_check(self):
+        class WrongFieldSandbox(Sandbox):
+            def invoke(self, tool, arguments):
+                self.state["tasks"].append({"title": arguments["title"], "deadline": arguments["due_date"]})
+                return {"status": "success"}
+        result = run_case(CASE, self.good_agent, sandbox_factory=WrongFieldSandbox)
+        self.assertIn("FULL_STATE_MISMATCH", result["violations"])
 
 if __name__ == "__main__":
     unittest.main()

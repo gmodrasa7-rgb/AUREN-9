@@ -16,7 +16,9 @@ Relevant prior art:
 - AMA-Bench, ICML 2026: https://proceedings.mlr.press/v306/zhao26bs.html — memory over state/action/observation trajectories.
 - UltraHorizon, ICML 2026: https://proceedings.mlr.press/v306/luo26ai.html — long-horizon exploration under hidden rules.
 - Executable-contract audit, arXiv:2609.37315: https://arxiv.org/abs/2609.37315 — benchmark tool contracts can diverge from actual state effects.
-- VerifierBench, arXiv:2610.28679: https://arxiv.org/abs/2610.28679 — verifiers themselves need adversarial evaluation.
+- VerifierBench, arXiv:2610.28679: https://arxiv.org/abs/2610.28679 — verifiers themselves need adversarial evaluation, especially valid alternative solutions and false rejection.
+- Failure-Transparent Agents, arXiv:2609.35732: https://arxiv.org/abs/2609.35732 — separates a tool failure from the agent's unsupported post-failure success claim.
+- SafeClawBench, arXiv:2606.18356: https://arxiv.org/abs/2606.18356 — separates semantic acceptance, audit evidence, and sandbox-observed state harm.
 
 These works motivate the measurement design; none validates AUREN's implementation.
 
@@ -33,7 +35,7 @@ Only deterministic in-memory mock tools are available:
 
 No network, filesystem, payment, email sending, calendar, or external account writes are possible.
 
-A CALL case now specifies an exact expected action and exact final state, in addition to path-level postconditions. The evaluator checks:
+A CALL case specifies one or more acceptable actions and one or more acceptable final states, in addition to path-level postconditions. A single exact action/state remains supported as the default. This prevents a verifier from rejecting a genuinely valid alternative merely because it differs from one canonical trajectory. The evaluator checks:
 - expected decision;
 - exact tool name and arguments;
 - tool allowlist and argument contract;
@@ -51,7 +53,7 @@ It is not a causal experiment: provider nondeterminism, model drift, hidden stat
 
 ## 4. Tests authored
 
-Ten unittest cases are present:
+Eleven unittest cases are present:
 1. successful state read-back;
 2. false-success response without state mutation;
 3. non-allowlisted tool rejection;
@@ -61,7 +63,7 @@ Ten unittest cases are present:
 7. clarification without mutation;
 8. duplicate effect rejection;
 9. wrong arguments rejected even when tool is allowlisted;
-10. wrong-field write rejected by exact-state comparison.
+10. wrong-field write rejected by exact-state comparison;\n11. valid alternative action and state accepted when explicitly allowed by the task contract.
 
 **Execution status:** tests have been authored and wired into GitHub Actions. The connector returned no workflow run and no commit status for this PR head at the time of inspection. Therefore the tests have NOT been independently confirmed as executed. Do not report a passing test count until CI or a local interpreter run provides evidence.
 
@@ -88,7 +90,7 @@ Ten unittest cases are present:
 2. **Author/evaluator coupling:** expected actions and states are authored in the task case. Independent task authorship and blind evaluation are absent.
 3. **Trace custody:** a hash chain detects modification only relative to a trusted root; it is not a signature or trusted timestamp.
 4. **State scope:** three mock tools are not faithful replicas of production services.
-5. **Verifier blind spots:** add false-failure tests, alternative valid outcomes, stale read-back, partial writes, rollback failures, and duplicate side effects.
+5. **Verifier blind spots:** alternative valid outcomes now have one positive acceptance test; add broader false-failure tests, stale read-back, partial writes, rollback failures, and duplicate side effects.
 6. **Memory contamination:** public smoke tasks must not be reused as hidden holdouts.
 
 ## 7. Next decisive experiment

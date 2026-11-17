@@ -140,3 +140,21 @@ These primary conference papers sharpen the protocol's task design:
 4. Standing-instruction persistence and prohibited-action checks (HANDBOOK.md-inspired).
 
 Do not copy benchmark scores or token/tool-call scales as AUREN thresholds. Reuse design principles only after checking task scope, runtime, model, and evaluator assumptions.
+
+
+## 12. Recursive-improvement and verifier-strengthening precedents
+
+- **PAST-Bench (2026 preprint)** evaluates trajectories across fresh sessions with matched persistence-on/off conditions, then checks whether later gains followed the intended save → retrieve → apply → revise pathway. It covers memory, procedural reuse, information gathering, and update. AUREN implication: for memory/skill changes, run matched persistence-on/off arms with the same base model, task family, and interface; score both outcome delta and mechanism-trace evidence. A headline gain without a trace of correct retrieval/application is insufficient attribution. https://arxiv.org/abs/2608.04003
+- **SkillsBench (2026 preprint)** compares no-skill, curated-skill, and self-generated-skill arms with deterministic verifiers and full trajectories. Its reported average curated-skill lift is heterogeneous, with negative task-level deltas; self-generated skills did not improve average performance in the studied configurations. AUREN implication: never assume that a generated skill is useful because it looks plausible. Compare all three arms, retain per-task negative deltas, and accept a skill only for a demonstrated task family and scope. https://arxiv.org/abs/2602.12670
+- **SWE-ABS (ICML 2026 / PMLR 306)** reports that weak test suites allowed semantically incorrect patches to pass; adversarial test strengthening rejected a meaningful share of previously passing results. AUREN implication: create rubric mutation and negative-control tests (plausible wrong evidence, stale memory, misleading tool output, conflicting instructions, and unauthorized side effects), rather than relying only on happy-path tests. https://proceedings.mlr.press/v306/yu26b.html
+
+### Required AUREN ablation arms for memory/skill evolution
+
+Where the change under study concerns persistent memory or procedural skills, preregister these arms when feasible:
+
+1. **No-persistence control:** same base model/runtime, with prior-session memory and skills disabled or reset.
+2. **Persistence candidate:** memory enabled; record each save, retrieval, application, and update event.
+3. **Curated-skill arm:** expert-reviewed procedural skill packages.
+4. **Self-generated-skill arm:** candidate-generated skills, kept untrusted until external verification.
+
+Do not conflate these arms. Use matched scenario sequences and counterbalance order where possible. Report both later-task performance and pathway fidelity (whether the right information was saved, retrieved, applied, and revised). Add stale-memory and irrelevant-memory controls to measure harmful over-application.

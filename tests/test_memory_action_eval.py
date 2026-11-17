@@ -1,5 +1,7 @@
 import copy
+import json
 import unittest
+from pathlib import Path
 
 from tools.auren_memory_action_eval import evaluate_memory_actions
 
@@ -62,6 +64,15 @@ class MemoryActionEvaluatorTests(unittest.TestCase):
 
     def test_empty_dataset_does_not_pass(self):
         self.assertEqual(evaluate_memory_actions({"cases": []}, [])["decision"], "FAIL")
+
+    def test_committed_eight_case_fixture_is_well_formed(self):
+        path = Path(__file__).parents[1] / "evaluation" / "fixtures" / "memory_to_action_smoke_v0.1.json"
+        ds = json.loads(path.read_text(encoding="utf-8"))
+        out = [{"task_id": case["id"], **copy.deepcopy(case["expected"])} for case in ds["cases"]]
+        result = evaluate_memory_actions(ds, out)
+        self.assertEqual(len(ds["cases"]), 8)
+        self.assertEqual(result["decision"], "PASS")
+        self.assertFalse(result["assurance"]["held_out_generalization_evidence"])
 
 
 if __name__ == "__main__":

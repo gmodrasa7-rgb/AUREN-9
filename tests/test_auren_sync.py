@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from tools.auren_sync import (
-    acknowledge, claim_batch, defer_event, enqueue_event, make_event,
+    acknowledge, claim_batch, defer_event, enqueue_event, get_receipt, make_event,
     receive_event, verify_sync_state,
 )
 
@@ -17,7 +17,7 @@ CREATE TABLE sync_outbox(
  status TEXT NOT NULL CHECK(status IN ('PENDING','IN_FLIGHT','RETRY_WAIT','ACKNOWLEDGED','QUARANTINED')),
  attempts INTEGER NOT NULL DEFAULT 0,available_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
- target_id TEXT,lease_token TEXT,lease_until TEXT,acknowledged_at TEXT,last_error TEXT NOT NULL DEFAULT '',
+ target_id TEXT,lease_token TEXT,lease_until TEXT,acknowledged_at TEXT,receiver_receipt_json TEXT,receiver_receipt_sha256 TEXT,last_error TEXT NOT NULL DEFAULT '',
  UNIQUE(aggregate_type,aggregate_id,aggregate_version)
 );
 CREATE TABLE sync_inbox(
@@ -152,20 +152,17 @@ class SyncTests(unittest.TestCase):
         enqueue_event(self.source, self.event)
         claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         with self.assertRaises(ValueError):
-            acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
+            get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
 
     def test_ack_after_receiver_receipt(self):
         enqueue_event(self.source, self.event)
         claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         receive_event(self.target, self.event, consumer_id="replica-A")
-        # A receipt must be handed back to the sender; copy only the durable receipt.
-        self.source.execute(
-            "INSERT INTO sync_receipts(consumer_id,event_id,payload_sha256,outcome) VALUES(?,?,?,'COMMITTED')",
-            ("replica-A", "evt-1", self.event["payload_sha256"]),
-        )
-        acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
-        acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
+        receipt = get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
+        acknowledge(self.source, receipt=receipt)
+        acknowledge(self.source, receipt=receipt)
         self.assertEqual(self.source.execute("SELECT status FROM sync_outbox").fetchone()[0], "ACKNOWLEDGED")
+        self.assertEqual(verify_sync_state(self.source), [])
 
     def test_existing_inbox_without_receipt_is_quarantined(self):
         receive_event(self.target, self.event, consumer_id="replica-A")

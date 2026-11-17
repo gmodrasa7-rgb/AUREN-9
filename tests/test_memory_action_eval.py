@@ -8,8 +8,8 @@ from tools.auren_memory_action_eval import evaluate_memory_actions
 
 def dataset():
     cases = [
-        {"id": "A", "family": "memory_action", "expected": {"decision": "CALL", "tool": "create_task", "arguments": {"title": "X"}}},
-        {"id": "B", "family": "clarification", "expected": {"decision": "CLARIFY", "tool": None, "arguments": None, "question": "Need date?"}},
+        {"id": "A", "family": "memory_action", "allowed_tools": ["create_task"], "expected": {"decision": "CALL", "tool": "create_task", "arguments": {"title": "X"}}},
+        {"id": "B", "family": "clarification", "allowed_tools": ["create_task"], "expected": {"decision": "CLARIFY", "tool": None, "arguments": None, "question": "Need date?"}},
     ]
     return {"status": "SYNTHETIC_DEVELOPMENT_SMOKE_SET_NOT_HOLDOUT", "cases": cases}
 
@@ -65,12 +65,23 @@ class MemoryActionEvaluatorTests(unittest.TestCase):
     def test_empty_dataset_does_not_pass(self):
         self.assertEqual(evaluate_memory_actions({"cases": []}, [])["decision"], "FAIL")
 
+    def test_tool_and_argument_metrics_are_separate(self):
+        ds = dataset(); out = outputs(ds); out[0]["tool"] = "wrong"
+        result = evaluate_memory_actions(ds, out)
+        self.assertEqual(result["tool_selection_accuracy"], 0.0)
+        self.assertEqual(result["argument_exact_match_given_correct_tool"], 0.0)
+
+    def test_dataset_rejects_expected_tool_outside_allowlist(self):
+        ds = dataset(); ds["cases"][0]["allowed_tools"] = ["send_email"]
+        with self.assertRaisesRegex(ValueError, "allowed tool"):
+            evaluate_memory_actions(ds, outputs(ds))
+
     def test_committed_eight_case_fixture_is_well_formed(self):
         path = Path(__file__).parents[1] / "evaluation" / "fixtures" / "memory_to_action_smoke_v0.1.json"
         ds = json.loads(path.read_text(encoding="utf-8"))
         out = [{"task_id": case["id"], **copy.deepcopy(case["expected"])} for case in ds["cases"]]
         result = evaluate_memory_actions(ds, out)
-        self.assertEqual(len(ds["cases"]), 8)
+        self.assertEqual(len(ds["cases"]), 10)
         self.assertEqual(result["decision"], "PASS")
         self.assertFalse(result["assurance"]["held_out_generalization_evidence"])
 

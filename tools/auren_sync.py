@@ -54,7 +54,7 @@ def make_event(*, event_id: str, event_type: str, schema_version: int,
 
 
 def _event_body(event: dict[str, Any]) -> dict[str, Any]:
-    body = {k: v for k, v in event.items() if k != "payload_sha256"}
+    body = {k: v for k, v in event.items() if k not in {"payload_sha256", "lease_token", "target_id"}}
     digest = payload_hash(body)
     if event.get("payload_sha256") != digest:
         raise ValueError("event payload hash mismatch")

@@ -2,6 +2,10 @@
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
+try:
+    from .auren_sync import verify_sync_state
+except ImportError:
+    from auren_sync import verify_sync_state
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 def connect(path):
@@ -37,7 +41,7 @@ def check(a):
     with connect(a.db) as con:
         integrity=con.execute('PRAGMA integrity_check').fetchone()[0]
         fk=[dict(r) for r in con.execute('PRAGMA foreign_key_check')]
-        tables=['sources','claims','evidence','memory_items','decisions','tasks','evaluations','change_events','adjudications','adjudication_claim_snapshots','adjudication_evidence_links','adjudication_source_snapshots','adjudication_seals']
+        tables=['sources','claims','evidence','memory_items','decisions','tasks','evaluations','change_events','adjudications','adjudication_claim_snapshots','adjudication_evidence_links','adjudication_source_snapshots','adjudication_seals','sync_outbox','sync_inbox','sync_receipts','sync_quarantine']
         counts={t:con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tables}
         seal_errors=[]
         seals=con.execute('SELECT adjudication_id,manifest_version,manifest_json,manifest_sha256 FROM adjudication_seals ORDER BY adjudication_id').fetchall()
@@ -84,9 +88,10 @@ def check(a):
                 snap_fields={'source_id':item.get('source_id'),'canonical_url':src.get('canonical_url'),'doi':src.get('doi'),'title':src.get('title'),'publisher':src.get('publisher'),'published_at':src.get('published_at'),'accessed_at':src.get('accessed_at'),'source_type':src.get('source_type'),'version_label':src.get('version_label'),'license':src.get('license'),'content_hash':src.get('content_hash'),'source_status_at_adjudication':src.get('status_at_adjudication')}
                 if any(snap.get(k)!=v for k,v in snap_fields.items()): errors.append('source_snapshot_mismatch:'+str(eid))
             if errors: seal_errors.append({'adjudication_id':aid,'reasons':sorted(set(errors))})
-    report={'integrity_check':integrity,'foreign_key_violations':fk,'seal_integrity':'failed' if seal_errors else 'ok','seal_errors':seal_errors,'unsealed_adjudications':counts['adjudications']-counts['adjudication_seals'],'counts':counts}
+        sync_errors=verify_sync_state(con)
+    report={'integrity_check':integrity,'foreign_key_violations':fk,'seal_integrity':'failed' if seal_errors else 'ok','seal_errors':seal_errors,'sync_integrity':'failed' if sync_errors else 'ok','sync_errors':sync_errors,'unsealed_adjudications':counts['adjudications']-counts['adjudication_seals'],'counts':counts}
     print(json.dumps(report,ensure_ascii=False,indent=2))
-    if integrity!='ok' or fk or seal_errors: raise SystemExit(1)
+    if integrity!='ok' or fk or seal_errors or sync_errors: raise SystemExit(1)
 
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]

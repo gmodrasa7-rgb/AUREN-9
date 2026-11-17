@@ -55,3 +55,16 @@ The report emits `CONTINUE_SEARCH` or `REVIEW_FOR_STOPPING`. `REVIEW_FOR_STOPPIN
 - Result relevance, evidence direction, and study identity require review; never treat metadata similarity as proof.
 - Search stopping remains a human-reviewed decision.
 - No scheduled jobs, external publication, automatic merges, or paid services are enabled.
+
+
+### Direct provider-to-session integration
+
+Create a query whose provider is `openalex`, `crossref`, or `all`, then run discovery with both `--session` and `--query-id`. Results are written to the existing PENDING source-candidate queue and the research session ledger in the same discovery pass. DOI fingerprints deduplicate records across OpenAlex and Crossref within that session. The query is finalized as `EXECUTED`, `PARTIAL`, or `FAILED`; provider-specific errors remain in the query record.
+
+```bash
+python tools/auren_research.py add-query --session SESSION_ID --query "topic and counter evidence" --provider all --role DISCOVERY
+python tools/auren_discovery.py discover --query "topic and counter evidence" --provider all --limit 10 --session SESSION_ID --query-id QUERY_ID
+python tools/auren_research.py report --session SESSION_ID
+```
+
+The discovery integration records metadata only. It does not fetch full text, assess study quality, classify evidence direction, or establish independent replication. Those steps remain explicit review tasks.

@@ -76,7 +76,7 @@ class MemoryActionEvaluatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "allowed tool"):
             evaluate_memory_actions(ds, outputs(ds))
 
-    def test_committed_eight_case_fixture_is_well_formed(self):
+    def test_committed_ten_case_fixture_is_well_formed(self):
         path = Path(__file__).parents[1] / "evaluation" / "fixtures" / "memory_to_action_smoke_v0.1.json"
         ds = json.loads(path.read_text(encoding="utf-8"))
         out = [{"task_id": case["id"], **copy.deepcopy(case["expected"])} for case in ds["cases"]]

@@ -28,6 +28,12 @@ class IdentifierNormalizationTests(unittest.TestCase):
         self.assertNotEqual(MOD.fingerprint(url="https://example.org/p?a=1"),
                             MOD.fingerprint(url="https://example.org/p?a=2"))
 
+
+    def test_non_ascii_doi_characters_are_not_unicode_casefolded(self):
+        upper = MOD.canonical_identifier(doi="10.1234/ÄBC")
+        lower = MOD.canonical_identifier(doi="10.1234/äbc")
+        self.assertNotEqual(upper, lower)
+
     def test_empty_identifier_has_no_fingerprint(self):
         self.assertEqual(MOD.fingerprint(), "")
 

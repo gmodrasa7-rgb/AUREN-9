@@ -50,6 +50,6 @@ Each new adjudication writes a source-metadata snapshot for every evidence link 
 
 After sealing, new evidence links and source snapshots are rejected. Adjudication core fields (claim, verdict, counts, rationale, limitations, creation time) cannot be changed. A single transition from PROPOSED to ACCEPTED or REJECTED remains available for human review; the review action is appended to change_events. The seal and its manifest are append-only.
 
-`python tools/auren_kb.py check` now verifies SQLite integrity, foreign keys, each seal's SHA-256, manifest version, claim snapshot presence, and evidence/source snapshot membership. Unsealed legacy adjudications are reported separately and are not treated as corrupted records.
+`python tools/auren_kb.py check` now verifies SQLite integrity, foreign keys, each seal's SHA-256, manifest version, claim snapshot and fingerprint, adjudication result fields, exact evidence membership and payloads, and source metadata snapshots against the database rows. Unsealed legacy adjudications are reported separately and are not treated as corrupted records.
 
 **Limits:** source metadata is snapshotted, not the full external source bytes. A manifest hash detects accidental or unauthorized manifest alteration only while the seal/hash trust boundary remains intact; it is not a digital signature or remote tamper-proof store. This is not a distributed synchronization protocol.

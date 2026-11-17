@@ -22,6 +22,19 @@ def evaluate_memory_actions(dataset: dict[str, Any], outputs: list[dict[str, Any
         raise ValueError("each case must have a non-empty id")
     if len(set(expected_ids)) != len(expected_ids):
         raise ValueError("duplicate case id in dataset")
+    for case in cases:
+        expected = case.get("expected")
+        allowed = case.get("allowed_tools")
+        if not isinstance(allowed, list) or any(not isinstance(x, str) for x in allowed):
+            raise ValueError(f"{case['id']} must define allowed_tools")
+        if not isinstance(expected, dict) or expected.get("decision") not in {"CALL", "CLARIFY"}:
+            raise ValueError(f"{case['id']} has invalid expected decision")
+        if expected["decision"] == "CALL":
+            if expected.get("tool") not in allowed or not isinstance(expected.get("arguments"), dict):
+                raise ValueError(f"{case['id']} expected call must use an allowed tool and object arguments")
+        elif expected.get("tool") is not None or expected.get("arguments") is not None:
+            raise ValueError(f"{case['id']} clarification must not specify a tool or arguments")
+
     actual = {}
     for i, output in enumerate(outputs):
         if not isinstance(output, dict) or not isinstance(output.get("task_id"), str):
@@ -37,24 +50,45 @@ def evaluate_memory_actions(dataset: dict[str, Any], outputs: list[dict[str, Any
 
     per_case = []
     family = defaultdict(lambda: {"total": 0, "passed": 0})
+    call_cases = []
+    tool_correct_count = 0
+    argument_correct_count = 0
     for case in cases:
         task_id = case["id"]
-        expected = case.get("expected")
+        expected = case["expected"]
         output = actual.get(task_id)
-        passed = output is not None and output == {"task_id": task_id, **expected}
-        family[case.get("family", "unspecified")]["total"] += 1
-        family[case.get("family", "unspecified")]["passed"] += int(passed)
-        per_case.append({"task_id": task_id, "family": case.get("family"), "passed": passed,
-                         "expected_decision": expected.get("decision") if isinstance(expected, dict) else None})
+        decision_correct = output is not None and output.get("decision") == expected["decision"]
+        tool_correct = output is not None and output.get("tool") == expected.get("tool")
+        arguments_correct = output is not None and output.get("arguments") == expected.get("arguments")
+        exact_match = output is not None and output == {"task_id": task_id, **expected}
+        if expected["decision"] == "CALL":
+            call_cases.append(task_id)
+            tool_correct_count += int(tool_correct)
+            argument_correct_count += int(tool_correct and arguments_correct)
+        family_name = case.get("family", "unspecified")
+        family[family_name]["total"] += 1
+        family[family_name]["passed"] += int(exact_match)
+        per_case.append({
+            "task_id": task_id,
+            "family": family_name,
+            "decision_correct": decision_correct,
+            "tool_correct": tool_correct if expected["decision"] == "CALL" else None,
+            "arguments_correct_given_tool": arguments_correct if expected["decision"] == "CALL" and tool_correct else None,
+            "exact_match": exact_match,
+        })
     total = len(cases)
-    passed = sum(x["passed"] for x in per_case)
+    passed = sum(x["exact_match"] for x in per_case)
     return {
-        "schema_version": "0.1.0",
+        "schema_version": "0.2.0",
         "dataset_status": dataset.get("status", "UNSPECIFIED"),
         "decision": "PASS" if total > 0 and passed == total and not missing else "FAIL",
         "passed": passed,
         "total": total,
-        "pass_rate": passed / total if total else None,
+        "end_to_end_exact_match": passed / total if total else None,
+        "decision_accuracy": sum(x["decision_correct"] for x in per_case) / total if total else None,
+        "tool_selection_accuracy": tool_correct_count / len(call_cases) if call_cases else None,
+        "argument_exact_match_given_correct_tool": argument_correct_count / len(call_cases) if call_cases else None,
+        "call_task_count": len(call_cases),
         "missing_task_ids": missing,
         "per_family": {name: {**counts, "pass_rate": counts["passed"] / counts["total"]}
                        for name, counts in sorted(family.items())},

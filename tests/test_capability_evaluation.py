@@ -121,15 +121,15 @@ class CapabilityEvaluationTests(unittest.TestCase):
 
     def test_unmatched_environment_holds(self):
         data = payload()
-        data["metadata"]["matched_context"] = False
+        data["metadata"]["candidate_environment_snapshot"] = "env-sha256:different"
         result = evaluate_capability_change(data)
         self.assertIn("matched_context_attested", result["failed_gates"])
 
     def test_missing_context_holds(self):
         data = payload()
-        del data["metadata"]["budget_id"]
+        del data["metadata"]["candidate_budget_id"]
         result = evaluate_capability_change(data)
-        self.assertEqual(result["missing_context"], ["budget_id"])
+        self.assertEqual(result["missing_context"], ["candidate_budget_id"])
         self.assertIn("context_complete", result["failed_gates"])
 
     def test_cost_threshold_enforced(self):

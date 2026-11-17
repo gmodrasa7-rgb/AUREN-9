@@ -266,6 +266,10 @@ CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_require_link
  BEGIN SELECT RAISE(ABORT,'source snapshot must match an adjudication evidence link'); END;
 CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_no_update BEFORE UPDATE ON adjudication_source_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_source_snapshots is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_no_delete BEFORE DELETE ON adjudication_source_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_source_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_claim_snapshots_no_late_insert
+ BEFORE INSERT ON adjudication_claim_snapshots
+ WHEN EXISTS (SELECT 1 FROM adjudication_seals WHERE adjudication_id=NEW.adjudication_id)
+ BEGIN SELECT RAISE(ABORT,'adjudication is sealed; claim snapshot cannot be replaced'); END;
 CREATE TRIGGER IF NOT EXISTS adjudication_seals_require_complete_inputs
  BEFORE INSERT ON adjudication_seals
  WHEN NOT EXISTS (SELECT 1 FROM adjudication_claim_snapshots WHERE adjudication_id=NEW.adjudication_id)
@@ -284,7 +288,8 @@ CREATE TRIGGER IF NOT EXISTS adjudication_seals_no_update BEFORE UPDATE ON adjud
 CREATE TRIGGER IF NOT EXISTS adjudication_seals_no_delete BEFORE DELETE ON adjudication_seals BEGIN SELECT RAISE(ABORT,'adjudication_seals is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS adjudications_core_immutable
  BEFORE UPDATE ON adjudications
- WHEN NEW.claim_id IS NOT OLD.claim_id
+ WHEN NEW.adjudication_id IS NOT OLD.adjudication_id
+   OR NEW.claim_id IS NOT OLD.claim_id
    OR NEW.verdict IS NOT OLD.verdict
    OR NEW.support_count IS NOT OLD.support_count
    OR NEW.contradict_count IS NOT OLD.contradict_count

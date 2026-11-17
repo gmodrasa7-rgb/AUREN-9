@@ -26,10 +26,13 @@ def payload():
             row("new-2", family="transfer", split="HELD_OUT", cost=0.12, latency=110),
         ],
         "metadata": {
-            "environment_snapshot": "env-sha256:abc",
-            "taskset_version": "v1.2",
-            "budget_id": "budget-01",
-            "matched_context": True,
+            "baseline_environment_snapshot": "env-sha256:abc",
+            "candidate_environment_snapshot": "env-sha256:abc",
+            "baseline_taskset_version": "v1.2",
+            "candidate_taskset_version": "v1.2",
+            "baseline_budget_id": "budget-01",
+            "candidate_budget_id": "budget-01",
+            "matched_context_attested": True,
             "generator_id": "generator-A",
             "evaluator_id": "evaluator-B",
             "evaluator_independent": True,
@@ -123,7 +126,7 @@ class CapabilityEvaluationTests(unittest.TestCase):
         data = payload()
         data["metadata"]["candidate_environment_snapshot"] = "env-sha256:different"
         result = evaluate_capability_change(data)
-        self.assertIn("matched_context_attested", result["failed_gates"])
+        self.assertIn("matched_context_exact_match", result["failed_gates"])
 
     def test_missing_context_holds(self):
         data = payload()

@@ -2,7 +2,7 @@
 
 - Version: 0.1.1
 - Date: 2026-11-17
-- Status: IMPLEMENTED_SCAFFOLD / TESTS_AUTHORED / CI_UNVERIFIED / REAL_AGENT_RUN_NOT_PERFORMED
+- Status: IMPLEMENTED_SCAFFOLD / CI_PASS / REAL_AGENT_RUN_NOT_PERFORMED
 - Branch: `research/isolated-execution-harness-20261117`
 - PR: #4 (Draft; depends on unmerged PR #3)
 - Scope: deterministic in-memory mock execution only
@@ -65,13 +65,13 @@ Eleven unittest cases are present:
 9. wrong arguments rejected even when tool is allowlisted;
 10. wrong-field write rejected by exact-state comparison;\n11. valid alternative action and state accepted when explicitly allowed by the task contract.
 
-**Execution status:** tests have been authored and wired into GitHub Actions. The connector returned no workflow run and no commit status for this PR head at the time of inspection. Therefore the tests have NOT been independently confirmed as executed. Do not report a passing test count until CI or a local interpreter run provides evidence.
+**Execution status:** GitHub Actions run #76 completed successfully on 2026-11-17. The full unit suite ran 83 tests; dedicated capability-retention, repeated-run evidence, memory-to-action, and isolated-execution suites ran 23, 23, 14, and 11 tests respectively. All listed steps completed successfully, and Python compilation passed. The dedicated 11-test execution-harness suite passed. These are code-level tests against deterministic fixtures, not real-agent capability measurements.
 
 ## 5. Assurance boundaries
 
 | Claim | Status |
 |---|---|
-| Deterministic mock tool code | Implemented |
+| Deterministic mock tool code | Implemented; CI run #76 passed |
 | Path-level and exact full-state read-back | Implemented |
 | Hash-chained trace integrity check | Implemented |
 | Adapter callable interface | Implemented |
@@ -81,7 +81,7 @@ Eleven unittest cases are present:
 | Independent evaluator/custodian | Not implemented |
 | Hidden held-out task set | Not available |
 | External side effects | Prohibited |
-| Real AUREN capability improvement | Not measured |
+| Real AUREN capability improvement | Not measured; CI only validates harness code |
 | AGI evidence | None |
 
 ## 6. Remaining risks

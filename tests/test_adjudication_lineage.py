@@ -70,6 +70,11 @@ class AdjudicationLineageTests(unittest.TestCase):
                 con.execute("UPDATE claims SET claim_text='Rewritten claim',scope='Changed population',epistemic_status='CONFIRMED',confidence=0.95 WHERE claim_id=?", (claim,))
                 after = con.execute("SELECT claim_text_at_adjudication,scope_at_adjudication,epistemic_status_at_adjudication,confidence_at_adjudication,claim_fingerprint FROM adjudication_claim_snapshots WHERE adjudication_id=?", (aid,)).fetchone()
                 self.assertEqual(after, before)
+                listed = run_cli(db, "adjudications", "--state", "ALL")
+                self.assertEqual(listed[0]["claim_text"], "Original claim wording")
+                self.assertEqual(listed[0]["current_claim_text"], "Rewritten claim")
+                self.assertEqual(listed[0]["claim_snapshot_available"], 1)
+                self.assertEqual(listed[0]["claim_text_source"], "SNAPSHOT")
                 with self.assertRaises(sqlite3.IntegrityError):
                     con.execute("UPDATE adjudication_claim_snapshots SET claim_text_at_adjudication='tampered' WHERE adjudication_id=?", (aid,))
                 with self.assertRaises(sqlite3.IntegrityError):

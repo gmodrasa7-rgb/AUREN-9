@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AUREN Cross-Domain Research Sync Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "schema_version", "occurred_at", "recorded_at", "domain", "project", "event_type", "source_ref", "epistemic_state", "sync_state", "data_classification", "actor", "payload_ref"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "schema_version": {"const": "1.0.0"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "domain": {"type": "string", "minLength": 1, "maxLength": 80},
+    "project": {"type": "string", "minLength": 1, "maxLength": 120},
+    "repository": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+    "path": {"type": "string", "maxLength": 500},
+    "commit_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "event_type": {"enum": ["SOURCE_ADDED", "CLAIM_CREATED", "HYPOTHESIS_UPDATED", "EXPERIMENT_RECORDED", "RESULT_RECORDED", "DECISION_RECORDED", "FAILURE_RECORDED", "CORRECTION_RECORDED", "SUPERSESSION_RECORDED", "TASK_STATE_CHANGED", "SYNC_RECEIPT", "SYNC_FAILURE"]},
+    "source_ref": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "uri_or_id"],
+        "properties": {
+          "kind": {"enum": ["URL", "DOI", "GITHUB_FILE", "COMMIT", "CHAT_EVENT", "INTERNAL_ID"]},
+          "uri_or_id": {"type": "string", "minLength": 1, "maxLength": 1000},
+          "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "retrieved_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "epistemic_state": {"enum": ["OBSERVED", "CONFIRMED", "INFERRED", "HYPOTHESIS", "UNVERIFIED", "REFUTED", "SUPERSEDED", "NOT_APPLICABLE"]},
+    "decision_state": {"enum": ["KEEP", "MODIFY", "HOLD", "KILL", "UNSUPPORTED", "NOT_APPLICABLE"]},
+    "sync_state": {"enum": ["NOT_ATTEMPTED", "PENDING", "SUCCEEDED_UNVERIFIED", "VERIFIED", "FAILED", "BLOCKED", "CONFLICT"]},
+    "data_classification": {"enum": ["PUBLIC", "INTERNAL", "PRIVATE", "SENSITIVE_RESTRICTED"]},
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["HUMAN", "AGENT", "AUTOMATION", "SYSTEM"]},
+        "id": {"type": "string", "maxLength": 120}
+      }
+    },
+    "payload_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "path"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "path": {"type": "string", "minLength": 1, "maxLength": 500},
+        "commit_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "dependency_refs": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 300}, "uniqueItems": true},
+    "idempotency_key": {"type": "string", "minLength": 16, "maxLength": 200},
+    "correlation_id": {"type": "string", "minLength": 1, "maxLength": 120},
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "status"],
+      "properties": {
+        "method": {"type": "string", "minLength": 1, "maxLength": 300},
+        "status": {"enum": ["NOT_RUN", "PASS", "FAIL", "PARTIAL", "BLOCKED"]},
+        "independent_reviewer": {"type": "boolean"},
+        "limitations": {"type": "array", "items": {"type": "string", "maxLength": 1000}}
+      }
+    },
+    "supersedes_event_ids": {"type": "array", "items": {"type": "string", "format": "uuid"}, "uniqueItems": true}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"sync_state": {"const": "VERIFIED"}}, "required": ["sync_state"]},
+      "then": {"properties": {"validation": {"required": ["method", "status"], "properties": {"status": {"const": "PASS"}}}}}
+    }
+  ]
+}

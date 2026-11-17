@@ -1,16 +1,13 @@
-# Automation
+# Automation status
 
-## Intended pipeline
-Schedule/trigger → query existing records → discover candidate sources → fetch permitted metadata/content → normalize identifiers → deduplicate → extract claims/evidence → validate provenance → generate proposed changes → run tests → save reviewable artifacts.
+The repository now contains a working local SQLite schema and a dependency-free CLI for manual source/claim/evidence ingestion and FTS5 retrieval.
 
-## Current status
-DESIGN ONLY. No scheduled workflow, crawler, hosted service, MCP server, or background process has been installed or activated by this repository scaffold.
+Still not implemented:
+- web crawling or scheduled discovery;
+- automatic claim/evidence extraction;
+- GPT / ChatGPT synchronization;
+- MCP server or remote database hosting;
+- automated audit-event emission;
+- GitHub Actions schedule.
 
-## Safe rollout
-1. Manual, read-only research runs.
-2. Reproducible scripts with fixture-based tests.
-3. Scheduled read-only ingestion with bounded quotas.
-4. Human-reviewed write proposals.
-5. Narrowly scoped automated writes only after reliability and security tests.
-
-Do not automatically merge, publish, delete, or spend money.
+Next safe step: add fixture-based ingestion tests, then a bounded read-only source discovery adapter. Do not enable write automation until provenance, deduplication, and rollback tests pass.

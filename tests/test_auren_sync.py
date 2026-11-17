@@ -1,6 +1,7 @@
 import json
 import sqlite3
 import unittest
+from pathlib import Path
 
 from tools.auren_sync import (
     acknowledge, claim_batch, defer_event, enqueue_event, make_event,
@@ -88,6 +89,24 @@ class SyncTests(unittest.TestCase):
                 raise RuntimeError("simulated crash before commit")
         self.assertEqual(self.source.execute("SELECT COUNT(*) FROM domain_rows").fetchone()[0], 0)
         self.assertEqual(self.source.execute("SELECT COUNT(*) FROM sync_outbox").fetchone()[0], 0)
+
+    def test_repository_schema_migrates_to_v10(self):
+        schema = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
+        con = sqlite3.connect(":memory:")
+        try:
+            con.executescript(schema.read_text(encoding="utf-8"))
+            version = con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+            self.assertEqual(version, 10)
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue({"sync_outbox", "sync_inbox", "sync_receipts", "sync_quarantine"} <= tables)
+        finally:
+            con.close()
+
+    def test_claimed_event_can_be_received_with_lease_metadata(self):
+        enqueue_event(self.source, self.event)
+        claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")[0]
+        result = receive_event(self.target, claimed, consumer_id="replica-A")
+        self.assertEqual(result["status"], "ACCEPTED")
 
     def test_claim_batch_creates_lease(self):
         enqueue_event(self.source, self.event)

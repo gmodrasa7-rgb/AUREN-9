@@ -3,6 +3,7 @@
 import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from auren_identity import fingerprint as identity_fingerprint
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'
@@ -47,9 +48,7 @@ def crossref(query,limit,timeout):
         out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'raw':w})
     return out
 def canonical_fingerprint(item):
-    doi=(item.get('doi') or '').strip().lower().replace('https://doi.org/','').replace('http://doi.org/','')
-    canonical='doi:'+doi if doi else (item.get('url') or '').strip().lower().rstrip('/')
-    return hashlib.sha256(canonical.encode()).hexdigest() if canonical else ''
+    return identity_fingerprint(doi=item.get('doi'), url=item.get('url'))
 
 def run(a):
     ensure_db(a.db)

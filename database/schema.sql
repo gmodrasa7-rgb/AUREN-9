@@ -1,0 +1,60 @@
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), description TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sources (
+ source_id TEXT PRIMARY KEY, canonical_url TEXT NOT NULL UNIQUE, doi TEXT, title TEXT NOT NULL, authors TEXT, publisher TEXT, published_at TEXT,
+ accessed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), source_type TEXT NOT NULL DEFAULT 'web', version_label TEXT, license TEXT, content_hash TEXT,
+ status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','CORRECTED','RETRACTED','UNAVAILABLE','SUPERSEDED')),
+ abstract_or_summary TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_doi ON sources(doi) WHERE doi IS NOT NULL AND doi <> '';
+CREATE INDEX IF NOT EXISTS idx_sources_published ON sources(published_at);
+CREATE TABLE IF NOT EXISTS claims (
+ claim_id TEXT PRIMARY KEY, claim_text TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '',
+ epistemic_status TEXT NOT NULL CHECK(epistemic_status IN ('OBSERVED','CONFIRMED','INFERRED','HYPOTHESIS','UNVERIFIED','REFUTED','SUPERSEDED')),
+ confidence REAL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1)), valid_from TEXT, valid_until TEXT,
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(epistemic_status);
+CREATE TABLE IF NOT EXISTS evidence (
+ evidence_id TEXT PRIMARY KEY, claim_id TEXT NOT NULL REFERENCES claims(claim_id), source_id TEXT NOT NULL REFERENCES sources(source_id),
+ direction TEXT NOT NULL CHECK(direction IN ('SUPPORTS','CONTRADICTS','QUALIFIES')), locator TEXT NOT NULL DEFAULT '', excerpt_or_summary TEXT NOT NULL,
+ method TEXT NOT NULL DEFAULT '', limitations TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(claim_id,source_id,direction,locator)
+);
+CREATE INDEX IF NOT EXISTS idx_evidence_claim ON evidence(claim_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_source ON evidence(source_id);
+CREATE TABLE IF NOT EXISTS memory_items (
+ memory_id TEXT PRIMARY KEY, memory_type TEXT NOT NULL CHECK(memory_type IN ('SEMANTIC','EPISODIC','PROCEDURAL','NEGATIVE','TEMPORAL')),
+ title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','SUPERSEDED','REJECTED','EXPIRED')),
+ scope TEXT NOT NULL DEFAULT '', confidence REAL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1)), valid_from TEXT, valid_until TEXT,
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS decisions (
+ decision_id TEXT PRIMARY KEY, subject TEXT NOT NULL, decision TEXT NOT NULL CHECK(decision IN ('KEEP','MODIFY','HOLD','KILL','UNSUPPORTED')),
+ rationale TEXT NOT NULL, evidence_refs TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS tasks (
+ task_id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('PLANNED','RUNNING','BLOCKED','COMPLETED','FAILED','CANCELLED')),
+ checkpoint TEXT NOT NULL DEFAULT '', next_action TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS evaluations (
+ evaluation_id TEXT PRIMARY KEY, test_name TEXT NOT NULL, system_version TEXT NOT NULL, metric TEXT NOT NULL, value REAL NOT NULL,
+ sample_size INTEGER NOT NULL DEFAULT 0 CHECK(sample_size >= 0), conditions TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS change_events (
+ event_id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL, before_json TEXT, after_json TEXT,
+ reason TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TRIGGER IF NOT EXISTS change_events_no_update BEFORE UPDATE ON change_events BEGIN SELECT RAISE(ABORT,'change_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS change_events_no_delete BEFORE DELETE ON change_events BEGIN SELECT RAISE(ABORT,'change_events is append-only'); END;
+CREATE VIRTUAL TABLE IF NOT EXISTS research_fts USING fts5(entity_type UNINDEXED,entity_id UNINDEXED,title,body,tokenize='unicode61');
+CREATE TRIGGER IF NOT EXISTS claims_ai AFTER INSERT ON claims BEGIN INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('claim',new.claim_id,'',new.claim_text || ' ' || new.scope); END;
+CREATE TRIGGER IF NOT EXISTS claims_ad AFTER DELETE ON claims BEGIN DELETE FROM research_fts WHERE entity_type='claim' AND entity_id=old.claim_id; END;
+CREATE TRIGGER IF NOT EXISTS claims_au AFTER UPDATE ON claims BEGIN DELETE FROM research_fts WHERE entity_type='claim' AND entity_id=old.claim_id; INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('claim',new.claim_id,'',new.claim_text || ' ' || new.scope); END;
+CREATE TRIGGER IF NOT EXISTS sources_ai AFTER INSERT ON sources BEGIN INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('source',new.source_id,new.title,coalesce(new.abstract_or_summary,'')); END;
+CREATE TRIGGER IF NOT EXISTS sources_ad AFTER DELETE ON sources BEGIN DELETE FROM research_fts WHERE entity_type='source' AND entity_id=old.source_id; END;
+CREATE TRIGGER IF NOT EXISTS sources_au AFTER UPDATE ON sources BEGIN DELETE FROM research_fts WHERE entity_type='source' AND entity_id=old.source_id; INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('source',new.source_id,new.title,coalesce(new.abstract_or_summary,'')); END;
+CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memory_items BEGIN INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('memory',new.memory_id,new.title,new.body); END;
+CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memory_items BEGIN DELETE FROM research_fts WHERE entity_type='memory' AND entity_id=old.memory_id; END;
+CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memory_items BEGIN DELETE FROM research_fts WHERE entity_type='memory' AND entity_id=old.memory_id; INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('memory',new.memory_id,new.title,new.body); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(1,'Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation, append-only events and FTS5');

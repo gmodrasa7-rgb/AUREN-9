@@ -89,5 +89,17 @@ class HarnessTests(unittest.TestCase):
         result = run_case(CASE, self.good_agent, sandbox_factory=WrongFieldSandbox)
         self.assertIn("FULL_STATE_MISMATCH", result["violations"])
 
+    def test_valid_alternative_action_and_state_are_accepted(self):
+        case = copy.deepcopy(CASE)
+        alternative_action = {"tool": "create_task", "arguments": {"title": "Project deadline", "due_date": "2026-12-20"}}
+        alternative_state = {"tasks": [{"title": "Project deadline", "due_date": "2026-12-20"}], "drafts": [], "settings": {}}
+        case["expected"]["acceptable_actions"] = [case["expected"]["action"], alternative_action]
+        case["expected"]["acceptable_states"] = [case["expected"]["state"], alternative_state]
+        case["expected"]["postconditions"] = [{"path": "tasks.0.title", "equals": "Project deadline"}]
+        def valid_alternative(context):
+            return {"decision": "CALL", "tool": "create_task", "arguments": alternative_action["arguments"],
+                    "selected_memory_ids": ["M1"]}
+        self.assertEqual(run_case(case, valid_alternative)["status"], "PASS")
+
 if __name__ == "__main__":
     unittest.main()

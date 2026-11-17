@@ -23,21 +23,38 @@ def create(a):
         con.execute('INSERT INTO research_sessions(session_id,research_question,scope,research_type) VALUES(?,?,?,?)',(sid,a.question,a.scope,a.type))
     print(json.dumps({'session_id':sid,'status':'ACTIVE'},ensure_ascii=False))
 
+def normalize_query(value):
+    # Conservative exact-duplicate normalization only; do not collapse semantic variants.
+    return ' '.join(value.casefold().split())
+
 def add_query(a):
     ensure(a.db); qid='qry_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
         if not con.execute('SELECT 1 FROM research_sessions WHERE session_id=?',(a.session,)).fetchone(): raise SystemExit('session not found')
+        key=normalize_query(a.query)
+        for old in con.execute('SELECT query_id,query_text,query_role,provider FROM research_queries WHERE session_id=?',(a.session,)):
+            if old['query_role']==a.role and old['provider']==a.provider and normalize_query(old['query_text'])==key:
+                print(json.dumps({'status':'DUPLICATE','existing_query_id':old['query_id'],'reason':'Exact normalized query already exists for this role and provider.'},ensure_ascii=False)); return
         con.execute('INSERT INTO research_queries(query_id,session_id,query_text,query_role,provider) VALUES(?,?,?,?,?)',(qid,a.session,a.query,a.role,a.provider))
     print(json.dumps({'query_id':qid,'status':'PLANNED'},ensure_ascii=False))
 
 def normalize_url(value):
+    # Normalize only components known to be case-insensitive or tracking-only.
+    # Preserve path case, query order, duplicate parameters, and port to avoid false deduplication.
     try:
         p=urlsplit(value.strip())
-        host=(p.hostname or '').lower().removeprefix('www.')
-        path=p.path.rstrip('/') or '/'
-        query=sorted((k,v) for k,v in parse_qsl(p.query,keep_blank_values=True) if not k.lower().startswith('utm_') and k.lower() not in {'fbclid','gclid'})
-        return urlunsplit((p.scheme.lower() or 'https',host,path,urlencode(query),'')) if host else value.strip().lower()
-    except Exception: return value.strip().lower()
+        host=(p.hostname or '').lower()
+        if not host: return value.strip()
+        port=f':{p.port}' if p.port else ''
+        netloc=host+port
+        kept=[]
+        for part in p.query.split('&') if p.query else []:
+            raw_key=part.split('=',1)[0]
+            key=urllib.parse.unquote_plus(raw_key).lower()
+            if key.startswith('utm_') or key in {'fbclid','gclid'}: continue
+            kept.append(part)
+        return urlunsplit((p.scheme.lower(),netloc,p.path or '/', '&'.join(kept),''))
+    except Exception: return value.strip()
 
 def record(a):
     ensure(a.db)
@@ -79,23 +96,63 @@ def report(a):
     with connect(a.db) as con:
         s=con.execute('SELECT * FROM research_sessions WHERE session_id=?',(a.session,)).fetchone()
         if not s: raise SystemExit('session not found')
-        q=con.execute("SELECT COUNT(*) total,SUM(status='PLANNED') planned,SUM(status='EXECUTED') executed,SUM(status='FAILED') failed,SUM(status='PARTIAL') partial,SUM(query_role='COUNTER_EVIDENCE' AND status='EXECUTED') counter_executed,SUM(new_result_count) new_results,SUM(result_count) reported_results FROM research_queries WHERE session_id=?",(a.session,)).fetchone()
-        r=con.execute("SELECT COUNT(*) total,SUM(relevance_status='RELEVANT') relevant,SUM(relevance_status='IRRELEVANT') irrelevant,SUM(evidence_role='SUPPORTS') supports,SUM(evidence_role='CONTRADICTS') contradicts,SUM(evidence_role='QUALIFIES') qualifies,COUNT(DISTINCT NULLIF(study_key,'')) study_keys FROM research_results WHERE session_id=?",(a.session,)).fetchone()
+        q=con.execute("""SELECT COUNT(*) total,
+          SUM(status='PLANNED') planned,
+          SUM(status='EXECUTED') executed,
+          SUM(status IN ('FAILED','PARTIAL')) failed_or_partial,
+          SUM(status='SKIPPED') skipped,
+          SUM(new_result_count) new_results,
+          SUM(result_count) reported_results
+          FROM research_queries WHERE session_id=?""",(a.session,)).fetchone()
+        r=con.execute("""SELECT COUNT(*) total,
+          SUM(relevance_status='RELEVANT') relevant,
+          SUM(relevance_status='IRRELEVANT') irrelevant,
+          SUM(relevance_status='UNREVIEWED') unreviewed,
+          SUM(relevance_status='UNCERTAIN') uncertain,
+          SUM(evidence_role='SUPPORTS') supports,
+          SUM(evidence_role='CONTRADICTS') contradicts,
+          SUM(evidence_role='QUALIFIES') qualifies,
+          SUM(evidence_role='UNASSESSED') unassessed,
+          COUNT(DISTINCT NULLIF(study_key,'')) study_keys
+          FROM research_results WHERE session_id=?""",(a.session,)).fetchone()
+        role_rows=con.execute('SELECT query_role,status,COUNT(*) n FROM research_queries WHERE session_id=? GROUP BY query_role,status',(a.session,)).fetchall()
+        recent=con.execute("""SELECT query_id,query_role,status,new_result_count
+          FROM research_queries WHERE session_id=? AND status<>'PLANNED'
+          ORDER BY created_at DESC,rowid DESC LIMIT 2""",(a.session,)).fetchall()
         links=con.execute('SELECT relation,COUNT(*) n FROM research_citation_links WHERE session_id=? GROUP BY relation',(a.session,)).fetchall()
-    qd=dict(q); rd=dict(r)
-    planned=qd['planned'] or 0; executed=qd['executed'] or 0; new=qd['new_results'] or 0; reported=qd['reported_results'] or 0
-    recommendation='CONTINUE_SEARCH'
+    qd={k:(v or 0) for k,v in dict(q).items()}
+    rd={k:(v or 0) for k,v in dict(r).items()}
+    role_counts={}
+    for row in role_rows:
+        role_counts.setdefault(row['query_role'],{})[row['status']]=row['n']
+    executed_roles={role for role,states in role_counts.items() if states.get('EXECUTED',0)>0}
+    missing_roles=[]
+    for role in ('DISCOVERY','COUNTER_EVIDENCE','VALIDATION'):
+        if role not in executed_roles: missing_roles.append(role)
+    if not (('BACKWARD_CITATION' in executed_roles) or ('FORWARD_CITATION' in executed_roles)):
+        missing_roles.append('BACKWARD_CITATION or FORWARD_CITATION')
+    recent_rows=[dict(x) for x in recent]
+    recent_zero_yield=(len(recent_rows)==2 and all(x['status']=='EXECUTED' and x['new_result_count']==0 for x in recent_rows))
     reasons=[]
-    if planned: reasons.append('Planned queries remain unexecuted.')
-    if not qd['counter_executed']: reasons.append('No executed counter-evidence query is recorded.')
-    if rd['total'] and not rd['relevant']: reasons.append('No result has yet been marked RELEVANT.')
-    if executed and new==0: reasons.append('Executed queries produced no new records; inspect query novelty and coverage before stopping.')
-    if not reasons: recommendation='REVIEW_FOR_STOPPING'
-    print(json.dumps({'session':dict(s),'queries':qd,'results':rd,'citation_links':[dict(x) for x in links],
-      'metrics':{'executed_queries':executed,'new_records':new,'reported_records':reported,'new_record_ratio':(new/reported if reported else None)},
-      'recommendation':recommendation,'reasons':reasons,
-      'warning':'This is a workflow diagnostic, not proof of literature saturation, evidence sufficiency, or study independence.'},ensure_ascii=False,indent=2))
-
+    if qd['total']==0: reasons.append('No research queries have been recorded.')
+    if qd['planned']: reasons.append('Planned queries remain unexecuted.')
+    if qd['failed_or_partial']: reasons.append('Failed or partial provider/query attempts remain unresolved.')
+    if qd['skipped']: reasons.append('Skipped queries require an explicit applicability or recovery decision.')
+    if missing_roles: reasons.append('Required search coverage is missing: '+', '.join(missing_roles)+'.')
+    if rd['total']==0 or rd['relevant']==0: reasons.append('No reviewed relevant source is recorded.')
+    if rd['unreviewed'] or rd['uncertain']: reasons.append('Unreviewed or uncertain results remain.')
+    if len(recent_rows)<2: reasons.append('At least two completed query records are needed to inspect recent marginal yield.')
+    elif not recent_zero_yield: reasons.append('The two latest query records are not both successful zero-new-record searches.')
+    recommendation='REVIEW_FOR_STOPPING' if not reasons else 'CONTINUE_SEARCH'
+    reported=qd['reported_results']; new=qd['new_results']
+    print(json.dumps({'session':dict(s),'queries':qd,'query_role_status_counts':role_counts,
+      'results':rd,'citation_links':[dict(x) for x in links],
+      'metrics':{'executed_queries':qd['executed'],'new_records_reported_by_ingestion':'not independently recomputed',
+        'new_records':new,'reported_records':reported,
+        'new_record_share_of_reported_hits':(new/reported if reported else None),
+        'latest_two_queries_zero_yield':recent_zero_yield},
+      'recent_queries':recent_rows,'recommendation':recommendation,'reasons':reasons,
+      'warning':'REVIEW_FOR_STOPPING is only a human-review prompt. Query counts are ingestion/caller-reported; this ledger cannot prove search coverage, literature saturation, source truth, study independence, or evidence sufficiency.'},ensure_ascii=False,indent=2))
 def main():
     p=argparse.ArgumentParser(description=__doc__); sub=p.add_subparsers(required=True)
     x=sub.add_parser('create'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--question',required=True); x.add_argument('--scope',default=''); x.add_argument('--type',default='GENERAL'); x.set_defaults(func=create)

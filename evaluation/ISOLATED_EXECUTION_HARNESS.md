@@ -132,7 +132,7 @@ Exit criterion: every reported pass is traceable from frozen task → retrieved 
 - Diagnosis: the test file had been updated with duplicate-write, wrong-field-write, and wrong-argument cases, but the module update had not yet included exact action matching and complete expected-state comparison. The tests correctly exposed this integration gap.
 - Corrective commit: `c853ebc6c07019224540e2e2db4c83255013fb6e` adds frozen expected-action comparison and full-state read-back, while preserving the initial state for clarification/no-action checks.
 - Re-run of the isolated local harness suite: 10/10 passed after correction.
-- The failed GitHub Actions run remains a failure in the historical record. An exact-head remote CI result for the corrective commit is still pending/unobserved at report time.
+- The failed GitHub Actions run remains a failure in the historical record. The corrective exact-head GitHub Actions run #71 / ID `44030972775` completed SUCCESS: 82 full-suite tests, 23 capability-retention tests, 23 repeated-evidence tests, 14 memory-to-action tests, 10 execution-harness tests, and Python compilation all passed.
 
 ## 10. Decision
 

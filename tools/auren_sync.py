@@ -267,15 +267,23 @@ def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
         if row["status"] != "IN_FLIGHT" and row["lease_token"]:
             errors.append({"event_id": row["event_id"], "reason": "lease_present_outside_inflight"})
         if row["status"] == "ACKNOWLEDGED":
-            if not row["acknowledged_at"]:
-                errors.append({"event_id": row["event_id"], "reason": "acknowledged_without_timestamp"})
-            receipt = conn.execute(
-                """SELECT payload_sha256,outcome FROM sync_receipts
-                   WHERE consumer_id=? AND event_id=?""",
-                (row["target_id"], row["event_id"]),
-            ).fetchone()
-            if not receipt or receipt["payload_sha256"] != row["payload_sha256"] or receipt["outcome"] != "COMMITTED":
-                errors.append({"event_id": row["event_id"], "reason": "acknowledgement_without_matching_receipt"})
+            if not row["acknowledged_at"] or not row["receiver_receipt_json"] or not row["receiver_receipt_sha256"]:
+                errors.append({"event_id": row["event_id"], "reason": "acknowledged_without_receipt_evidence"})
+            else:
+                try:
+                    receipt = json.loads(row["receiver_receipt_json"])
+                    if payload_hash(receipt) != row["receiver_receipt_sha256"]:
+                        errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_hash_mismatch"})
+                    if (receipt.get("event_id") != row["event_id"]
+                        or receipt.get("payload_sha256") != row["payload_sha256"]
+                        or receipt.get("consumer_id") != row["target_id"]
+                        or receipt.get("outcome") != "COMMITTED"
+                        or receipt.get("committed_at") != row["acknowledged_at"]):
+                        errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_mismatch"})
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_invalid"})
+        elif row["receiver_receipt_json"] or row["receiver_receipt_sha256"] or row["acknowledged_at"]:
+            errors.append({"event_id": row["event_id"], "reason": "receipt_evidence_present_before_acknowledgement"})
     for row in conn.execute("SELECT * FROM sync_inbox"):
         receipt = conn.execute(
             """SELECT payload_sha256 FROM sync_receipts

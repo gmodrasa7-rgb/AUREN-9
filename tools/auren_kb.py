@@ -61,7 +61,7 @@ def check(a):
                 fingerprint=hashlib.sha256(json.dumps(expected_claim,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
                 if fingerprint!=claim['claim_fingerprint'] or manifest.get('claim_fingerprint')!=fingerprint: errors.append('claim_fingerprint_mismatch')
                 result=manifest.get('result',{})
-                for key,column in [('verdict','verdict'),('support_count','support_count'),('contradict_count','contradict_count'),('qualifies_count','qualifies_count'),('rationale','rationale'),('limitations','limitations')]:
+                for key,column in [('verdict','verdict'),('support_count','support_count'),('contradict_count','contradict_count'),('qualifies_count','qualifies_count'),('active_evidence_count','evidence_count'),('rationale','rationale'),('limitations','limitations')]:
                     actual=adjudication[column]
                     expected=' '.join(result.get(key,[])) if key=='limitations' and isinstance(result.get(key),list) else result.get(key)
                     if actual!=expected: errors.append('adjudication_result_mismatch:'+key)

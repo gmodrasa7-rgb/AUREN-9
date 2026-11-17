@@ -11,13 +11,13 @@ Research motivation:
 ## Implemented rule-based proposal
 `python tools/auren_kb.py adjudicate --claim CLAIM_ID`
 
-The rule counts evidence linked to the claim whose source status is ACTIVE:
+The rule counts distinct sources linked to the claim whose source status is ACTIVE (each source counts at most once per direction):
 - support only -> SUPPORTS
 - contradiction only -> CONTRADICTS
 - both -> MIXED
 - no active directional evidence -> INSUFFICIENT
 
-QUALIFIES is counted separately and adds a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. Fewer than two active records and missing locators are surfaced as limitations.
+QUALIFIES is counted separately and adds a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. Multiple excerpts or locators from one source do not inflate its directional count. Fewer than two distinct active sources and missing locators are surfaced as limitations. This still does not establish independence: different source records may rely on the same underlying study, dataset, or research group.
 
 ## Review workflow
 ```bash

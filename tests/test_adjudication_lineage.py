@@ -93,6 +93,12 @@ class AdjudicationLineageTests(unittest.TestCase):
                 state = con.execute("SELECT review_state,verdict FROM adjudications WHERE adjudication_id=?", (aid,)).fetchone()
                 self.assertEqual(state, ("ACCEPTED","SUPPORTS"))
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM change_events WHERE entity_id=?", (aid,)).fetchone()[0], 2)
+                # Simulate privileged file-level tampering after disabling the DB guard.
+                con.execute("DROP TRIGGER adjudication_seals_no_update")
+                con.execute("UPDATE adjudication_seals SET manifest_json='{}' WHERE adjudication_id=?", (aid,))
+            tampered = subprocess.run([sys.executable, str(CLI), "check", "--db", str(db)], cwd=ROOT, text=True, capture_output=True)
+            self.assertNotEqual(tampered.returncode, 0)
+            self.assertIn('"seal_integrity": "failed"', tampered.stdout)
 
     def test_claim_definition_is_frozen_even_after_live_claim_changes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -137,7 +143,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudication_claim_snapshots").fetchone()[0], 0)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_claim_snapshots'").fetchone())
 
-    def test_schema_v6_database_migrates_to_v8_without_losing_records(self):
+    def test_schema_v6_database_migrates_to_v9_without_losing_records(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "v6.sqlite"
             schema = SCHEMA.read_text(encoding="utf-8")
@@ -152,7 +158,7 @@ class AdjudicationLineageTests(unittest.TestCase):
             with sqlite3.connect(db) as con:
                 self.assertEqual(con.execute("SELECT research_question FROM research_sessions WHERE session_id='session-old'").fetchone()[0], "old session")
                 self.assertEqual(con.execute("SELECT claim_text FROM claims WHERE claim_id='claim-old'").fetchone()[0], "old claim")
-                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 8)
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 9)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_evidence_links'").fetchone())
 
 

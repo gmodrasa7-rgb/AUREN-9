@@ -73,3 +73,21 @@ CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memory_items BEGIN DELE
 CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memory_items BEGIN DELETE FROM research_fts WHERE entity_type='memory' AND entity_id=old.memory_id; INSERT INTO research_fts(entity_type,entity_id,title,body) VALUES('memory',new.memory_id,new.title,new.body); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(1,'Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5');
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(2,'Add bounded source discovery candidates and ingestion run audit records');
+
+CREATE TABLE IF NOT EXISTS adjudications (
+ adjudication_id TEXT PRIMARY KEY,
+ claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+ verdict TEXT NOT NULL CHECK(verdict IN ('SUPPORTS','CONTRADICTS','MIXED','INSUFFICIENT')),
+ review_state TEXT NOT NULL DEFAULT 'PROPOSED' CHECK(review_state IN ('PROPOSED','ACCEPTED','REJECTED','SUPERSEDED')),
+ support_count INTEGER NOT NULL DEFAULT 0 CHECK(support_count>=0),
+ contradict_count INTEGER NOT NULL DEFAULT 0 CHECK(contradict_count>=0),
+ qualifies_count INTEGER NOT NULL DEFAULT 0 CHECK(qualifies_count>=0),
+ evidence_count INTEGER NOT NULL DEFAULT 0 CHECK(evidence_count>=0),
+ rationale TEXT NOT NULL,
+ limitations TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');

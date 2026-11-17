@@ -3,7 +3,10 @@
 import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from auren_identity import fingerprint as identity_fingerprint
+try:
+    from tools.auren_identity import fingerprint as identity_fingerprint
+except ModuleNotFoundError:
+    from auren_identity import fingerprint as identity_fingerprint
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'

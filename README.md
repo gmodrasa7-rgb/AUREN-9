@@ -11,7 +11,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 
 ## Not implemented
 - Hosted or synchronized database.
-- Scheduled recurring discovery.
+- Scheduled recurring discovery.\n- Independent artifact read-back, model/evaluator identity verification, and autonomous benchmark execution.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.
 - Autonomous promotion of research claims.

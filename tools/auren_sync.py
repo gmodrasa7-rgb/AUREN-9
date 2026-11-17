@@ -180,31 +180,54 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
     return {"status": "ACCEPTED", "event_id": event_id, "payload_sha256": digest}
 
 
-def acknowledge(conn: sqlite3.Connection, *, event_id: str, payload_sha256: str,
-                consumer_id: str) -> None:
-    receipt = conn.execute(
-        """SELECT payload_sha256,outcome FROM sync_receipts
-           WHERE consumer_id=? AND event_id=?""", (consumer_id, event_id)
+def get_receipt(conn: sqlite3.Connection, *, consumer_id: str, event_id: str) -> dict[str, str]:
+    """Read a receiver's durable receipt for transport back to the sender."""
+    row = conn.execute(
+        """SELECT consumer_id,event_id,payload_sha256,outcome,committed_at
+           FROM sync_receipts WHERE consumer_id=? AND event_id=?""",
+        (consumer_id, event_id),
     ).fetchone()
-    if not receipt or receipt["outcome"] != "COMMITTED" or receipt["payload_sha256"] != payload_sha256:
-        raise ValueError("durable matching receiver receipt not found")
+    if not row:
+        raise ValueError("durable receiver receipt not found")
+    return dict(row)
+
+
+def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str]) -> None:
+    """Persist a returned receiver receipt and acknowledge the matching lease."""
+    required = ("consumer_id", "event_id", "payload_sha256", "outcome", "committed_at")
+    if not isinstance(receipt, dict) or any(not receipt.get(k) for k in required):
+        raise ValueError("complete durable receiver receipt is required")
+    if receipt["outcome"] != "COMMITTED":
+        raise ValueError("receiver receipt outcome is not COMMITTED")
+    receipt_json = canonical_json({k: receipt[k] for k in required})
+    receipt_digest = payload_hash({k: receipt[k] for k in required})
+    event_id = receipt["event_id"]
     existing = conn.execute(
-        "SELECT status,payload_sha256,target_id FROM sync_outbox WHERE event_id=?", (event_id,)
+        """SELECT status,payload_sha256,target_id,receiver_receipt_json
+           FROM sync_outbox WHERE event_id=?""", (event_id,)
     ).fetchone()
-    if existing and existing["status"] == "ACKNOWLEDGED":
-        if existing["payload_sha256"] == payload_sha256 and existing["target_id"] == consumer_id:
+    if not existing:
+        raise ValueError("outbox event not found")
+    if existing["payload_sha256"] != receipt["payload_sha256"] or existing["target_id"] != receipt["consumer_id"]:
+        raise ValueError("receiver receipt does not match the outbox event and target")
+    if existing["status"] == "ACKNOWLEDGED":
+        if existing["receiver_receipt_json"] == receipt_json:
             return
         raise ValueError("acknowledged event conflicts with supplied receipt")
+    if existing["status"] != "IN_FLIGHT":
+        raise ValueError("outbox event is not in-flight for this target")
     with conn:
         cur = conn.execute(
             """UPDATE sync_outbox SET status='ACKNOWLEDGED',acknowledged_at=?,
+               receiver_receipt_json=?,receiver_receipt_sha256=?,
                lease_token=NULL,lease_until=NULL,last_error=''
                WHERE event_id=? AND payload_sha256=? AND status='IN_FLIGHT'
                AND target_id=?""",
-            (utc_now(), event_id, payload_sha256, consumer_id),
+            (receipt["committed_at"], receipt_json, receipt_digest,
+             event_id, receipt["payload_sha256"], receipt["consumer_id"]),
         )
         if cur.rowcount != 1:
-            raise ValueError("outbox event is not in-flight for this target or hash")
+            raise ValueError("outbox event changed before acknowledgement")
 
 
 def defer_event(conn: sqlite3.Connection, *, event_id: str, lease_token: str,

@@ -208,3 +208,23 @@ CREATE TRIGGER IF NOT EXISTS adjudication_evidence_links_no_update BEFORE UPDATE
 CREATE TRIGGER IF NOT EXISTS adjudication_evidence_links_no_delete BEFORE DELETE ON adjudication_evidence_links BEGIN SELECT RAISE(ABORT,'adjudication_evidence_links is append-only'); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(7,'Freeze exact evidence membership, direction and source status for each adjudication');
 
+
+-- Schema v8: preserve the exact claim definition consumed by each adjudication.
+-- Legacy adjudications are intentionally not backfilled: historical claim state
+-- cannot be reconstructed reliably from the mutable current claim row.
+CREATE TABLE IF NOT EXISTS adjudication_claim_snapshots (
+ adjudication_id TEXT PRIMARY KEY REFERENCES adjudications(adjudication_id),
+ claim_id TEXT NOT NULL REFERENCES claims(claim_id),
+ claim_text_at_adjudication TEXT NOT NULL,
+ scope_at_adjudication TEXT NOT NULL,
+ epistemic_status_at_adjudication TEXT NOT NULL CHECK(epistemic_status_at_adjudication IN ('OBSERVED','CONFIRMED','INFERRED','HYPOTHESIS','UNVERIFIED','REFUTED','SUPERSEDED')),
+ confidence_at_adjudication REAL CHECK(confidence_at_adjudication IS NULL OR (confidence_at_adjudication >= 0 AND confidence_at_adjudication <= 1)),
+ valid_from_at_adjudication TEXT,
+ valid_until_at_adjudication TEXT,
+ claim_fingerprint TEXT NOT NULL,
+ captured_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_adjudication_claim_snapshots_claim ON adjudication_claim_snapshots(claim_id,captured_at);
+CREATE TRIGGER IF NOT EXISTS adjudication_claim_snapshots_no_update BEFORE UPDATE ON adjudication_claim_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_claim_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_claim_snapshots_no_delete BEFORE DELETE ON adjudication_claim_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_claim_snapshots is append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(8,'Freeze claim text, scope, epistemic status, confidence and validity interval for each new adjudication');

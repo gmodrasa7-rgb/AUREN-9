@@ -228,3 +228,74 @@ CREATE INDEX IF NOT EXISTS idx_adjudication_claim_snapshots_claim ON adjudicatio
 CREATE TRIGGER IF NOT EXISTS adjudication_claim_snapshots_no_update BEFORE UPDATE ON adjudication_claim_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_claim_snapshots is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS adjudication_claim_snapshots_no_delete BEFORE DELETE ON adjudication_claim_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_claim_snapshots is append-only'); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(8,'Freeze claim text, scope, epistemic status, confidence and validity interval for each new adjudication');
+
+-- Schema v9: seal the complete adjudication input/output manifest.
+-- A seal is inserted only after all claim/evidence/source snapshots are present.
+CREATE TABLE IF NOT EXISTS adjudication_source_snapshots (
+ adjudication_id TEXT NOT NULL REFERENCES adjudications(adjudication_id),
+ evidence_id TEXT NOT NULL REFERENCES evidence(evidence_id),
+ source_id TEXT NOT NULL REFERENCES sources(source_id),
+ canonical_url TEXT NOT NULL,
+ doi TEXT,
+ title TEXT NOT NULL,
+ publisher TEXT,
+ published_at TEXT,
+ accessed_at TEXT NOT NULL,
+ source_type TEXT NOT NULL,
+ version_label TEXT,
+ license TEXT,
+ content_hash TEXT,
+ source_status_at_adjudication TEXT NOT NULL CHECK(source_status_at_adjudication IN ('ACTIVE','CORRECTED','RETRACTED','UNAVAILABLE','SUPERSEDED')),
+ PRIMARY KEY(adjudication_id,evidence_id)
+);
+CREATE INDEX IF NOT EXISTS idx_adjudication_source_snapshots_source ON adjudication_source_snapshots(source_id);
+CREATE TABLE IF NOT EXISTS adjudication_seals (
+ adjudication_id TEXT PRIMARY KEY REFERENCES adjudications(adjudication_id),
+ manifest_version INTEGER NOT NULL CHECK(manifest_version=1),
+ manifest_json TEXT NOT NULL,
+ manifest_sha256 TEXT NOT NULL,
+ sealed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_require_link
+ BEFORE INSERT ON adjudication_source_snapshots
+ WHEN NOT EXISTS (
+  SELECT 1 FROM adjudication_evidence_links l
+  JOIN evidence e ON e.evidence_id=l.evidence_id
+  WHERE l.adjudication_id=NEW.adjudication_id AND l.evidence_id=NEW.evidence_id AND e.source_id=NEW.source_id
+ )
+ BEGIN SELECT RAISE(ABORT,'source snapshot must match an adjudication evidence link'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_no_update BEFORE UPDATE ON adjudication_source_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_source_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_no_delete BEFORE DELETE ON adjudication_source_snapshots BEGIN SELECT RAISE(ABORT,'adjudication_source_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_seals_require_complete_inputs
+ BEFORE INSERT ON adjudication_seals
+ WHEN NOT EXISTS (SELECT 1 FROM adjudication_claim_snapshots WHERE adjudication_id=NEW.adjudication_id)
+   OR (SELECT COUNT(*) FROM adjudication_evidence_links WHERE adjudication_id=NEW.adjudication_id)
+      <> (SELECT COUNT(*) FROM adjudication_source_snapshots WHERE adjudication_id=NEW.adjudication_id)
+ BEGIN SELECT RAISE(ABORT,'cannot seal adjudication with incomplete claim/evidence/source snapshots'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_evidence_links_no_late_insert
+ BEFORE INSERT ON adjudication_evidence_links
+ WHEN EXISTS (SELECT 1 FROM adjudication_seals WHERE adjudication_id=NEW.adjudication_id)
+ BEGIN SELECT RAISE(ABORT,'adjudication input set is sealed; create a new adjudication'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_source_snapshots_no_late_insert
+ BEFORE INSERT ON adjudication_source_snapshots
+ WHEN EXISTS (SELECT 1 FROM adjudication_seals WHERE adjudication_id=NEW.adjudication_id)
+ BEGIN SELECT RAISE(ABORT,'adjudication input set is sealed; create a new adjudication'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_seals_no_update BEFORE UPDATE ON adjudication_seals BEGIN SELECT RAISE(ABORT,'adjudication_seals is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudication_seals_no_delete BEFORE DELETE ON adjudication_seals BEGIN SELECT RAISE(ABORT,'adjudication_seals is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS adjudications_core_immutable
+ BEFORE UPDATE ON adjudications
+ WHEN NEW.claim_id IS NOT OLD.claim_id
+   OR NEW.verdict IS NOT OLD.verdict
+   OR NEW.support_count IS NOT OLD.support_count
+   OR NEW.contradict_count IS NOT OLD.contradict_count
+   OR NEW.qualifies_count IS NOT OLD.qualifies_count
+   OR NEW.evidence_count IS NOT OLD.evidence_count
+   OR NEW.rationale IS NOT OLD.rationale
+   OR NEW.limitations IS NOT OLD.limitations
+   OR NEW.created_at IS NOT OLD.created_at
+   OR OLD.review_state <> 'PROPOSED'
+   OR NEW.review_state NOT IN ('ACCEPTED','REJECTED')
+   OR NEW.reviewed_at IS NULL
+   OR NEW.reviewed_at IS OLD.reviewed_at
+ BEGIN SELECT RAISE(ABORT,'adjudication core is immutable; only one human review transition is allowed'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(9,'Seal complete adjudication input/output manifest; snapshot source metadata and guard post-seal mutation');

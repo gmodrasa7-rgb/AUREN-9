@@ -132,4 +132,15 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(c['status'],'RECORDED')
    self.assertEqual(d1['status'],'DUPLICATE')
 
+
+ def test_discovery_fingerprint_preserves_url_path_case_and_query_order(self):
+  import importlib.util
+  spec=importlib.util.spec_from_file_location('auren_discovery_fingerprint',ROOT/'tools'/'auren_discovery.py')
+  module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+  def fp(url): return module.canonical_fingerprint({'url':url})
+  original='https://example.org/Case?a=1&b=2'
+  self.assertNotEqual(fp(original),fp('https://example.org/case?a=1&b=2'))
+  self.assertNotEqual(fp(original),fp('https://example.org/Case?b=2&a=1'))
+  self.assertEqual(fp(original),fp('https://example.org/Case?a=1&b=2&utm_source=tracker'))
+
 if __name__=='__main__': unittest.main()

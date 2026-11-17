@@ -110,6 +110,34 @@ class AdjudicationLineageTests(unittest.TestCase):
             self.assertNotEqual(tampered.returncode, 0)
             self.assertIn('"seal_integrity": "failed"', tampered.stdout)
 
+    def test_check_recomputes_tally_even_when_manifest_hash_is_resealed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "kb.sqlite"
+            run_cli(db, "init")
+            source = run_cli(db, "add-source", "--url", "https://example.org/tally-check", "--title", "Tally source")["source_id"]
+            claim = run_cli(db, "add-claim", "--text", "Tally must match frozen evidence")["claim_id"]
+            run_cli(db, "add-evidence", "--claim", claim, "--source", source, "--direction", "SUPPORTS", "--summary", "One supporting record")
+            proposal = run_cli(db, "adjudicate", "--claim", claim)
+            aid = proposal["adjudication_id"]
+            self.assertEqual(proposal["verdict"], "SUPPORTS")
+            # Simulate a privileged, coordinated edit: alter both the stored result
+            # and the manifest, then recompute the hash so hash-only checks pass.
+            with sqlite3.connect(db) as con:
+                con.execute("DROP TRIGGER adjudications_core_immutable")
+                con.execute("UPDATE adjudications SET verdict='CONTRADICTS',support_count=0,contradict_count=1 WHERE adjudication_id=?", (aid,))
+                raw = con.execute("SELECT manifest_json FROM adjudication_seals WHERE adjudication_id=?", (aid,)).fetchone()[0]
+                manifest = json.loads(raw)
+                manifest["result"]["verdict"] = "CONTRADICTS"
+                manifest["result"]["support_count"] = 0
+                manifest["result"]["contradict_count"] = 1
+                forged = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                digest = hashlib.sha256(forged.encode("utf-8")).hexdigest()
+                con.execute("UPDATE adjudication_seals SET manifest_json=?,manifest_sha256=? WHERE adjudication_id=?", (forged,digest,aid))
+            checked = subprocess.run([sys.executable, str(CLI), "check", "--db", str(db)], cwd=ROOT, text=True, capture_output=True)
+            self.assertNotEqual(checked.returncode, 0)
+            self.assertIn("manifest_tally_mismatch:verdict", checked.stdout)
+            self.assertIn("manifest_tally_mismatch:support_count", checked.stdout)
+
     def test_claim_definition_is_frozen_even_after_live_claim_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "kb.sqlite"

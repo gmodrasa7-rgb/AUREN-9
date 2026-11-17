@@ -15,7 +15,7 @@ from typing import Any
 
 VERSION = "1.0.0"
 VALID_STATUS = {"PASS", "FAIL", "SKIPPED", "UNVERIFIED"}
-REQUIRED_CONTEXT = {"environment_snapshot", "taskset_version", "budget_id"}
+REQUIRED_CONTEXT = {"baseline_environment_snapshot", "candidate_environment_snapshot", "baseline_taskset_version", "candidate_taskset_version", "baseline_budget_id", "candidate_budget_id"}
 
 
 def _finite_nonnegative(value: Any, field: str) -> float:
@@ -135,7 +135,7 @@ def evaluate_capability_change(payload: dict[str, Any]) -> dict[str, Any]:
         and isinstance(evaluator_id, str) and bool(evaluator_id.strip())
         and generator_id != evaluator_id
     )
-    matched_context = metadata.get("matched_context") is True
+    matched_context = (\n        all(metadata.get(key) for key in REQUIRED_CONTEXT)\n        and metadata.get("baseline_environment_snapshot") == metadata.get("candidate_environment_snapshot")\n        and metadata.get("baseline_taskset_version") == metadata.get("candidate_taskset_version")\n        and metadata.get("baseline_budget_id") == metadata.get("candidate_budget_id")\n        and metadata.get("matched_context_attested") is True\n    )
     max_cost_increase = metadata.get("max_cost_increase_pct")
     max_latency_increase = metadata.get("max_latency_increase_pct")
     transfer_threshold = metadata.get("minimum_heldout_pass_rate")
@@ -154,7 +154,7 @@ def evaluate_capability_change(payload: dict[str, Any]) -> dict[str, Any]:
 
     gates = {
         "context_complete": not missing_context,
-        "matched_context_attested": matched_context,
+        "matched_context_exact_match": matched_context,
         "existing_task_set_matched": set(baseline_existing) == set(candidate_existing) and bool(existing_pairs),
         "existing_results_observed": not unobserved and baseline_pass_count > 0,
         "no_existing_capability_regressions": not regression_ids,

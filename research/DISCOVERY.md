@@ -39,7 +39,7 @@ The protocol applies a Case-Based Reasoning cycle (retrieve, reuse, revise, reta
 
 The protocol is currently a human-applied procedure. It does not automate case similarity, full-text assessment, citation-network expansion, or solution transfer. These capabilities must not be inferred from the presence of the document.
 
-## Adaptive research sessions (schema v4; resolution ledger schema v5)
+## Adaptive research sessions (schema v4; resolution ledger schema v5; source-lineage links schema v6)
 
 `tools/auren_research.py` adds an auditable session ledger. It records the research question, decomposed query roles, provider, execution status, result counts, canonical DOI/URL fingerprints, manually assigned study keys, evidence roles, and explicit citation/study-report links.
 
@@ -99,3 +99,16 @@ The discovery integration records metadata only. It does not fetch full text, as
 This coordinated branch combines the adaptive research-session implementation from Draft PR #2 with the standalone prior-art protocol proposed in Draft PR #5. The protocol file is additive; the README and this guide are reconciled so the workflow is described once and the stale statement that the session ledger is a separate, unrelated proposal is removed.
 
 The combined branch is still a review candidate. The main branch remains unchanged until a separately authorized merge. Neither the documentation nor the session ledger proves literature saturation, truth, independent replication, or improved model capability.
+
+
+## End-to-end source lineage (schema v6)
+
+The discovery path now preserves explicit, append-only links across the three records:
+
+1. A provider result is inserted into `source_candidates` for human review.
+2. When the same discovery run is attached to a research session, its deduplicated `research_results` row is linked to the provider candidate in `research_result_candidate_links`. If OpenAlex and Crossref return the same DOI, one session result may link to both provider candidates.
+3. When a candidate is explicitly accepted, `source_candidate_source_links` connects it to the canonical `sources` record. If the DOI already exists, the candidate is marked `DUPLICATE` and linked to the existing source instead of creating another source.
+
+This enables the trace: research session/query → result → candidate/provider metadata → accepted canonical source. Link rows are append-only and protected against UPDATE/DELETE. A discovery result is still not a verified source; only explicit candidate review creates or resolves the canonical source link. Claim/evidence adjudication remains a separate explicit step and is not inferred from discovery.
+
+Schema v6 adds link tables without rewriting or deleting v1–v5 records. Existing databases are upgraded when the normal schema initialization runs. The migration is covered by a synthetic v4-to-v6 regression test; production database migration has not been run as part of this branch work.

@@ -42,16 +42,49 @@ def check(a):
         seal_errors=[]
         seals=con.execute('SELECT adjudication_id,manifest_version,manifest_json,manifest_sha256 FROM adjudication_seals ORDER BY adjudication_id').fetchall()
         for seal in seals:
+            aid=seal['adjudication_id']
             raw=seal['manifest_json']
             digest=hashlib.sha256(raw.encode('utf-8')).hexdigest()
             try: manifest=json.loads(raw)
             except Exception: manifest={}
-            evidence_count=con.execute('SELECT COUNT(*) FROM adjudication_evidence_links WHERE adjudication_id=?',(seal['adjudication_id'],)).fetchone()[0]
-            source_count=con.execute('SELECT COUNT(*) FROM adjudication_source_snapshots WHERE adjudication_id=?',(seal['adjudication_id'],)).fetchone()[0]
-            claim_count=con.execute('SELECT COUNT(*) FROM adjudication_claim_snapshots WHERE adjudication_id=?',(seal['adjudication_id'],)).fetchone()[0]
-            if digest!=seal['manifest_sha256'] or seal['manifest_version']!=1 or manifest.get('adjudication_id')!=seal['adjudication_id'] or len(manifest.get('evidence_inputs',[]))!=evidence_count or evidence_count!=source_count or claim_count!=1:
-                seal_errors.append({'adjudication_id':seal['adjudication_id'],'reason':'manifest hash, schema, or snapshot membership mismatch'})
-    report={'integrity_check':integrity,'foreign_key_violations':fk,'seal_integrity':'failed' if seal_errors else 'ok','seal_errors':seal_errors,'unsealed_legacy_adjudications':counts['adjudications']-counts['adjudication_seals'],'counts':counts}
+            links={r['evidence_id']:dict(r) for r in con.execute('SELECT evidence_id,direction_at_adjudication,source_status_at_adjudication,included_in_tally FROM adjudication_evidence_links WHERE adjudication_id=?',(aid,))}
+            source_snaps={r['evidence_id']:dict(r) for r in con.execute('SELECT * FROM adjudication_source_snapshots WHERE adjudication_id=?',(aid,))}
+            claim=con.execute('SELECT * FROM adjudication_claim_snapshots WHERE adjudication_id=?',(aid,)).fetchone()
+            adjudication=con.execute('SELECT * FROM adjudications WHERE adjudication_id=?',(aid,)).fetchone()
+            errors=[]
+            if digest!=seal['manifest_sha256']: errors.append('manifest_hash')
+            if seal['manifest_version']!=1 or manifest.get('manifest_version')!=1 or manifest.get('adjudication_id')!=aid: errors.append('manifest_schema_or_identity')
+            if claim is None or adjudication is None: errors.append('missing_claim_snapshot_or_adjudication')
+            else:
+                expected_claim={'claim_text':claim['claim_text_at_adjudication'],'scope':claim['scope_at_adjudication'],'epistemic_status':claim['epistemic_status_at_adjudication'],'confidence':claim['confidence_at_adjudication'],'valid_from':claim['valid_from_at_adjudication'],'valid_until':claim['valid_until_at_adjudication']}
+                if manifest.get('claim')!=expected_claim: errors.append('claim_snapshot_mismatch')
+                fingerprint=hashlib.sha256(json.dumps(expected_claim,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
+                if fingerprint!=claim['claim_fingerprint'] or manifest.get('claim_fingerprint')!=fingerprint: errors.append('claim_fingerprint_mismatch')
+                result=manifest.get('result',{})
+                for key,column in [('verdict','verdict'),('support_count','support_count'),('contradict_count','contradict_count'),('qualifies_count','qualifies_count'),('rationale','rationale'),('limitations','limitations')]:
+                    actual=adjudication[column]
+                    expected=' '.join(result.get(key,[])) if key=='limitations' and isinstance(result.get(key),list) else result.get(key)
+                    if actual!=expected: errors.append('adjudication_result_mismatch:'+key)
+            inputs=manifest.get('evidence_inputs',[])
+            input_ids=[item.get('evidence_id') for item in inputs if isinstance(item,dict)]
+            if len(input_ids)!=len(inputs) or len(set(input_ids))!=len(input_ids) or set(input_ids)!=set(links) or set(input_ids)!=set(source_snaps):
+                errors.append('evidence_membership_mismatch')
+            for item in inputs:
+                if not isinstance(item,dict): continue
+                eid=item.get('evidence_id')
+                link=links.get(eid); snap=source_snaps.get(eid)
+                if not link or not snap: continue
+                evidence=con.execute('SELECT source_id,direction,locator,excerpt_or_summary,method,limitations FROM evidence WHERE evidence_id=?',(eid,)).fetchone()
+                src=item.get('source',{})
+                if evidence is None: errors.append('missing_evidence:'+str(eid)); continue
+                if (evidence['source_id']!=item.get('source_id') or evidence['direction']!=item.get('direction') or evidence['locator']!=item.get('locator') or evidence['excerpt_or_summary']!=item.get('excerpt_or_summary') or evidence['method']!=item.get('method') or evidence['limitations']!=item.get('limitations')):
+                    errors.append('evidence_payload_mismatch:'+str(eid))
+                if (link['direction_at_adjudication']!=item.get('direction') or link['source_status_at_adjudication']!=src.get('status_at_adjudication') or bool(link['included_in_tally'])!=bool(item.get('included_in_tally'))):
+                    errors.append('evidence_link_mismatch:'+str(eid))
+                snap_fields={'source_id':item.get('source_id'),'canonical_url':src.get('canonical_url'),'doi':src.get('doi'),'title':src.get('title'),'publisher':src.get('publisher'),'published_at':src.get('published_at'),'accessed_at':src.get('accessed_at'),'source_type':src.get('source_type'),'version_label':src.get('version_label'),'license':src.get('license'),'content_hash':src.get('content_hash'),'source_status_at_adjudication':src.get('status_at_adjudication')}
+                if any(snap.get(k)!=v for k,v in snap_fields.items()): errors.append('source_snapshot_mismatch:'+str(eid))
+            if errors: seal_errors.append({'adjudication_id':aid,'reasons':sorted(set(errors))})
+    report={'integrity_check':integrity,'foreign_key_violations':fk,'seal_integrity':'failed' if seal_errors else 'ok','seal_errors':seal_errors,'unsealed_adjudications':counts['adjudications']-counts['adjudication_seals'],'counts':counts}
     print(json.dumps(report,ensure_ascii=False,indent=2))
     if integrity!='ok' or fk or seal_errors: raise SystemExit(1)
 

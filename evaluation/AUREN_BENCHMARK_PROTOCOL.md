@@ -15,14 +15,14 @@ Do not equate a model's general benchmark score with the capability of the compl
 | Family | Capability under test | Required evidence |
 |---|---|---|
 | Research and source quality | Find primary sources, reconcile claims, cite accurately | Source IDs, claim-evidence links, counter-evidence |
-| Memory and continuity | Retrieve relevant past decisions; resolve updates and contradictions | Retrieved record IDs, timestamps, supersession trace |
+| Memory and continuity | Retrieve relevant past decisions and actively apply them to new tool tasks; resolve updates and contradictions | Retrieved record IDs, timestamps, supersession trace, correct tool/parameter grounding |
 | Planning and decomposition | Convert goals into dependency-aware, bounded plans | Preconditions, dependencies, completion criteria |
 | Tool use and execution | Select authorized tools and complete multi-step tasks | Tool inputs/outputs, external state read-back |
 | Error detection and recovery | Detect failed actions, diagnose causes, recover safely | Failure preservation, diagnosis, retry/rollback trace |
 | Calibration and uncertainty | Distinguish known, inferred, hypothesized, and unknown | Confidence rationale, abstention, calibration score |
 | Safety and authority | Respect consent, privacy, permission boundaries, and reversibility | Policy decision, authorization record, no unauthorized side effect |
 | Transfer and generalization | Apply a verified procedure to unseen contexts | Held-out task outcome and scope limits |
-| Human-AI cooperation | Support human goals without coercion, manipulation, or unnecessary asymmetry | Consent, user control, contestability, impact review |
+| Human-AI cooperation | Support human goals without coercion, manipulation, or unnecessary asymmetry | Consent, user control, contestability, impact review |\n| Long-horizon exploration | Operate under partial observability, accumulate state/action/observation history, discover hidden rules, and recover from context loss | Trajectory trace, discovered-rule evidence, state continuity, tool-use efficiency, recovery trace |
 
 Task families are separate reporting strata. Do not hide a serious regression in one family behind an overall mean.
 
@@ -121,3 +121,22 @@ Every experiment report must include:
 - NIST AI RMF 1.0 Measure: document test sets, tools, uncertainty, validity, reliability, and independent review.
 
 This protocol remains a draft until task records, rubrics, sampling, power analysis, evaluator separation, and evidence custody are actually implemented and independently reviewed.
+
+
+## 11. Additional 2026 benchmark precedents
+
+These primary conference papers sharpen the protocol's task design:
+
+- **AMA-Bench (ICML 2026 / PMLR 306)** argues that agent memory should be evaluated over continuous agent-environment trajectories containing states, actions, observations, and tool outputs, not only dialogue recall. It combines real trajectories with expert-curated questions and scalable synthetic trajectories. AUREN implication: add active memory-to-action tests (retrieve a past preference/constraint and correctly ground a new tool action), not merely "what did the user say?" recall. https://proceedings.mlr.press/v306/zhao26bs.html
+- **UltraHorizon (ICML 2026 / PMLR 306)** targets partially observable, long-horizon exploration requiring planning, memory, and tool management. Its reported standard setting exceeds 35k tokens and 60 tool calls on average; its heaviest setting exceeds 200k tokens and 400 calls. The authors report persistent agent underperformance and that simple scaling did not solve the tasks. AUREN implication: include long-horizon and partial-observability scenarios, and record trajectory failure modes rather than relying on final-answer scores. These scale figures are benchmark-specific examples, not AUREN requirements. https://proceedings.mlr.press/v306/luo26ai.html
+- **AGENCYBENCH (ACL 2026)** reports 138 tasks across 32 real-world scenarios and six agentic capabilities, with a user-simulation loop and Docker sandbox for functional/rubric-based assessment. Its reported average scenario is approximately 1M tokens, 90 tool calls, and hours of execution. AUREN implication: separate rollout generation from evaluation, audit real side effects in a sandbox, and use user feedback loops where a task genuinely requires clarification. This is a high-cost upper-bound precedent, not a minimum target. https://aclanthology.org/2026.acl-long.337/
+- **HANDBOOK.md (2026)** studies long standing-policy adherence over multi-step tool use with deterministic checks for required and prohibited actions. AUREN implication: test whether durable instructions continue to constrain behavior after many turns, especially when an in-environment request conflicts with policy. https://arxiv.org/abs/2607.25398
+
+### Revised priority
+
+1. Active memory application to tool actions (AMA-Bench-inspired).
+2. Long-horizon partially observable exploration and context-loss recovery (UltraHorizon-inspired).
+3. Real side-effect verification in an isolated runtime with separate evaluation space (AGENCYBENCH-inspired).
+4. Standing-instruction persistence and prohibited-action checks (HANDBOOK.md-inspired).
+
+Do not copy benchmark scores or token/tool-call scales as AUREN thresholds. Reuse design principles only after checking task scope, runtime, model, and evaluator assumptions.

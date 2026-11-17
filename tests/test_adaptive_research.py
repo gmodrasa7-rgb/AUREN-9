@@ -66,16 +66,22 @@ class AdaptiveResearchTests(unittest.TestCase):
     self.assertEqual(con.execute('SELECT COUNT(*) FROM research_result_candidate_links').fetchone()[0],2)
    # A single DOI-deduplicated session result must retain both provider candidate lineages.
    discovery.accept_candidate(SimpleNamespace(db=str(db),candidate_id=candidates[0]))
+   # The second provider candidate has the same DOI and must resolve to the existing canonical source.
+   discovery.accept_candidate(SimpleNamespace(db=str(db),candidate_id=candidates[1]))
    with sqlite3.connect(db) as con:
-    chain=con.execute('''SELECT r.result_id,c.candidate_id,cs.source_id,s.title
+    chain=con.execute('''SELECT r.result_id,c.candidate_id,cs.source_id,s.title,cs.resolution_type
       FROM research_result_candidate_links rc
       JOIN research_results r ON r.result_id=rc.result_id
       JOIN source_candidates c ON c.candidate_id=rc.candidate_id
       JOIN source_candidate_source_links cs ON cs.candidate_id=c.candidate_id
-      JOIN sources s ON s.source_id=cs.source_id''').fetchall()
-    self.assertEqual(len(chain),1)
-    self.assertEqual(chain[0][3],'Shared study')
-    self.assertEqual(con.execute('SELECT review_status FROM source_candidates WHERE candidate_id=?',(candidates[0],)).fetchone()[0],'ACCEPTED')
+      JOIN sources s ON s.source_id=cs.source_id
+      ORDER BY c.candidate_id''').fetchall()
+    self.assertEqual(len(chain),2)
+    self.assertEqual({row[3] for row in chain},{'Shared study'})
+    self.assertEqual(len({row[2] for row in chain}),1)
+    self.assertEqual({row[4] for row in chain},{'CREATED','EXISTING_DOI'})
+    statuses={row[0]:row[1] for row in con.execute('SELECT candidate_id,review_status FROM source_candidates')}
+    self.assertEqual(set(statuses.values()),{'ACCEPTED','DUPLICATE'})
     with self.assertRaises(sqlite3.IntegrityError):
      con.execute('DELETE FROM research_result_candidate_links WHERE candidate_id=?',(candidates[0],))
     with self.assertRaises(sqlite3.IntegrityError):
@@ -262,7 +268,7 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(report['results']['total'],1)
 
 
- def test_existing_schema_v4_database_migrates_to_v5_without_losing_sessions(self):
+ def test_existing_schema_v4_database_migrates_to_v6_without_losing_sessions(self):
   import sqlite3
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'legacy-v4.sqlite'

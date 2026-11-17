@@ -90,6 +90,18 @@ class RepeatedBenchmarkTests(unittest.TestCase):
         self.assertFalse(result["assurance"]["artifact_bytes_read_back"])
         self.assertIn("not independently verified", result["interpretation_boundary"])
 
+    def test_invalid_status_type_rejected(self):
+        data = payload()
+        data["candidate_runs"][0]["status"] = ["PASS"]
+        with self.assertRaisesRegex(ValueError, "status must be PASS or FAIL"):
+            evaluate_repeated_benchmark(data)
+
+    def test_run_id_cannot_be_reused_across_cohorts(self):
+        data = payload()
+        data["candidate_runs"][0]["run_id"] = data["baseline_runs"][0]["run_id"]
+        with self.assertRaisesRegex(ValueError, "reused across baseline and candidate"):
+            evaluate_repeated_benchmark(data)
+
 
 if __name__ == "__main__":
     unittest.main()

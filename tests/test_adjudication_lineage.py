@@ -148,7 +148,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 con.execute("INSERT INTO adjudications(adjudication_id,claim_id,verdict,rationale) VALUES('legacy-adj','legacy-claim','SUPPORTS','legacy proposal')")
             run_cli(db, "init")
             with sqlite3.connect(db) as con:
-                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 9)
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 10)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudications").fetchone()[0], 1)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudication_claim_snapshots").fetchone()[0], 0)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_claim_snapshots'").fetchone())
@@ -168,7 +168,7 @@ class AdjudicationLineageTests(unittest.TestCase):
             with sqlite3.connect(db) as con:
                 self.assertEqual(con.execute("SELECT research_question FROM research_sessions WHERE session_id='session-old'").fetchone()[0], "old session")
                 self.assertEqual(con.execute("SELECT claim_text FROM claims WHERE claim_id='claim-old'").fetchone()[0], "old claim")
-                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 9)
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 10)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_evidence_links'").fetchone())
 
 

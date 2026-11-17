@@ -203,3 +203,50 @@ def defer_event(conn: sqlite3.Connection, *, event_id: str, lease_token: str,
             (status, available_at or utc_now(), error[:2000], event_id, lease_token),
         )
     return status
+
+
+def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """Read-only consistency audit for outbox/inbox/receipt state."""
+    errors: list[dict[str, str]] = []
+    for row in conn.execute("SELECT * FROM sync_outbox ORDER BY event_id"):
+        try:
+            body = json.loads(row["event_json"])
+            if payload_hash(body) != row["payload_sha256"]:
+                errors.append({"event_id": row["event_id"], "reason": "outbox_payload_hash_mismatch"})
+            if body.get("event_id") != row["event_id"]:
+                errors.append({"event_id": row["event_id"], "reason": "outbox_event_identity_mismatch"})
+        except (TypeError, ValueError, json.JSONDecodeError):
+            errors.append({"event_id": row["event_id"], "reason": "outbox_event_json_invalid"})
+        if row["status"] == "IN_FLIGHT" and not all(
+            row[k] for k in ("lease_token", "lease_until", "target_id")
+        ):
+            errors.append({"event_id": row["event_id"], "reason": "inflight_lease_incomplete"})
+        if row["status"] != "IN_FLIGHT" and row["lease_token"]:
+            errors.append({"event_id": row["event_id"], "reason": "lease_present_outside_inflight"})
+        if row["status"] == "ACKNOWLEDGED":
+            if not row["acknowledged_at"]:
+                errors.append({"event_id": row["event_id"], "reason": "acknowledged_without_timestamp"})
+            receipt = conn.execute(
+                """SELECT payload_sha256,outcome FROM sync_receipts
+                   WHERE consumer_id=? AND event_id=?""",
+                (row["target_id"], row["event_id"]),
+            ).fetchone()
+            if not receipt or receipt["payload_sha256"] != row["payload_sha256"] or receipt["outcome"] != "COMMITTED":
+                errors.append({"event_id": row["event_id"], "reason": "acknowledgement_without_matching_receipt"})
+    for row in conn.execute("SELECT * FROM sync_inbox"):
+        receipt = conn.execute(
+            """SELECT payload_sha256 FROM sync_receipts
+               WHERE consumer_id=? AND event_id=?""",
+            (row["consumer_id"], row["event_id"]),
+        ).fetchone()
+        if not receipt or receipt["payload_sha256"] != row["payload_sha256"]:
+            errors.append({"event_id": row["event_id"], "reason": "inbox_receipt_missing_or_mismatched"})
+    for row in conn.execute("SELECT * FROM sync_receipts"):
+        inbox = conn.execute(
+            """SELECT payload_sha256 FROM sync_inbox
+               WHERE consumer_id=? AND event_id=?""",
+            (row["consumer_id"], row["event_id"]),
+        ).fetchone()
+        if not inbox or inbox["payload_sha256"] != row["payload_sha256"]:
+            errors.append({"event_id": row["event_id"], "reason": "receipt_inbox_missing_or_mismatched"})
+    return errors

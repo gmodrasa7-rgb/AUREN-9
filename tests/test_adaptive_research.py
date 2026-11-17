@@ -90,8 +90,9 @@ class AdaptiveResearchTests(unittest.TestCase):
    for role,results,new in roles:
     q=self.run_cli(db,'add-query','--session',sid,'--query','query for '+role,'--provider','all','--role',role)
     query_ids[role]=q['query_id']
-    self.run_cli(db,'finish-query','--query-id',q['query_id'],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
    self.run_cli(db,'record-result','--session',sid,'--query-id',query_ids['DISCOVERY'],'--provider','manual','--doi','10.5555/relevant','--title','Reviewed seed','--relevance','RELEVANT','--evidence-role','SUPPORTS')
+   for role,results,new in roles:
+    self.run_cli(db,'finish-query','--query-id',query_ids[role],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
    ready=self.run_cli(db,'report','--session',sid)
    self.assertEqual(ready['recommendation'],'REVIEW_FOR_STOPPING')
    self.assertTrue(ready['metrics']['latest_two_queries_zero_yield'])
@@ -111,8 +112,9 @@ class AdaptiveResearchTests(unittest.TestCase):
    for role,results,new in roles:
     q=self.run_cli(db,'add-query','--session',sid,'--query','query for '+role,'--provider','all','--role',role)
     query_ids[role]=q['query_id']
-    self.run_cli(db,'finish-query','--query-id',q['query_id'],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
    self.run_cli(db,'record-result','--session',sid,'--query-id',query_ids['DISCOVERY'],'--provider','manual','--doi','10.5555/unreviewed','--title','Unreviewed seed')
+   for role,results,new in roles:
+    self.run_cli(db,'finish-query','--query-id',query_ids[role],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
    report=self.run_cli(db,'report','--session',sid)
    self.assertEqual(report['recommendation'],'CONTINUE_SEARCH')
    self.assertTrue(any('zero-new-record' in reason for reason in report['reasons']))

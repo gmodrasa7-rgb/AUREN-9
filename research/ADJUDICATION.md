@@ -44,3 +44,12 @@ This is a transaction-time snapshot of the claim definition used by the rule. It
 **Legacy boundary:** v1–v7 adjudications are not backfilled. The current mutable claim row cannot establish the historical wording or scope that existed when an old adjudication was created. Missing snapshot rows mean historical claim definition is unavailable, not that the current claim text is a valid substitute.
 
 The fingerprint is an integrity aid, not a digital signature or protection against a privileged actor rewriting the database file.
+
+## Sealed reproducibility and integrity checks (schema v9)
+Each new adjudication writes a source-metadata snapshot for every evidence link and then seals a canonical JSON manifest in the same `BEGIN IMMEDIATE` transaction. The manifest includes the rule identifier, exact claim snapshot, evidence text/locator/method/limitations, source identity and metadata, tally inclusion, and proposed output. SHA-256 is calculated over the exact canonical manifest bytes. The seal is inserted only when the claim snapshot exists and evidence-link/source-snapshot membership counts match.
+
+After sealing, new evidence links and source snapshots are rejected. Adjudication core fields (claim, verdict, counts, rationale, limitations, creation time) cannot be changed. A single transition from PROPOSED to ACCEPTED or REJECTED remains available for human review; the review action is appended to change_events. The seal and its manifest are append-only.
+
+`python tools/auren_kb.py check` now verifies SQLite integrity, foreign keys, each seal's SHA-256, manifest version, claim snapshot presence, and evidence/source snapshot membership. Unsealed legacy adjudications are reported separately and are not treated as corrupted records.
+
+**Limits:** source metadata is snapshotted, not the full external source bytes. A manifest hash detects accidental or unauthorized manifest alteration only while the seal/hash trust boundary remains intact; it is not a digital signature or remote tamper-proof store. This is not a distributed synchronization protocol.

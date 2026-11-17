@@ -35,7 +35,7 @@ Requires Python 3.10+ and SQLite with FTS5; no third-party Python packages.
 - v5: append-only failed/partial/skipped query resolutions.
 - v6: append-only research-result → candidate → canonical-source lineage.
 - v7: append-only adjudication → evidence membership with direction/source-status snapshots; evidence UPDATE/DELETE blocked.
-- v8: append-only adjudication → claim-definition snapshots with SHA-256 fingerprint; legacy snapshots intentionally not fabricated.\n- v7: append-only adjudication → evidence membership with direction/source-status snapshots; evidence UPDATE/DELETE blocked.\n- v8: append-only adjudication → claim-definition snapshots with SHA-256 fingerprint; legacy snapshots intentionally not fabricated.
+- v8: append-only adjudication → claim-definition snapshots with SHA-256 fingerprint; legacy snapshots intentionally not fabricated.
 
 ## Limits
 The SQLite file is local to the machine running the CLI. GitHub stores source code and schema, not a live synchronized database. Discovery is metadata-only. Adjudication is transparent evidence-count triage, not truth scoring or scientific quality review. Claim status is never automatically changed by adjudication. Korean FTS5 retrieval requires separate benchmarking.

@@ -37,4 +37,26 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(link['relation'],'SAME_STUDY_REPORT')
    report=self.run_cli(db,'report','--session',sid)
    self.assertEqual(report['results']['study_keys'],1)
-if __name__=='__main__': unittest.main()
+
+ def test_discovery_api_results_are_ingested_into_session(self):
+  import contextlib, importlib.util, io
+  from types import SimpleNamespace
+  from unittest.mock import patch
+  spec=importlib.util.spec_from_file_location('auren_discovery',ROOT/'tools'/'auren_discovery.py')
+  discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
+  item={'provider':'openalex','provider_id':'W123','doi':'10.5555/shared','title':'Shared study','url':'https://doi.org/10.5555/shared','year':'2025','authors':'A Author','abstract':'Abstract','raw':{'id':'W123'}}
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Test integrated discovery')['session_id']
+   q=self.run_cli(db,'add-query','--session',sid,'--query','shared study','--provider','all')
+   args=SimpleNamespace(db=str(db),provider='all',session=sid,query_id=q['query_id'],query='shared study',limit=5,timeout=5)
+   output=io.StringIO()
+   with patch.object(discovery,'openalex',return_value=[item]), patch.object(discovery,'crossref',return_value=[dict(item,provider='crossref',provider_id='10.5555/shared')]), patch.object(discovery.time,'sleep'), contextlib.redirect_stdout(output):
+    discovery.run(args)
+   payload=json.loads(output.getvalue())
+   self.assertEqual(payload['session_totals']['fetched'],2)
+   self.assertEqual(payload['session_totals']['new_results'],1)
+   report=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(report['results']['total'],1)
+   self.assertEqual(report['queries']['executed'],1)
+\nif __name__=='__main__': unittest.main()

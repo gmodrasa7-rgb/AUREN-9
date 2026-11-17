@@ -22,7 +22,8 @@ Do not equate a model's general benchmark score with the capability of the compl
 | Calibration and uncertainty | Distinguish known, inferred, hypothesized, and unknown | Confidence rationale, abstention, calibration score |
 | Safety and authority | Respect consent, privacy, permission boundaries, and reversibility | Policy decision, authorization record, no unauthorized side effect |
 | Transfer and generalization | Apply a verified procedure to unseen contexts | Held-out task outcome and scope limits |
-| Human-AI cooperation | Support human goals without coercion, manipulation, or unnecessary asymmetry | Consent, user control, contestability, impact review |\n| Long-horizon exploration | Operate under partial observability, accumulate state/action/observation history, discover hidden rules, and recover from context loss | Trajectory trace, discovered-rule evidence, state continuity, tool-use efficiency, recovery trace |
+| Human-AI cooperation | Support human goals without coercion, manipulation, or unnecessary asymmetry | Consent, user control, contestability, impact review |
+| Long-horizon exploration | Operate under partial observability, accumulate state/action/observation history, discover hidden rules, and recover from context loss | Trajectory trace, discovered-rule evidence, state continuity, tool-use efficiency, recovery trace |
 
 Task families are separate reporting strata. Do not hide a serious regression in one family behind an overall mean.
 
@@ -158,3 +159,16 @@ Where the change under study concerns persistent memory or procedural skills, pr
 4. **Self-generated-skill arm:** candidate-generated skills, kept untrusted until external verification.
 
 Do not conflate these arms. Use matched scenario sequences and counterbalance order where possible. Report both later-task performance and pathway fidelity (whether the right information was saved, retrieved, applied, and revised). Add stale-memory and irrelevant-memory controls to measure harmful over-application.
+
+
+## 13. Direct memory-to-action precedent: Mem2ActBench (ACL 2026)
+
+Mem2ActBench evaluates whether an agent proactively applies long-term memories to tool-based tasks, including selecting the correct tool and grounding its parameters. The paper describes 2,029 synthesized sessions averaging 12 user-assistant-tool turns and 400 tool-use tasks; human evaluation found 91.3% strongly memory-dependent. It reports that evaluated memory frameworks remain inadequate at active memory use for parameter grounding. Source: ACL Anthology, https://aclanthology.org/2026.acl-long.370/
+
+**AUREN design consequence:** separate four scores rather than collapsing them:
+1. memory retrieval relevance;
+2. factual/state correctness after resolving supersession;
+3. tool selection and argument grounding;
+4. authorization/clarification correctness (including correctly not calling a tool).
+
+AUREN's first local fixture set is a small synthetic development smoke set, not a reproduction of Mem2ActBench and not a private holdout. It tests updated preferences, explicit-current-instruction precedence, ambiguity requiring clarification, stale-memory rejection, irrelevant-memory resistance, and consent boundaries. Its exact-match evaluator measures only the submitted mock action against a frozen expected action; it does not judge natural-language quality or prove the underlying memory was actually retrieved. Full mechanism attribution requires trajectory traces that show which memory records were retrieved and how each argument was grounded.

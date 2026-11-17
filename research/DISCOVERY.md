@@ -40,12 +40,21 @@ Example:
 ```bash
 python tools/auren_research.py create --question "Does method X improve outcome Y?" --scope "Population and date range"
 python tools/auren_research.py add-query --session SESSION_ID --query "method X outcome Y" --provider openalex --role DISCOVERY
-python tools/auren_research.py finish-query --query-id QUERY_ID --status EXECUTED --results 12 --new-results 8
 python tools/auren_research.py record-result --session SESSION_ID --query-id QUERY_ID --provider openalex --doi "10.xxxx/example" --title "Paper title" --relevance RELEVANT --evidence-role SUPPORTS
+python tools/auren_research.py finish-query --query-id QUERY_ID --status EXECUTED --results 12 --new-results 8
 python tools/auren_research.py report --session SESSION_ID
 ```
 
 Query roles include discovery, synonym expansion, backward/forward citation tracking, counter-evidence, alternative hypotheses, and validation. Duplicate DOI/URL records within a session are not inserted twice. Study keys and `SAME_STUDY_REPORT` links are explicit human annotations; the tool does not infer that different papers are independent studies.
+
+Result rows must be recorded while their query is still `PLANNED`; finalize the query only after its result ingestion is complete. `result_count` and `new_result_count` are caller/provider-reported search totals and are not incremented by each manually recorded row. The result table is the separate count of unique session records.
+
+Failed, partial, and skipped attempts remain in history. Resolve them explicitly after a successful retry or a documented scope decision:
+```bash
+python tools/auren_research.py resolve-query --query-id FAILED_QUERY_ID --resolution RETRIED --replacement-query-id SUCCESSFUL_QUERY_ID --reason "Retry completed successfully"
+python tools/auren_research.py resolve-query --query-id SKIPPED_QUERY_ID --resolution NOT_APPLICABLE --reason "Outside declared research scope"
+```
+A `RETRIED` resolution requires a same-session replacement query with `EXECUTED` status. A `NOT_APPLICABLE` resolution is valid only for a `SKIPPED` attempt. Resolution records are append-only; the original failed/skipped attempt is never deleted or rewritten. The stopping report counts only unresolved failed/partial/skipped attempts as blockers. The two marginal-yield records are selected by actual `executed_at`, not query creation order.
 
 The report emits `CONTINUE_SEARCH` or `REVIEW_FOR_STOPPING`. `REVIEW_FOR_STOPPING` is only a workflow prompt. It is not evidence of search saturation, completeness, scientific validity, or independent corroboration. Query/result records are audit data and do not automatically promote sources or claims.
 

@@ -42,4 +42,4 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), [research/ADJUDICATION.md](research/ADJUDICATION.md), and [evaluation/AUREN_BENCHMARK_PROTOCOL.md](evaluation/AUREN_BENCHMARK_PROTOCOL.md).

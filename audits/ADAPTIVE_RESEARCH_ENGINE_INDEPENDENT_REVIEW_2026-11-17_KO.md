@@ -5,7 +5,7 @@
 - Reviewed head: `5bcdbb12021a09a22b30696337ba9b11af8dcaf9`
 - Review branch: `audit/adaptive-research-engine-review-2026-11-17`
 - Review type: read-only source inspection and documentation/code-path consistency review
-- Status: `FINDINGS_RECORDED / NOT_PATCHED`
+- Status: `FINDINGS_RECORDED / FIXED IN PR #2 / CI VERIFIED`
 - Scope: `tools/auren_research.py`, `tools/auren_discovery.py`, `database/schema.sql`, `research/DISCOVERY.md`, `tests/test_adaptive_research.py`, PR #2 metadata and CI run #91
 - Exclusions: no local execution of the test suite, no live provider calls, no database migration against user data, no merge or deployment.
 
@@ -108,3 +108,28 @@ Four issues were identified by static inspection. Finding F-01 is a likely opera
 - F-04: `MODIFY — PRIORITY 2`
 - Current PR #2: `HOLD pending regression coverage and independent review`
 - No production or main-branch change is authorized by this review.
+
+
+## Corrective implementation and verification — 2026-11-17
+
+The four findings were corrected on the existing Draft PR #2 branch, not on `main`.
+
+- PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/2
+- Final head: `aefcffd617f54c5218acaa20576abf47ccee2bcb`
+- Schema v5 adds an append-only query-resolution ledger.
+- Failed/partial/skipped attempts require explicit, reasoned resolution; successful retry linkage preserves the original attempt.
+- Stopping-gate recency now uses actual execution timestamps.
+- Result insertion enforces query lifecycle and provider attribution.
+- Provider-reported hit counts are no longer incremented again by manual result-row insertion.
+- Regression suite covers recovery, skip disposition, execution ordering, provider/lifecycle guards, count integrity, and v4→v5 migration.
+
+Final CI:
+- GitHub Actions run #98 / ID `44065651817`: `SUCCESS`
+- 18 unit tests passed.
+- Python compilation passed for the three CLI modules.
+- The preceding failed CI runs remain part of the history and are not erased.
+
+Boundary:
+- PR #2 remains Draft and unmerged.
+- No `main` write, production DB migration, deployment, or scheduled execution occurred.
+- The v4→v5 migration was tested against a synthetic v4 fixture; no user-held production database was available or changed.

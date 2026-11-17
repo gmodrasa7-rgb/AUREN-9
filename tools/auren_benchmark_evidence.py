@@ -18,8 +18,11 @@ from typing import Any
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 VALID = {"PASS", "FAIL"}
 REQUIRED = (
-    "run_id", "task_id", "model_id", "evaluator_id", "prompt_sha256",
-    "output_sha256", "environment_sha256", "taskset_version",
+    "run_id", "task_id", "task_family", "model_id", "evaluator_id",
+    "benchmark_id", "benchmark_version", "taskset_version",
+    "prompt_sha256", "output_sha256", "environment_sha256",
+    "artifact_sha256", "artifact_uri", "contamination_review_status",
+    "contamination_review_ref", "evaluator_blinded", "blind_protocol_ref",
     "started_at", "seed", "status", "latency_ms", "cost_usd",
 )
 

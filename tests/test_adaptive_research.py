@@ -280,7 +280,7 @@ class AdaptiveResearchTests(unittest.TestCase):
     self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],4)
    self.run_cli(db,'report','--session','legacy-session')
    with sqlite3.connect(db) as con:
-    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],9)
+    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],10)
     self.assertEqual(con.execute('SELECT research_question FROM research_sessions WHERE session_id=?',('legacy-session',)).fetchone()[0],'Preserve existing v4 session')
     self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='research_query_resolutions'").fetchone())
     self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='research_result_candidate_links'").fetchone())

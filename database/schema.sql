@@ -151,3 +151,18 @@ CREATE TABLE IF NOT EXISTS research_citation_links (
 );
 CREATE INDEX IF NOT EXISTS idx_citation_links_session ON research_citation_links(session_id);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add adaptive research sessions, auditable query history, deduplicated result records and citation graph links');
+
+-- Schema v5: append-only resolutions for failed, partial, or skipped research queries.
+CREATE TABLE IF NOT EXISTS research_query_resolutions (
+ resolution_id TEXT PRIMARY KEY,
+ query_id TEXT NOT NULL UNIQUE REFERENCES research_queries(query_id),
+ resolution_type TEXT NOT NULL CHECK(resolution_type IN ('RETRIED','SUPERSEDED','NOT_APPLICABLE')),
+ replacement_query_id TEXT REFERENCES research_queries(query_id),
+ reason TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ CHECK(replacement_query_id IS NULL OR replacement_query_id <> query_id)
+);
+CREATE INDEX IF NOT EXISTS idx_query_resolutions_query ON research_query_resolutions(query_id,created_at);
+CREATE TRIGGER IF NOT EXISTS query_resolutions_no_update BEFORE UPDATE ON research_query_resolutions BEGIN SELECT RAISE(ABORT,'research_query_resolutions is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS query_resolutions_no_delete BEFORE DELETE ON research_query_resolutions BEGIN SELECT RAISE(ABORT,'research_query_resolutions is append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(5,'Add append-only query failure resolution ledger');

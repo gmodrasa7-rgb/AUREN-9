@@ -5,12 +5,14 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 ## Implemented
 - SQLite schema v9: core knowledge base, source discovery, claim-evidence adjudication with immutable claim/evidence snapshots, adaptive research sessions, append-only query resolutions, and append-only source lineage.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
+- Schema v10 local synchronization primitives: transactional outbox, idempotent receiver inbox, durable receipts, expiring delivery leases, retry state, and conflict quarantine. `check` audits outbox/inbox/receipt consistency.
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
 - Adaptive research-session ledger (schema v4), query-resolution ledger (schema v5), and source-lineage links (schema v6), evidence snapshots (schema v7), and claim-definition snapshots (schema v8), sealed adjudication manifests and source-state snapshots (schema v9): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
-- Hosted or synchronized database.
+- Hosted or automatically connected cross-repository database; v10 provides local primitives only.
+- Network transport, remote receiver deployment, automated retries/backoff scheduling, cross-repository owner mapping, and multi-device synchronization.
 - Scheduled recurring discovery.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.

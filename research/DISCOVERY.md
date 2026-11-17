@@ -49,6 +49,16 @@ Query roles include discovery, synonym expansion, backward/forward citation trac
 
 The report emits `CONTINUE_SEARCH` or `REVIEW_FOR_STOPPING`. `REVIEW_FOR_STOPPING` is only a workflow prompt. It is not evidence of search saturation, completeness, scientific validity, or independent corroboration. Query/result records are audit data and do not automatically promote sources or claims.
 
+## Web-first research strategy and efficiency controls
+
+Use [WEB_FIRST_RESEARCH_STRATEGY_KO.md](WEB_FIRST_RESEARCH_STRATEGY_KO.md) for the evidence-backed workflow. Search roles include discovery, synonym expansion, backward/forward citation tracking, counter-evidence, alternative hypotheses, and validation.
+
+The research-session CLI now:
+- Suppresses only exact normalized duplicates for the same session, role, and provider; semantic variants are retained.
+- Preserves URL path case, query ordering, duplicate parameters, and port when fingerprinting URLs to reduce false deduplication.
+- Emits a conservative `REVIEW_FOR_STOPPING` prompt only after required role coverage, successful query completion, reviewed relevant results, no unresolved records, and two latest successful zero-new-record query records.
+- Treats the prompt as a human review request, never as proof of saturation. Query counts are caller/ingestion-reported, not independently verified.
+
 ## Limits and safeguards
 
 - The current OpenAlex/Crossref discovery tool remains bounded metadata discovery; the adaptive session ledger does not yet automate browser crawling, citation API expansion, semantic query generation, or full-text extraction.

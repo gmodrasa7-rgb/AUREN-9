@@ -91,3 +91,46 @@ The validator checks hash syntax only. It does not retrieve artifact bytes, auth
 - **NIST AI RMF Measure** calls for documenting test sets, metrics, tools, measurement uncertainty, validity/reliability, and independent review. https://airc.nist.gov/airmf-resources/airmf/5-sec-core/ ; https://airc.nist.gov/airmf-resources/playbook/measure/
 
 These precedents justify the measurement design only. They do not validate this implementation's measurements, establish sample-size sufficiency, or prove AUREN capability gains.
+
+
+## Version 2.0 — paired task-cluster evidence protocol
+
+The repeated-run validator now requires the following per-run metadata in addition to the prior fields:
+- task family, benchmark ID/version, and task-set version;
+- artifact URI and SHA-256 digest syntax;
+- a contamination-review status/reference;
+- a blinded-evaluation flag and blind-protocol reference;
+- matching baseline/candidate task IDs, task families, seeds, environment, evaluator, benchmark and task-set versions.
+
+The caller must explicitly supply `minimum_repeats`, `minimum_tasks`, `minimum_families`, `bootstrap_resamples` (at least 1,000), and `bootstrap_seed`. The structural minimum is two runs per task, two task clusters, and two task families. These are input-validation floors, **not statistically sufficient sample-size recommendations**. Set higher minima through a preregistered power analysis and representative task sampling.
+
+The primary uncertainty estimate is a paired task-cluster bootstrap: all repeated runs for a sampled task stay together, and the statistic is the unweighted mean across task clusters of candidate-minus-baseline pass-rate. This avoids pretending that repeated runs of the same task are independent task samples. The per-task Wilson interval is retained only as a clearly labelled naive run-level descriptive interval; it must not be interpreted as a task-population confidence interval when repeats are dependent.
+
+### Benchmark contamination protocol
+
+A `REVIEWED` flag and reference are required, but the validator does not authenticate the review. A defensible review should combine:
+1. exact and normalized text/near-duplicate overlap checks where training/evaluation corpora are accessible;
+2. performance generalization checks using paraphrased, generated same-distribution, and alternative benchmark tasks;
+3. multilingual/translated variants, because contamination can cross language boundaries;
+4. a private, access-controlled canary or newly authored holdout split where feasible;
+5. a contamination transparency record describing methods, access limits, known exposure, and unresolved risk.
+
+ConStat treats contamination as inflated performance that fails to generalize to rephrased, synthetic, or alternative benchmark samples, and estimates the effect using reference models and benchmark comparisons. Yao et al. demonstrate that translated benchmark data can create cross-lingual contamination that simple overlap checks miss. Neither method proves a benchmark is clean in every setting.
+
+### Blinding and evidence custody
+
+The evaluator ID, `evaluator_blinded=true`, blind protocol reference, artifact URI, and artifact digest are submitted fields. They are not proof of independence or custody. A separate reviewer must retrieve the referenced bytes, recompute hashes, confirm access controls and timestamp provenance, verify model/system configuration, and check that the evaluator did not see model identity or candidate conclusions before scoring.
+
+### Current limits
+
+- The validator does not execute models, retrieve artifact URIs, recompute digests, verify timestamps against a trusted clock, or authenticate reviewer attestations.
+- The paired bootstrap assumes task clusters are representative and independent enough for the intended inference. Few clusters produce unstable intervals; the two-task floor is not a recommended scientific sample size.
+- Reusing a seed does not guarantee identical stochastic conditions unless RNG handling and runtime determinism are controlled and recorded.
+- The benchmark package must be frozen before model runs. Changes to task wording, scoring rubrics, tools, system prompts, model versions, or budgets require a new benchmark/protocol version.
+- A clean contamination review, blind evaluation, or positive score delta does not alone prove general intelligence, causal understanding, or broad real-world transfer.
+
+### Research basis
+
+- Dekoninck, Müller & Vechev, **ConStat**, NeurIPS 2024: contamination as non-generalizing score inflation; compare primary/reference tasks and models. https://proceedings.neurips.cc/paper_files/paper/2024/hash/a7f89793b9e6f8c6568dbbb6ff727b9b-Abstract-Conference.html
+- Yao et al., **Data Contamination Can Cross Language Barriers**, EMNLP 2024: translated benchmark examples can evade simple overlap-based checks. https://doi.org/10.18653/v1/2024.emnlp-main.990
+- NIST AI RMF 1.0, Measure 1.3, 2.1, 2.5: independent/internal review, test-set and tool documentation, and validity/reliability/generalization limitations. https://airc.nist.gov/airmf-resources/airmf/5-sec-core/

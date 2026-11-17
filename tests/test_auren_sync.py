@@ -51,7 +51,7 @@ class SyncTests(unittest.TestCase):
         self.event = make_event(
             event_id="evt-1", event_type="CLAIM_CREATED", schema_version=1,
             aggregate_type="claim", aggregate_id="clm-1", aggregate_version=1,
-            payload={"claim_text": "example"}, recorded_at="2026-11-17T00:00:00Z",
+            payload={"claim_text": "example"}, recorded_at="2099-11-17T00:00:00Z",
         )
 
     def tearDown(self):
@@ -68,7 +68,7 @@ class SyncTests(unittest.TestCase):
         altered = make_event(
             event_id="evt-1", event_type="CLAIM_CREATED", schema_version=1,
             aggregate_type="claim", aggregate_id="clm-1", aggregate_version=1,
-            payload={"claim_text": "changed"}, recorded_at="2026-11-17T00:00:00Z",
+            payload={"claim_text": "changed"}, recorded_at="2099-11-17T00:00:00Z",
         )
         with self.assertRaises(ValueError):
             enqueue_event(self.source, altered)
@@ -91,7 +91,7 @@ class SyncTests(unittest.TestCase):
 
     def test_claim_batch_creates_lease(self):
         enqueue_event(self.source, self.event)
-        claimed = claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:00Z")
+        claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         self.assertEqual(len(claimed), 1)
         row = self.source.execute("SELECT status,attempts,target_id FROM sync_outbox").fetchone()
         self.assertEqual(tuple(row), ("IN_FLIGHT", 1, "replica-A"))
@@ -113,7 +113,7 @@ class SyncTests(unittest.TestCase):
         altered = make_event(
             event_id="evt-1", event_type="CLAIM_CREATED", schema_version=1,
             aggregate_type="claim", aggregate_id="clm-1", aggregate_version=1,
-            payload={"claim_text": "different"}, recorded_at="2026-11-17T00:00:00Z",
+            payload={"claim_text": "different"}, recorded_at="2099-11-17T00:00:00Z",
         )
         result = receive_event(self.target, altered, consumer_id="replica-A")
         self.assertEqual(result["status"], "QUARANTINED")
@@ -131,13 +131,13 @@ class SyncTests(unittest.TestCase):
 
     def test_ack_requires_matching_durable_receipt(self):
         enqueue_event(self.source, self.event)
-        claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:00Z")
+        claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         with self.assertRaises(ValueError):
             acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
 
     def test_ack_after_receiver_receipt(self):
         enqueue_event(self.source, self.event)
-        claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:00Z")
+        claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         receive_event(self.target, self.event, consumer_id="replica-A")
         # A receipt must be handed back to the sender; copy only the durable receipt.
         self.source.execute(
@@ -149,15 +149,15 @@ class SyncTests(unittest.TestCase):
 
     def test_retry_budget_quarantines_after_limit(self):
         enqueue_event(self.source, self.event)
-        first = claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:00Z")[0]
+        first = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")[0]
         status = defer_event(self.source, event_id="evt-1", lease_token=first["lease_token"], error="network down", max_attempts=1)
         self.assertEqual(status, "QUARANTINED")
         self.assertEqual(self.source.execute("SELECT status FROM sync_outbox").fetchone()[0], "QUARANTINED")
 
     def test_expired_lease_can_be_retried(self):
         enqueue_event(self.source, self.event)
-        claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:00Z", lease_seconds=1)
-        claimed = claim_batch(self.source, target_id="replica-A", now="2026-11-17T00:00:02Z")
+        claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z", lease_seconds=1)
+        claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:02Z")
         self.assertEqual(len(claimed), 1)
         self.assertEqual(claimed[0]["event_id"], "evt-1")
         self.assertEqual(self.source.execute("SELECT attempts FROM sync_outbox").fetchone()[0], 2)

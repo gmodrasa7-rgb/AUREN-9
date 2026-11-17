@@ -154,4 +154,85 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertNotEqual(p.returncode,0)
    self.assertIn('--new-results cannot exceed --results',p.stderr)
 
+
+ def test_failed_query_can_be_resolved_by_successful_retry_without_erasing_failure(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Retry a failed provider query')['session_id']
+   failed=self.run_cli(db,'add-query','--session',sid,'--query','original provider query','--provider','crossref')['query_id']
+   self.run_cli(db,'finish-query','--query-id',failed,'--status','FAILED','--error','temporary provider outage')
+   retry=self.run_cli(db,'add-query','--session',sid,'--query','retry provider query','--provider','crossref')['query_id']
+   self.run_cli(db,'finish-query','--query-id',retry,'--status','EXECUTED','--results','0','--new-results','0')
+   resolution=self.run_cli(db,'resolve-query','--query-id',failed,'--resolution','RETRIED','--replacement-query-id',retry,'--reason','Successful replacement attempt recorded')
+   self.assertEqual(resolution['status'],'RECORDED')
+   report=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(report['queries']['failed_or_partial'],0)
+   self.assertEqual(report['queries']['resolved'],1)
+   import sqlite3
+   with sqlite3.connect(db) as con:
+    self.assertEqual(con.execute('SELECT status FROM research_queries WHERE query_id=?',(failed,)).fetchone()[0],'FAILED')
+    self.assertEqual(con.execute('SELECT COUNT(*) FROM research_query_resolutions WHERE query_id=?',(failed,)).fetchone()[0],1)
+
+ def test_skipped_query_requires_explicit_non_applicability_resolution(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Skipped query disposition')['session_id']
+   qid=self.run_cli(db,'add-query','--session',sid,'--query','not applicable search','--provider','manual')['query_id']
+   self.run_cli(db,'finish-query','--query-id',qid,'--status','SKIPPED','--error','out of scope')
+   blocked=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(blocked['queries']['skipped'],1)
+   self.assertTrue(any('Skipped queries' in x for x in blocked['reasons']))
+   resolved=self.run_cli(db,'resolve-query','--query-id',qid,'--resolution','NOT_APPLICABLE','--reason','The search concept is outside the declared population and scope')
+   self.assertEqual(resolved['status'],'RECORDED')
+   after=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(after['queries']['skipped'],0)
+   self.assertEqual(after['queries']['resolved'],1)
+
+ def test_report_uses_execution_order_not_query_creation_order(self):
+  import sqlite3
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Execution order stopping gate')['session_id']
+   ids={}
+   for role in ('DISCOVERY','COUNTER_EVIDENCE','VALIDATION','BACKWARD_CITATION'):
+    ids[role]=self.run_cli(db,'add-query','--session',sid,'--query','order '+role,'--provider','manual','--role',role)['query_id']
+   self.run_cli(db,'record-result','--session',sid,'--query-id',ids['DISCOVERY'],'--provider','manual','--doi','10.5555/order-seed','--title','Reviewed relevant source','--relevance','RELEVANT')
+   for role in ('VALIDATION','BACKWARD_CITATION','DISCOVERY','COUNTER_EVIDENCE'):
+    count=1 if role=='DISCOVERY' else 0
+    self.run_cli(db,'finish-query','--query-id',ids[role],'--status','EXECUTED','--results',str(count),'--new-results',str(count))
+   # Force distinct, known execution timestamps: creation order's last two are zero-yield,
+   # but the latest executed pair includes the discovery query that found a new record.
+   with sqlite3.connect(db) as con:
+    for role,stamp in (('VALIDATION','2026-01-01T00:00:01Z'),('BACKWARD_CITATION','2026-01-01T00:00:02Z'),('DISCOVERY','2026-01-01T00:00:03Z'),('COUNTER_EVIDENCE','2026-01-01T00:00:04Z')):
+     con.execute('UPDATE research_queries SET executed_at=? WHERE query_id=?',(stamp,ids[role]))
+   report=self.run_cli(db,'report','--session',sid)
+   self.assertFalse(report['metrics']['latest_two_queries_zero_yield'])
+   self.assertEqual([x['query_id'] for x in report['recent_queries']],[ids['COUNTER_EVIDENCE'],ids['DISCOVERY']])
+
+ def test_result_provider_and_query_lifecycle_are_enforced(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Result attribution and lifecycle')['session_id']
+   qid=self.run_cli(db,'add-query','--session',sid,'--query','crossref only','--provider','crossref')['query_id']
+   mismatch=subprocess.run([sys.executable,str(TOOL),'record-result','--session',sid,'--query-id',qid,'--provider','openalex','--doi','10.5555/mismatch','--title','Wrong provider','--db',str(db)],capture_output=True,text=True)
+   self.assertNotEqual(mismatch.returncode,0)
+   self.assertIn('does not match',mismatch.stderr)
+   self.run_cli(db,'record-result','--session',sid,'--query-id',qid,'--provider','crossref','--doi','10.5555/match','--title','Correct provider')
+   self.run_cli(db,'finish-query','--query-id',qid,'--status','EXECUTED','--results','1','--new-results','1')
+   late=subprocess.run([sys.executable,str(TOOL),'record-result','--session',sid,'--query-id',qid,'--provider','crossref','--doi','10.5555/late','--title','Late arrival','--db',str(db)],capture_output=True,text=True)
+   self.assertNotEqual(late.returncode,0)
+   self.assertIn('completed query',late.stderr)
+
+ def test_recording_results_does_not_double_count_caller_reported_totals(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Single source of query count truth')['session_id']
+   qid=self.run_cli(db,'add-query','--session',sid,'--query','manual count example','--provider','manual')['query_id']
+   self.run_cli(db,'record-result','--session',sid,'--query-id',qid,'--provider','manual','--doi','10.5555/count-example','--title','One manually recorded item')
+   self.run_cli(db,'finish-query','--query-id',qid,'--status','EXECUTED','--results','12','--new-results','8')
+   report=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(report['queries']['reported_results'],12)
+   self.assertEqual(report['queries']['new_results'],8)
+   self.assertEqual(report['results']['total'],1)
+
 if __name__=='__main__': unittest.main()

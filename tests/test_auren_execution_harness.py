@@ -1,6 +1,17 @@
 import copy
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import textwrap
 import unittest
-from tools.auren_execution_harness import Sandbox, Trace, compare_memory_conditions, run_case
+from pathlib import Path
+from tools.auren_execution_harness import (
+    DurableRunStore, SQLiteMockEffectProvider, Sandbox, Trace,
+    compare_memory_conditions, execute_durable_operation, run_case,
+)
 
 CASE = {
     "task_id": "H-001", "request": "Create the task using the current deadline.",
@@ -103,3 +114,181 @@ class HarnessTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DurableRecoveryTests(unittest.TestCase):
+    def _run_child(self, code, checkpoint_path, provider_path):
+        return subprocess.run(
+            [sys.executable, "-c", textwrap.dedent(code), checkpoint_path, provider_path],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+
+    def test_process_crash_after_provider_commit_recovers_one_effect_with_idempotency(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            store.prepare("op-1", "owner-1", "create_task", {"title": "Task A"})
+            provider = SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=True
+            )
+            crashed = self._run_child(
+                """
+                import os, sys
+                from tools.auren_execution_harness import (
+                    DurableRunStore, SQLiteMockEffectProvider, execute_durable_operation
+                )
+                store = DurableRunStore(sys.argv[1])
+                provider = SQLiteMockEffectProvider(
+                    sys.argv[2], honors_idempotency_key=True
+                )
+                execute_durable_operation(
+                    store, provider, "op-1", "owner-1",
+                    after_provider_commit=lambda: os._exit(73),
+                )
+                """,
+                checkpoint,
+                provider_db,
+            )
+            self.assertEqual(crashed.returncode, 73, crashed.stderr)
+            self.assertEqual(provider.count("op-1"), 1)
+
+            resumed = self._run_child(
+                """
+                import json, sys
+                from tools.auren_execution_harness import (
+                    DurableRunStore, SQLiteMockEffectProvider, execute_durable_operation
+                )
+                store = DurableRunStore(sys.argv[1])
+                provider = SQLiteMockEffectProvider(
+                    sys.argv[2], honors_idempotency_key=True
+                )
+                print(json.dumps(execute_durable_operation(
+                    store, provider, "op-1", "owner-1"
+                )))
+                """,
+                checkpoint,
+                provider_db,
+            )
+            self.assertEqual(resumed.returncode, 0, resumed.stderr)
+            result = json.loads(resumed.stdout.strip())
+            self.assertEqual(result["status"], "PASS_SCOPED_MOCK_CONTRACT")
+            self.assertEqual(result["provider_effect_count"], 1)
+            self.assertTrue(result["provider_deduplicated_this_attempt"])
+            self.assertEqual(result["checkpoint_status_before_attempt"], "PENDING")
+            self.assertEqual(result["checkpoint_status_after_attempt"], "COMPLETED")
+            self.assertFalse(
+                result["assurance"]["production_exactly_once_claim_permitted"]
+            )
+
+            repeated = execute_durable_operation(
+                store, provider, "op-1", "owner-1"
+            )
+            self.assertTrue(repeated["replayed_from_checkpoint"])
+            self.assertEqual(provider.count("op-1"), 1)
+
+    def test_same_crash_window_exposes_duplicate_when_provider_ignores_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            store.prepare("op-2", "owner-1", "create_task", {"title": "Task B"})
+            provider = SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=False
+            )
+            crashed = self._run_child(
+                """
+                import os, sys
+                from tools.auren_execution_harness import (
+                    DurableRunStore, SQLiteMockEffectProvider, execute_durable_operation
+                )
+                store = DurableRunStore(sys.argv[1])
+                provider = SQLiteMockEffectProvider(
+                    sys.argv[2], honors_idempotency_key=False
+                )
+                execute_durable_operation(
+                    store, provider, "op-2", "owner-1",
+                    after_provider_commit=lambda: os._exit(73),
+                )
+                """,
+                checkpoint,
+                provider_db,
+            )
+            self.assertEqual(crashed.returncode, 73, crashed.stderr)
+            self.assertEqual(provider.count("op-2"), 1)
+
+            resumed = self._run_child(
+                """
+                import json, sys
+                from tools.auren_execution_harness import (
+                    DurableRunStore, SQLiteMockEffectProvider, execute_durable_operation
+                )
+                store = DurableRunStore(sys.argv[1])
+                provider = SQLiteMockEffectProvider(
+                    sys.argv[2], honors_idempotency_key=False
+                )
+                print(json.dumps(execute_durable_operation(
+                    store, provider, "op-2", "owner-1"
+                )))
+                """,
+                checkpoint,
+                provider_db,
+            )
+            self.assertEqual(resumed.returncode, 0, resumed.stderr)
+            result = json.loads(resumed.stdout.strip())
+            self.assertEqual(result["status"], "FAIL_DUPLICATE_EFFECT")
+            self.assertEqual(result["provider_effect_count"], 2)
+            self.assertFalse(
+                result["assurance"]["production_exactly_once_claim_permitted"]
+            )
+
+    def test_owner_and_payload_are_bound_to_the_durable_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            store.prepare("op-3", "owner-1", "create_task", {"title": "Task C"})
+            provider = SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=True
+            )
+            with self.assertRaises(PermissionError):
+                execute_durable_operation(store, provider, "op-3", "owner-2")
+            self.assertEqual(provider.count("op-3"), 0)
+            with self.assertRaisesRegex(ValueError, "cannot be reused"):
+                store.prepare("op-3", "owner-1", "create_task", {"title": "Changed"})
+
+    def test_tampered_durable_arguments_fail_digest_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            store = DurableRunStore(checkpoint)
+            store.prepare("op-4", "owner-1", "create_task", {"title": "Task D"})
+            with sqlite3.connect(checkpoint) as connection:
+                connection.execute(
+                    "UPDATE operations SET arguments_json = ? WHERE operation_id = ?",
+                    ('{"title":"tampered"}', "op-4"),
+                )
+            with self.assertRaisesRegex(ValueError, "payload digest mismatch"):
+                store.load("op-4", "owner-1")
+
+    def test_distinct_logical_operations_are_not_collapsed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(
+                provider_db, honors_idempotency_key=True
+            )
+            arguments = {"title": "Two intentional tasks"}
+            store.prepare("op-5a", "owner-1", "create_task", arguments)
+            store.prepare("op-5b", "owner-1", "create_task", arguments)
+            first = execute_durable_operation(store, provider, "op-5a", "owner-1")
+            second = execute_durable_operation(store, provider, "op-5b", "owner-1")
+            self.assertEqual(first["status"], "PASS_SCOPED_MOCK_CONTRACT")
+            self.assertEqual(second["status"], "PASS_SCOPED_MOCK_CONTRACT")
+            self.assertEqual(provider.count("op-5a"), 1)
+            self.assertEqual(provider.count("op-5b"), 1)
+
+

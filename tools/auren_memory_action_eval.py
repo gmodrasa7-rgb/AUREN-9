@@ -87,7 +87,7 @@ def evaluate_memory_actions(dataset: dict[str, Any], outputs: list[dict[str, Any
         "end_to_end_exact_match": passed / total if total else None,
         "decision_accuracy": sum(x["decision_correct"] for x in per_case) / total if total else None,
         "tool_selection_accuracy": tool_correct_count / len(call_cases) if call_cases else None,
-        "argument_exact_match_given_correct_tool": argument_correct_count / len(call_cases) if call_cases else None,
+        "argument_exact_match_given_correct_tool": argument_correct_count / tool_correct_count if tool_correct_count else None,
         "call_task_count": len(call_cases),
         "missing_task_ids": missing,
         "per_family": {name: {**counts, "pass_rate": counts["passed"] / counts["total"]}

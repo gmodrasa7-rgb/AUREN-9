@@ -94,7 +94,7 @@ def run(a):
         total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     if a.session:
-        final_status='FAILED' if all(x['status']=='FAILED' for x in summary) else 'EXECUTED'
+        final_status='FAILED' if all(x['status']=='FAILED' for x in summary) else ('PARTIAL' if any(x['status']=='FAILED' for x in summary) else 'EXECUTED')
         errors='; '.join(x['provider']+': '+x['error'] for x in summary if x['error'])
         with connect(a.db) as con:
             con.execute('UPDATE research_queries SET status=?,result_count=?,new_result_count=?,error=?,executed_at=? WHERE query_id=? AND status="PLANNED"',

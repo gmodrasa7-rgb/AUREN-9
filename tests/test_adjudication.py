@@ -53,4 +53,30 @@ class AdjudicationTests(unittest.TestCase):
    self.assertEqual(event['support_sources'],1)
    c.close()
 
+
+ def test_two_reports_of_one_study_do_not_claim_study_independence(self):
+  # Synthetic negative control: two distinct report URLs share one trial identifier.
+  # The adjudicator may count source IDs, but must not infer independent studies.
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
+   c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
+   c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Test claim','HYPOTHESIS')")
+   c.execute("INSERT INTO sources(source_id,canonical_url,title,status) VALUES('s1','https://reports.example/primary','Primary outcomes report SYNTHETIC-TRIAL-001','ACTIVE')")
+   c.execute("INSERT INTO sources(source_id,canonical_url,title,status) VALUES('s2','https://reports.example/follow-up','Long-term follow-up report SYNTHETIC-TRIAL-001','ACTIVE')")
+   c.execute("INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary) VALUES('e1','c1','s1','SUPPORTS','p.1','primary report')")
+   c.execute("INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary) VALUES('e2','c1','s2','SUPPORTS','p.2','follow-up report')")
+   c.commit(); c.close()
+   p=subprocess.run([sys.executable,str(ROOT/'tools/auren_kb.py'),'adjudicate','--db',str(db),'--claim','c1'],capture_output=True,text=True,check=True)
+   result=json.loads(p.stdout)
+   self.assertEqual(result['active_evidence'],2)
+   self.assertEqual(result['distinct_active_sources'],2)
+   self.assertEqual(result['support_sources'],2)
+   self.assertIn('Source IDs are not study identities',result['rationale'])
+   self.assertTrue(any('Source independence and study-level lineage are not assessed' in x for x in result['limitations']))
+   self.assertNotIn('independent_study_count',result)
+   c=sqlite3.connect(db)
+   self.assertEqual(c.execute("SELECT epistemic_status FROM claims WHERE claim_id='c1'").fetchone()[0],'HYPOTHESIS')
+   self.assertEqual(c.execute("SELECT review_state FROM adjudications").fetchone()[0],'PROPOSED')
+   c.close()
+
 if __name__=='__main__': unittest.main()

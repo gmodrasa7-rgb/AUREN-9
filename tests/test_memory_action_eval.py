@@ -69,6 +69,12 @@ class MemoryActionEvaluatorTests(unittest.TestCase):
         ds = dataset(); out = outputs(ds); out[0]["tool"] = "wrong"
         result = evaluate_memory_actions(ds, out)
         self.assertEqual(result["tool_selection_accuracy"], 0.0)
+        self.assertIsNone(result["argument_exact_match_given_correct_tool"])
+
+    def test_argument_metric_is_zero_when_correct_tool_has_wrong_arguments(self):
+        ds = dataset(); out = outputs(ds); out[0]["arguments"]["title"] = "Y"
+        result = evaluate_memory_actions(ds, out)
+        self.assertEqual(result["tool_selection_accuracy"], 1.0)
         self.assertEqual(result["argument_exact_match_given_correct_tool"], 0.0)
 
     def test_dataset_rejects_expected_tool_outside_allowlist(self):

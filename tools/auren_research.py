@@ -71,8 +71,6 @@ def record(a):
             print(json.dumps({'status':'DUPLICATE','existing_result_id':old['result_id'],'fingerprint':fp},ensure_ascii=False)); return
         con.execute('INSERT INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint,study_key,relevance_status,evidence_role,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
           (rid,a.session,a.query_id,a.provider,a.provider_id,a.url,doi,a.title,a.year,fp,a.study_key,a.relevance,a.evidence_role,a.notes))
-        if a.query_id:
-            con.execute('UPDATE research_queries SET result_count=result_count+1,new_result_count=new_result_count+1 WHERE query_id=?',(a.query_id,))
     print(json.dumps({'status':'RECORDED','result_id':rid,'fingerprint':fp},ensure_ascii=False))
 
 def finish_query(a):
@@ -82,6 +80,35 @@ def finish_query(a):
           (a.status,a.results,a.new_results,a.error,a.query_id))
         if cur.rowcount!=1: raise SystemExit('query not found or not PLANNED')
     print(json.dumps({'query_id':a.query_id,'status':a.status},ensure_ascii=False))
+
+
+def resolve_query(a):
+    ensure(a.db)
+    with connect(a.db) as con:
+        query=con.execute('SELECT * FROM research_queries WHERE query_id=?',(a.query_id,)).fetchone()
+        if not query: raise SystemExit('query not found')
+        if query['status'] not in ('FAILED','PARTIAL','SKIPPED'):
+            raise SystemExit('only FAILED, PARTIAL, or SKIPPED queries can be resolved')
+        if con.execute('SELECT 1 FROM research_query_resolutions WHERE query_id=?',(a.query_id,)).fetchone():
+            raise SystemExit('query already has a resolution record; preserve it and create a new query attempt')
+        replacement=None
+        if a.replacement_query_id:
+            replacement=con.execute('SELECT * FROM research_queries WHERE query_id=?',(a.replacement_query_id,)).fetchone()
+            if not replacement or replacement['session_id']!=query['session_id']:
+                raise SystemExit('replacement query must belong to the same session')
+        if a.resolution=='RETRIED':
+            if not replacement or replacement['status']!='EXECUTED':
+                raise SystemExit('RETRIED requires a replacement query in the same session with EXECUTED status')
+        elif a.resolution=='NOT_APPLICABLE':
+            if query['status']!='SKIPPED':
+                raise SystemExit('NOT_APPLICABLE can resolve only a SKIPPED query')
+            if not a.reason.strip(): raise SystemExit('a non-empty reason is required')
+        elif a.resolution=='SUPERSEDED':
+            if not a.reason.strip(): raise SystemExit('a non-empty reason is required')
+        rid='qres_'+uuid.uuid4().hex[:20]
+        con.execute('INSERT INTO research_query_resolutions(resolution_id,query_id,resolution_type,replacement_query_id,reason) VALUES(?,?,?,?,?)',
+          (rid,a.query_id,a.resolution,a.replacement_query_id,a.reason.strip()))
+    print(json.dumps({'resolution_id':rid,'query_id':a.query_id,'resolution':a.resolution,'status':'RECORDED'},ensure_ascii=False))
 
 def link(a):
     ensure(a.db); lid='lnk_'+uuid.uuid4().hex[:20]
@@ -99,8 +126,9 @@ def report(a):
         q=con.execute("""SELECT COUNT(*) total,
           SUM(status='PLANNED') planned,
           SUM(status='EXECUTED') executed,
-          SUM(status IN ('FAILED','PARTIAL')) failed_or_partial,
-          SUM(status='SKIPPED') skipped,
+          SUM(status IN ('FAILED','PARTIAL') AND NOT EXISTS (SELECT 1 FROM research_query_resolutions x WHERE x.query_id=research_queries.query_id)) failed_or_partial,
+          SUM(status='SKIPPED' AND NOT EXISTS (SELECT 1 FROM research_query_resolutions x WHERE x.query_id=research_queries.query_id)) skipped,
+          SUM(EXISTS (SELECT 1 FROM research_query_resolutions x WHERE x.query_id=research_queries.query_id)) resolved,
           SUM(new_result_count) new_results,
           SUM(result_count) reported_results
           FROM research_queries WHERE session_id=?""",(a.session,)).fetchone()
@@ -116,9 +144,9 @@ def report(a):
           COUNT(DISTINCT NULLIF(study_key,'')) study_keys
           FROM research_results WHERE session_id=?""",(a.session,)).fetchone()
         role_rows=con.execute('SELECT query_role,status,COUNT(*) n FROM research_queries WHERE session_id=? GROUP BY query_role,status',(a.session,)).fetchall()
-        recent=con.execute("""SELECT query_id,query_role,status,new_result_count
-          FROM research_queries WHERE session_id=? AND status<>'PLANNED'
-          ORDER BY created_at DESC,rowid DESC LIMIT 2""",(a.session,)).fetchall()
+        recent=con.execute("""SELECT query_id,query_role,status,new_result_count,executed_at
+          FROM research_queries WHERE session_id=? AND status='EXECUTED' AND executed_at IS NOT NULL
+          ORDER BY executed_at DESC,rowid DESC LIMIT 2""",(a.session,)).fetchall()
         links=con.execute('SELECT relation,COUNT(*) n FROM research_citation_links WHERE session_id=? GROUP BY relation',(a.session,)).fetchall()
     qd={k:(v or 0) for k,v in dict(q).items()}
     rd={k:(v or 0) for k,v in dict(r).items()}
@@ -147,7 +175,7 @@ def report(a):
     reported=qd['reported_results']; new=qd['new_results']
     print(json.dumps({'session':dict(s),'queries':qd,'query_role_status_counts':role_counts,
       'results':rd,'citation_links':[dict(x) for x in links],
-      'metrics':{'executed_queries':qd['executed'],'new_records_reported_by_ingestion':'not independently recomputed',
+      'metrics':{'executed_queries':qd['executed'],'resolved_query_attempts':qd['resolved'],'new_records_reported_by_ingestion':'not independently recomputed',
         'new_records':new,'reported_records':reported,
         'new_record_share_of_reported_hits':(new/reported if reported else None),
         'latest_two_queries_zero_yield':recent_zero_yield},
@@ -158,6 +186,7 @@ def main():
     x=sub.add_parser('create'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--question',required=True); x.add_argument('--scope',default=''); x.add_argument('--type',default='GENERAL'); x.set_defaults(func=create)
     x=sub.add_parser('add-query'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--session',required=True); x.add_argument('--query',required=True); x.add_argument('--provider',required=True); x.add_argument('--role',choices=['DISCOVERY','SYNONYM','BACKWARD_CITATION','FORWARD_CITATION','COUNTER_EVIDENCE','ALTERNATIVE_HYPOTHESIS','VALIDATION'],default='DISCOVERY'); x.set_defaults(func=add_query)
     x=sub.add_parser('finish-query'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--query-id',required=True); x.add_argument('--status',choices=['EXECUTED','PARTIAL','FAILED','SKIPPED'],required=True); x.add_argument('--results',type=int,default=0); x.add_argument('--new-results',type=int,default=0); x.add_argument('--error',default=''); x.set_defaults(func=finish_query)
+    x=sub.add_parser('resolve-query'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--query-id',required=True); x.add_argument('--resolution',choices=['RETRIED','SUPERSEDED','NOT_APPLICABLE'],required=True); x.add_argument('--replacement-query-id'); x.add_argument('--reason',required=True); x.set_defaults(func=resolve_query)
     x=sub.add_parser('record-result'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--session',required=True); x.add_argument('--query-id'); x.add_argument('--provider',required=True); x.add_argument('--provider-id',default=''); x.add_argument('--url',default=''); x.add_argument('--doi',default=''); x.add_argument('--title',required=True); x.add_argument('--year',default=''); x.add_argument('--study-key',default=''); x.add_argument('--relevance',choices=['UNREVIEWED','RELEVANT','IRRELEVANT','UNCERTAIN'],default='UNREVIEWED'); x.add_argument('--evidence-role',choices=['UNASSESSED','SUPPORTS','CONTRADICTS','QUALIFIES','BACKGROUND'],default='UNASSESSED'); x.add_argument('--notes',default=''); x.set_defaults(func=record)
     x=sub.add_parser('link'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--session',required=True); x.add_argument('--source',required=True); x.add_argument('--target',required=True); x.add_argument('--relation',choices=['CITES','CITED_BY','CO_CITED','BIBLIOGRAPHIC_COUPLING','SAME_STUDY_REPORT'],required=True); x.add_argument('--notes',default=''); x.set_defaults(func=link)
     x=sub.add_parser('report'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--session',required=True); x.set_defaults(func=report)

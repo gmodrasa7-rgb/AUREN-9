@@ -5,7 +5,8 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 ## Implemented
 - SQLite schema v4: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
-- Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.\n- Adaptive research-session ledger (schema v4): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
+- Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
+- Adaptive research-session ledger (schema v4): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
@@ -20,6 +21,10 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 python tools/auren_kb.py init
 python tools/auren_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_discovery.py list --status PENDING
+python tools/auren_research.py create --question "research question"
+python tools/auren_research.py add-query --session SESSION_ID --query "search terms" --provider all --role DISCOVERY
+python tools/auren_discovery.py discover --query "search terms" --provider all --session SESSION_ID --query-id QUERY_ID
+python tools/auren_research.py report --session SESSION_ID
 python tools/auren_kb.py search --query "memory"
 python tools/auren_kb.py adjudicate --claim CLAIM_ID
 python tools/auren_kb.py adjudications --state PROPOSED

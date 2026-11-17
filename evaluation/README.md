@@ -33,3 +33,12 @@ Do not invent target values before establishing a baseline. Report sample size, 
 ## Capability retention gate
 
 A deterministic evaluator is available at `tools/auren_capability_eval.py`. It compares paired existing tasks, reports per-family regressions, evaluates held-out transfer, and checks explicit cost/latency limits and exact benchmark-context identifiers. It never promotes automatically. See [CAPABILITY_RETENTION.md](CAPABILITY_RETENTION.md) for the input contract, decision semantics, usage, and limitations.
+
+
+## Repeated-run evidence
+
+`tools/auren_benchmark_evidence.py` validates paired baseline/candidate runs and computes a paired task-cluster bootstrap. It requires explicit task/family minima, repeats, resample count, benchmark provenance, artifact digest metadata, contamination review reference, and blinded-evaluator protocol reference. These references and flags remain caller assertions until independently verified. See [CAPABILITY_RETENTION.md](CAPABILITY_RETENTION.md).
+
+## Benchmark design
+
+[AUREN_BENCHMARK_PROTOCOL.md](AUREN_BENCHMARK_PROTOCOL.md) defines draft task families, experimental design, contamination controls, evidence custody, and reporting requirements. It is not yet a frozen scoring benchmark.

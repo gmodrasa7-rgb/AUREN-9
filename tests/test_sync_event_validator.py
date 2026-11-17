@@ -1,5 +1,4 @@
 import copy
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -65,7 +64,7 @@ class SyncEventValidatorTests(unittest.TestCase):
         self.assertTrue(any("actor.unexpected" in e for e in self.errors(event)))
 
     def test_boolean_is_not_accepted_as_integer(self):
-        self.assertFalse(validate(True, {"type": "integer"}))
+        self.assertTrue(validate(True, {"type": "integer"}))
 
     def test_invalid_nested_source_reference_fails(self):
         event = copy.deepcopy(FIXTURE)

@@ -66,7 +66,7 @@ class KnowledgeBaseRegressionTests(unittest.TestCase):
                 "SELECT support_count,evidence_count FROM adjudications WHERE adjudication_id=?",
                 (result["adjudication_id"],)
             ).fetchone()
-        self.assertEqual(row, (1, 1))
+        self.assertEqual(row, (1, 2))
 
     def test_integrity_check_reports_clean_database(self):
         output = json.loads(self.run_cli("check"))

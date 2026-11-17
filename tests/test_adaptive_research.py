@@ -4,7 +4,6 @@ ROOT=Path(__file__).resolve().parents[1]
 TOOL=ROOT/'tools'/'auren_research.py'
 class AdaptiveResearchTests(unittest.TestCase):
  def run_cli(self, db, *args):
-  p=subprocess.run([sys.executable,str(TOOL),'--help'],capture_output=True,text=True)
   # argparse subcommand is first; database path is supplied to each command.
   p=subprocess.run([sys.executable,str(TOOL),*args,'--db',str(db)],capture_output=True,text=True)
   self.assertEqual(p.returncode,0,p.stderr)
@@ -59,4 +58,5 @@ class AdaptiveResearchTests(unittest.TestCase):
    report=self.run_cli(db,'report','--session',sid)
    self.assertEqual(report['results']['total'],1)
    self.assertEqual(report['queries']['executed'],1)
-\nif __name__=='__main__': unittest.main()
+
+if __name__=='__main__': unittest.main()

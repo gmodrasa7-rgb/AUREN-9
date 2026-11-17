@@ -81,3 +81,13 @@ python tools/auren_benchmark_evidence.py path/to/repeated_runs.json --output pat
 ```
 
 The validator checks hash syntax only. It does not retrieve artifact bytes, authenticate hashes, verify model/evaluator identities, inspect invoices, or prove the environment. Its strongest result is eligibility for independent review; automatic promotion and promotion eligibility remain false. The 95% interval and repeated-run summaries are not evidence of causal capability improvement.
+
+
+## Prior-art crosswalk
+
+- **HELM (Bommasani, Liang & Lee, 2023)** evaluates language models across standardized scenarios and multiple metrics, and releases raw prompts/completions. This supports broad scenario coverage, multi-metric reporting, and inspectable raw evidence. Its repository states that HELM entered maintenance mode on 2026-06-01; it is used here as a methodological precedent, not as an actively evolving benchmark dependency. Paper: https://doi.org/10.1111/nyas.15007 ; framework: https://github.com/stanford-crfm/helm
+- **EleutherAI lm-evaluation-harness** uses task versions, sample logging, integrity checks, and supports multiple generations per document. This supports versioned tasks and retaining run-level outputs rather than only aggregate scores. https://github.com/EleutherAI/lm-evaluation-harness
+- **Brown, Cai & DasGupta (2001), Statistical Science 16(2):101–133** show that the ordinary Wald interval has poor coverage behavior and recommend Wilson or equal-tailed Jeffreys intervals for small samples. The repeated-run validator therefore uses Wilson intervals for per-task binary pass rates; this does not resolve dependence between repeated runs. DOI: https://doi.org/10.1214/ss/1009213286
+- **NIST AI RMF Measure** calls for documenting test sets, metrics, tools, measurement uncertainty, validity/reliability, and independent review. https://airc.nist.gov/airmf-resources/airmf/5-sec-core/ ; https://airc.nist.gov/airmf-resources/playbook/measure/
+
+These precedents justify the measurement design only. They do not validate this implementation's measurements, establish sample-size sufficiency, or prove AUREN capability gains.

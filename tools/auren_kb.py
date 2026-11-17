@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
-import argparse, hashlib, json, sqlite3, uuid
+import argparse, hashlib, json, re, sqlite3, uuid
+from urllib.parse import urlparse
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
@@ -41,14 +42,38 @@ def check(a):
     print(json.dumps({'integrity_check':integrity,'foreign_key_violations':fk,'counts':counts},ensure_ascii=False,indent=2))
     if integrity!='ok' or fk: raise SystemExit(1)
 
+def _author_tokens(value):
+    return {re.sub(r'[^a-z0-9]', '', x.lower()) for x in (value or '').split(',') if len(re.sub(r'[^a-z0-9]', '', x.lower())) >= 5}
+def _host(value):
+    try: return (urlparse(value).hostname or '').lower().removeprefix('www.')
+    except ValueError: return ''
+def _independence_audit(rows):
+    # Heuristic flags only: shared authors/publisher/host can indicate dependence,
+    # but metadata overlap cannot establish that studies are identical.
+    pairs=[]
+    for i,left in enumerate(rows):
+        for right in rows[i+1:]:
+            la,ra=_author_tokens(left['authors']),_author_tokens(right['authors'])
+            shared=sorted(la & ra)
+            reasons=[]
+            if shared: reasons.append('shared_author')
+            if left['publisher'] and right['publisher'] and left['publisher'].strip().lower()==right['publisher'].strip().lower():
+                reasons.append('shared_publisher')
+            lh,rh=_host(left['canonical_url']),_host(right['canonical_url'])
+            if lh and lh==rh: reasons.append('shared_host')
+            if reasons:
+                pairs.append({'source_a':left['source_id'],'source_b':right['source_id'],'signals':reasons,'shared_author_tokens':shared})
+    return {'active_source_records':len(rows),'pairs_with_overlap_signals':pairs,
+            'independence_established':False,
+            'note':'Metadata overlap is a review signal, not proof of study dependence or independence. Manually link reports to study identifiers.'}
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
         claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
-        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
+        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.source_id,s.title,s.status AS source_status,s.source_type,s.authors,s.publisher,s.canonical_url FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
         # Only active sources contribute to the proposed directional tally. Non-active evidence remains visible as a limitation.
-        active=[r for r in rows if r['source_status']=='ACTIVE']
+        active=[r for r in rows if r['source_status']=='ACTIVE']\n        independence=_independence_audit(active)
         s=sum(r['direction']=='SUPPORTS' for r in active)
         c=sum(r['direction']=='CONTRADICTS' for r in active)
         q=sum(r['direction']=='QUALIFIES' for r in active)
@@ -60,7 +85,7 @@ def adjudicate(a):
         limitations=[]
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
-        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
+        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')\n        if independence['pairs_with_overlap_signals']: limitations.append('Metadata overlap signals suggest possible source dependence; inspect linked reports/studies manually.')\n        if len(active)>=2 and not independence['pairs_with_overlap_signals']: limitations.append('No simple metadata overlap detected; this does NOT establish source independence.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
         rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
         with connect(a.db) as con:
@@ -68,7 +93,7 @@ def adjudicate(a):
              (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
             con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
              ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q},ensure_ascii=False),'Rule-based evidence tally; human review required'))
-    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
+    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED','independence_audit':independence},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
         rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()

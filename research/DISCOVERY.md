@@ -31,8 +31,15 @@ Each provider is capped at 25 results per run. Requests have bounded timeouts an
 ## Not yet implemented
 Cross-provider DOI reconciliation in the pending queue, automated source quality scoring, scheduled runs, claim extraction, GPT/MCP integration, and remote synchronization.
 
+## Problem- and direction-triggered prior-art review
 
-## Adaptive research sessions (schema v4)
+When a new problem, failure, research direction, or improvement candidate appears, first retrieve structurally similar prior cases before designing a new solution. Use the documented [Prior-Art Case Review Protocol](PRIOR_ART_CASE_REVIEW_PROTOCOL_KO.md).
+
+The protocol applies a Case-Based Reasoning cycle (retrieve, reuse, revise, retain), requires original-source and counterexample checks, distinguishes direct from conditional or merely analogical matches, records transfer conditions and limitations, and preserves failed cases. It does not equate search results with verified evidence or declare literature saturation from a fixed result count.
+
+The protocol is currently a human-applied procedure. It does not automate case similarity, full-text assessment, citation-network expansion, or solution transfer. These capabilities must not be inferred from the presence of the document.
+
+## Adaptive research sessions (schema v4; resolution ledger schema v5)
 
 `tools/auren_research.py` adds an auditable session ledger. It records the research question, decomposed query roles, provider, execution status, result counts, canonical DOI/URL fingerprints, manually assigned study keys, evidence roles, and explicit citation/study-report links.
 
@@ -75,7 +82,6 @@ The research-session CLI now:
 - Search stopping remains a human-reviewed decision.
 - No scheduled jobs, external publication, automatic merges, or paid services are enabled.
 
-
 ### Direct provider-to-session integration
 
 Create a query whose provider is `openalex`, `crossref`, or `all`, then run discovery with both `--session` and `--query-id`. Results are written to the existing PENDING source-candidate queue and the research session ledger in the same discovery pass. DOI fingerprints deduplicate records across OpenAlex and Crossref within that session. The query is finalized as `EXECUTED`, `PARTIAL`, or `FAILED`; provider-specific errors remain in the query record.
@@ -87,3 +93,9 @@ python tools/auren_research.py report --session SESSION_ID
 ```
 
 The discovery integration records metadata only. It does not fetch full text, assess study quality, classify evidence direction, or establish independent replication. Those steps remain explicit review tasks.
+
+## Integration and release boundary
+
+This coordinated branch combines the adaptive research-session implementation from Draft PR #2 with the standalone prior-art protocol proposed in Draft PR #5. The protocol file is additive; the README and this guide are reconciled so the workflow is described once and the stale statement that the session ledger is a separate, unrelated proposal is removed.
+
+The combined branch is still a review candidate. The main branch remains unchanged until a separately authorized merge. Neither the documentation nor the session ledger proves literature saturation, truth, independent replication, or improved model capability.

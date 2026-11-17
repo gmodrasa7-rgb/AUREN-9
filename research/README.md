@@ -1,0 +1,13 @@
+# Research Records
+
+## Required record types
+- Source: bibliographic and access metadata; canonical URL/DOI; version; license; content hash when lawfully available.
+- Claim: one atomic proposition with scope and epistemic status.
+- Evidence: source locator, quotation or faithful summary, direction (supports/contradicts/qualifies), method, and limitations.
+- Review: synthesis, competing explanations, bias checks, decision, and unresolved questions.
+
+## Provenance
+Every consequential claim should resolve to one or more evidence records. Every evidence record should resolve to an inspectable source and a precise locator (page, section, paragraph, table, code path, or commit).
+
+## Source handling
+Prefer metadata and links over copying full copyrighted works. Preserve correction/retraction notices and distinguish versions.

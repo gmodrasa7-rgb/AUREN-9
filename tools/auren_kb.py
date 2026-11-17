@@ -16,11 +16,36 @@ def init_db(a):
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))
     if integrity!='ok' or fk: raise SystemExit(1)
 def add_source(a):
-    url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+    url=a.url.strip()
+    doi=(a.doi or '').strip() or None
     with connect(a.db) as con:
-        con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
-        row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
-    print(json.dumps(dict(row),ensure_ascii=False))
+        if doi:
+            existing=con.execute(
+                'SELECT source_id,title,canonical_url,doi FROM sources WHERE lower(doi)=lower(?) ORDER BY source_id LIMIT 1',
+                (doi,)
+            ).fetchone()
+            if existing:
+                result=dict(existing); result['duplicate']=True
+                print(json.dumps(result,ensure_ascii=False))
+                return
+        sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+        cur=con.execute(
+            'INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',
+            (sid,url,doi,a.title,a.type,a.license,a.summary)
+        )
+        row=con.execute(
+            'SELECT source_id,title,canonical_url,doi FROM sources WHERE canonical_url=?',
+            (url,)
+        ).fetchone()
+        if row is None and doi:
+            row=con.execute(
+                'SELECT source_id,title,canonical_url,doi FROM sources WHERE lower(doi)=lower(?) ORDER BY source_id LIMIT 1',
+                (doi,)
+            ).fetchone()
+        if row is None:
+            raise SystemExit('source insert was ignored but no existing canonical URL or DOI record could be resolved')
+        result=dict(row); result['duplicate']=(cur.rowcount == 0)
+    print(json.dumps(result,ensure_ascii=False))
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con: con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))

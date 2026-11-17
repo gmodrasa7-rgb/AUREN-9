@@ -1,0 +1,44 @@
+{
+  "event_id": "8f2e4d9c-5d17-4c83-aea2-4f2c1e6a7b90",
+  "schema_version": "1.0.0",
+  "occurred_at": "2026-11-17T10:00:00Z",
+  "recorded_at": "2026-11-17T10:00:01+00:00",
+  "domain": "research-governance",
+  "project": "AUREN-9",
+  "repository": "gmodrasa7-rgb/AUREN-9",
+  "path": "research/GLOBAL_RESEARCH_SYNC_STANDARD.md",
+  "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+  "event_type": "DECISION_RECORDED",
+  "source_ref": [
+    {
+      "kind": "GITHUB_FILE",
+      "uri_or_id": "gmodrasa7-rgb/AUREN-9/research/GLOBAL_RESEARCH_SYNC_STANDARD.md"
+    }
+  ],
+  "epistemic_state": "OBSERVED",
+  "decision_state": "KEEP",
+  "sync_state": "VERIFIED",
+  "data_classification": "INTERNAL",
+  "actor": {
+    "type": "HUMAN",
+    "id": "owner"
+  },
+  "payload_ref": {
+    "repository": "gmodrasa7-rgb/AUREN-9",
+    "path": "research/GLOBAL_RESEARCH_SYNC_STANDARD.md",
+    "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "dependency_refs": [
+    "research/REPOSITORY_SYNC_REGISTRY_2026-11-17.md"
+  ],
+  "idempotency_key": "sync-event-2026-11-17-0001",
+  "correlation_id": "sync-run-2026-11-17-01",
+  "validation": {
+    "method": "GitHub read-after-write SHA and content digest comparison",
+    "status": "PASS",
+    "independent_reviewer": false,
+    "limitations": [
+      "Fixture only; not a live delivery receipt."
+    ]
+  }
+}

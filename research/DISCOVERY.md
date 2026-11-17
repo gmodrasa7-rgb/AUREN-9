@@ -30,3 +30,28 @@ Each provider is capped at 25 results per run. Requests have bounded timeouts an
 
 ## Not yet implemented
 Cross-provider DOI reconciliation in the pending queue, automated source quality scoring, scheduled runs, claim extraction, GPT/MCP integration, and remote synchronization.
+
+
+## Adaptive research sessions (schema v4)
+
+`tools/auren_research.py` adds an auditable session ledger. It records the research question, decomposed query roles, provider, execution status, result counts, canonical DOI/URL fingerprints, manually assigned study keys, evidence roles, and explicit citation/study-report links.
+
+Example:
+```bash
+python tools/auren_research.py create --question "Does method X improve outcome Y?" --scope "Population and date range"
+python tools/auren_research.py add-query --session SESSION_ID --query "method X outcome Y" --provider openalex --role DISCOVERY
+python tools/auren_research.py finish-query --query-id QUERY_ID --status EXECUTED --results 12 --new-results 8
+python tools/auren_research.py record-result --session SESSION_ID --query-id QUERY_ID --provider openalex --doi "10.xxxx/example" --title "Paper title" --relevance RELEVANT --evidence-role SUPPORTS
+python tools/auren_research.py report --session SESSION_ID
+```
+
+Query roles include discovery, synonym expansion, backward/forward citation tracking, counter-evidence, alternative hypotheses, and validation. Duplicate DOI/URL records within a session are not inserted twice. Study keys and `SAME_STUDY_REPORT` links are explicit human annotations; the tool does not infer that different papers are independent studies.
+
+The report emits `CONTINUE_SEARCH` or `REVIEW_FOR_STOPPING`. `REVIEW_FOR_STOPPING` is only a workflow prompt. It is not evidence of search saturation, completeness, scientific validity, or independent corroboration. Query/result records are audit data and do not automatically promote sources or claims.
+
+## Limits and safeguards
+
+- The current OpenAlex/Crossref discovery tool remains bounded metadata discovery; the adaptive session ledger does not yet automate browser crawling, citation API expansion, semantic query generation, or full-text extraction.
+- Result relevance, evidence direction, and study identity require review; never treat metadata similarity as proof.
+- Search stopping remains a human-reviewed decision.
+- No scheduled jobs, external publication, automatic merges, or paid services are enabled.

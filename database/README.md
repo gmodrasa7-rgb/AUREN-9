@@ -10,7 +10,8 @@ New adjudications are sealed only after the claim snapshot, every evidence link,
 - Decisions, task checkpoints, evaluations, and append-only change events.
 - Discovery candidates and provider ingestion audit records.
 - Adjudication proposals with evidence counts, verdict, limitations, and review state.
-- Each adjudication snapshots the exact claim definition (text, scope, epistemic status, confidence, validity interval) and a SHA-256 fingerprint (v8); snapshots are append-only. Legacy adjudications are not backfilled.\n- Schema v9 stores source metadata snapshots and seals a canonical manifest of claim, evidence, source inputs, rule version, and output. Post-seal evidence insertion and adjudication-core edits are blocked; only one human review transition is allowed.
+- Each adjudication snapshots the exact claim definition (text, scope, epistemic status, confidence, validity interval) and a SHA-256 fingerprint (v8); snapshots are append-only. Legacy adjudications are not backfilled.
+- Schema v9 stores source metadata snapshots and seals a canonical manifest of claim, evidence, source inputs, rule version, and output. Post-seal evidence insertion and adjudication-core edits are blocked; only one human review transition is allowed.
 - Adaptive research sessions, query/result history, citation links, and append-only query-resolution records (v4–v5).
 - Append-only lineage links from deduplicated research results to provider candidates and from reviewed candidates to canonical sources (v6).
 - FTS5 full-text search.
@@ -37,7 +38,8 @@ Requires Python 3.10+ and SQLite with FTS5; no third-party Python packages.
 - v5: append-only failed/partial/skipped query resolutions.
 - v6: append-only research-result → candidate → canonical-source lineage.
 - v7: append-only adjudication → evidence membership with direction/source-status snapshots; evidence UPDATE/DELETE blocked.
-- v8: append-only adjudication → claim-definition snapshots with SHA-256 fingerprint; legacy snapshots intentionally not fabricated.\n- v9: append-only source snapshots and a SHA-256 sealed input/output manifest; post-seal evidence additions and adjudication-core edits blocked; integrity rechecked by `check`.
+- v8: append-only adjudication → claim-definition snapshots with SHA-256 fingerprint; legacy snapshots intentionally not fabricated.
+- v9: append-only source snapshots and a SHA-256 sealed input/output manifest; post-seal evidence additions and adjudication-core edits blocked; integrity rechecked by `check`.
 
 ## Limits
 The SQLite file is local to the machine running the CLI. GitHub stores source code and schema, not a live synchronized database. Discovery is metadata-only. Adjudication is transparent evidence-count triage, not truth scoring or scientific quality review. Claim status is never automatically changed by adjudication. Korean FTS5 retrieval requires separate benchmarking.

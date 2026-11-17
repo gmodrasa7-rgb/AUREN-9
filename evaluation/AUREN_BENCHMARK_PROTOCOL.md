@@ -172,3 +172,19 @@ Mem2ActBench evaluates whether an agent proactively applies long-term memories t
 4. authorization/clarification correctness (including correctly not calling a tool).
 
 AUREN's first local fixture set is a small synthetic development smoke set, not a reproduction of Mem2ActBench and not a private holdout. It tests updated preferences, explicit-current-instruction precedence, ambiguity requiring clarification, stale-memory rejection, irrelevant-memory resistance, and consent boundaries. Its exact-match evaluator measures only the submitted mock action against a frozen expected action; it does not judge natural-language quality or prove the underlying memory was actually retrieved. Full mechanism attribution requires trajectory traces that show which memory records were retrieved and how each argument was grounded.
+
+
+### Critical appraisal and transfer limits
+
+The paper's reported task-generation pipeline uses LLM-based fact extraction, conflict resolution, and reverse query generation; it includes human checks, but the authors still describe limitations. Its evaluation is offline tool-call generation with a fixed backbone family, and the main memory-framework comparison supplies the gold tool to isolate argument grounding. A separate hard-negative experiment evaluates tool selection. It therefore does not by itself establish safe interactive execution, live side-effect correctness, or general-purpose agent autonomy.
+
+The paper's error taxonomy is directly useful for AUREN instrumentation:
+- **Retrieval miss:** supporting memory was not retrieved.
+- **Retrieved-but-unused:** evidence was retrieved but not applied.
+- **Hallucinated default:** fabricated or incorrectly substituted a tool default.
+- **Lossless-retention failure:** a long or structured value was corrupted.
+- **Tool-selection error:** the wrong tool was chosen.
+
+It also finds that semantically similar hard-negative tools can reduce tool-selection accuracy and that end-to-end exact match can remain low even when tool selection is high, pointing to argument grounding as a distinct bottleneck. AUREN should therefore report decision accuracy, tool-selection accuracy, argument exact match conditional on the correct tool, and end-to-end exact match separately. Do not collapse them into a single pass rate.
+
+The AUREN smoke evaluator v0.2 now reports these dimensions separately and includes mock search-vs-book hard negatives. It remains an exact-match test harness; it does not classify the five causal failure modes because no retrieval/agent trace is currently supplied.

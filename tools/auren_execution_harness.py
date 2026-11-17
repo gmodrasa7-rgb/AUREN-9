@@ -421,8 +421,8 @@ def execute_durable_operation(run_store: DurableRunStore,
     return {
         "operation_id": operation_id,
         "status": status,
-        "checkpoint_status": "COMPLETED" if operation["status"] == "COMPLETED"
-                             else "COMPLETED_AFTER_RESUME",
+        "checkpoint_status_before_attempt": operation["status"],
+        "checkpoint_status_after_attempt": "COMPLETED",
         "provider_effect_count": effect_count,
         "provider_deduplicated_this_attempt": deduplicated,
         "replayed_from_checkpoint": replayed_from_checkpoint,

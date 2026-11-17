@@ -88,7 +88,9 @@ class AdjudicationTests(unittest.TestCase):
    db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
    c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
    c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Source count is not study count','HYPOTHESIS')")
-   summary=('One peer-reviewed report analyzes three RCTs and identifies them as '
+   summary=(\
+            'The abstract lists four trial registration IDs: NCT00657709, NCT00847145, '
+            'NCT00721396, and NCT02712177. Table 1 presents three RCTs: '
             'NCT00721396, NCT00657709, and NCT00847145.')
    c.execute(
     "INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,license,abstract_or_summary,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -112,7 +114,7 @@ class AdjudicationTests(unittest.TestCase):
    c=sqlite3.connect(db)
    stored=c.execute("SELECT doi,abstract_or_summary FROM sources WHERE source_id='s1'").fetchone()
    self.assertEqual(stored[0],'10.1136/bmjopen-2018-026953')
-   for nct in ('NCT00721396','NCT00657709','NCT00847145'):
+   for nct in ('NCT00721396','NCT00657709','NCT00847145','NCT02712177'):
     self.assertIn(nct,stored[1])
    self.assertEqual(c.execute("SELECT epistemic_status FROM claims WHERE claim_id='c1'").fetchone()[0],'HYPOTHESIS')
    self.assertEqual(c.execute("SELECT review_state FROM adjudications").fetchone()[0],'PROPOSED')

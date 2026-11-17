@@ -33,6 +33,12 @@ python -m unittest discover -s tests -v
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 
+## Research workflow
+- For technical, scientific, design, and failure-analysis questions, search prior art and real implementations before inventing a solution.
+- Use the [web-first research strategy](research/WEB_FIRST_RESEARCH_STRATEGY_KO.md) for query roles, citation expansion, counter-evidence, conservative stopping review, and efficiency measurement.
+- Web search is not mandatory for pure calculation, formal proof, creative work, or cases where external information adds no value.
+- Search frequency is not a quality metric; claims require source attribution and the search ledger does not prove literature saturation.
+
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.
 

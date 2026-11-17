@@ -1,4 +1,5 @@
 import json
+import hashlib
 import sqlite3
 import subprocess
 import sys
@@ -55,6 +56,44 @@ class AdjudicationLineageTests(unittest.TestCase):
             # Re-running initialization must be idempotent.
             run_cli(db, "init")
 
+    def test_adjudication_manifest_seals_all_inputs_and_only_allows_review_transition(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "kb.sqlite"
+            run_cli(db, "init")
+            source = run_cli(db, "add-source", "--url", "https://example.org/sealed-source", "--title", "Source at adjudication")["source_id"]
+            claim = run_cli(db, "add-claim", "--text", "Sealed claim", "--scope", "Defined scope", "--status", "HYPOTHESIS")["claim_id"]
+            evidence = run_cli(db, "add-evidence", "--claim", claim, "--source", source, "--direction", "SUPPORTS", "--locator", "p. 4", "--summary", "Evidence text")["evidence_id"]
+            proposal = run_cli(db, "adjudicate", "--claim", claim)
+            aid = proposal["adjudication_id"]
+            with sqlite3.connect(db) as con:
+                seal = con.execute("SELECT manifest_json,manifest_sha256 FROM adjudication_seals WHERE adjudication_id=?", (aid,)).fetchone()
+                self.assertIsNotNone(seal)
+                self.assertEqual(hashlib.sha256(seal[0].encode("utf-8")).hexdigest(), seal[1])
+                manifest = json.loads(seal[0])
+                self.assertEqual(manifest["evidence_inputs"][0]["evidence_id"], evidence)
+                self.assertEqual(manifest["evidence_inputs"][0]["source"]["title"], "Source at adjudication")
+                source_snapshot = con.execute("SELECT title,source_status_at_adjudication FROM adjudication_source_snapshots WHERE adjudication_id=? AND evidence_id=?", (aid,evidence)).fetchone()
+                self.assertEqual(source_snapshot, ("Source at adjudication", "ACTIVE"))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    con.execute("UPDATE adjudications SET verdict='CONTRADICTS' WHERE adjudication_id=?", (aid,))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    con.execute("UPDATE adjudication_seals SET manifest_json='{}' WHERE adjudication_id=?", (aid,))
+                con.execute("UPDATE sources SET title='Changed later',status='RETRACTED' WHERE source_id=?", (source,))
+                after_source = con.execute("SELECT title,source_status_at_adjudication FROM adjudication_source_snapshots WHERE adjudication_id=? AND evidence_id=?", (aid,evidence)).fetchone()
+                self.assertEqual(after_source, source_snapshot)
+                con.execute("INSERT INTO evidence(evidence_id,claim_id,source_id,direction,excerpt_or_summary) VALUES('late-evidence',?,?,?,?)", (claim,source,"CONTRADICTS","Added after adjudication"))
+                with self.assertRaises(sqlite3.IntegrityError):
+                    con.execute("INSERT INTO adjudication_evidence_links(adjudication_id,evidence_id,direction_at_adjudication,source_status_at_adjudication,included_in_tally) VALUES(?,?,?,?,?)", (aid,"late-evidence","CONTRADICTS","RETRACTED",0))
+            report = run_cli(db, "check")
+            self.assertEqual(report["seal_integrity"], "ok")
+            self.assertEqual(report["unsealed_legacy_adjudications"], 0)
+            reviewed = run_cli(db, "review-adjudication", "--id", aid, "--decision", "ACCEPTED", "--reason", "Human review completed")
+            self.assertEqual(reviewed["review_state"], "ACCEPTED")
+            with sqlite3.connect(db) as con:
+                state = con.execute("SELECT review_state,verdict FROM adjudications WHERE adjudication_id=?", (aid,)).fetchone()
+                self.assertEqual(state, ("ACCEPTED","SUPPORTS"))
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM change_events WHERE entity_id=?", (aid,)).fetchone()[0], 2)
+
     def test_claim_definition_is_frozen_even_after_live_claim_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "kb.sqlite"
@@ -81,7 +120,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 with self.assertRaises(sqlite3.IntegrityError):
                     con.execute("DELETE FROM adjudication_claim_snapshots WHERE adjudication_id=?", (aid,))
 
-    def test_schema_v7_migration_preserves_records_without_fabricating_old_claim_snapshots(self):
+    def test_schema_v7_migration_preserves_records_without_fabricating_old_claim_snapshots_v9(self):
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "v7.sqlite"
             schema = SCHEMA.read_text(encoding="utf-8")
@@ -93,7 +132,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 con.execute("INSERT INTO adjudications(adjudication_id,claim_id,verdict,rationale) VALUES('legacy-adj','legacy-claim','SUPPORTS','legacy proposal')")
             run_cli(db, "init")
             with sqlite3.connect(db) as con:
-                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 8)
+                self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 9)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudications").fetchone()[0], 1)
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM adjudication_claim_snapshots").fetchone()[0], 0)
                 self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='adjudication_claim_snapshots'").fetchone())

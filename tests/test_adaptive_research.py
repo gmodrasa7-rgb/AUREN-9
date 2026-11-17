@@ -59,6 +59,27 @@ class AdaptiveResearchTests(unittest.TestCase):
    report=self.run_cli(db,'report','--session',sid)
    self.assertEqual(report['results']['total'],1)
    self.assertEqual(report['queries']['executed'],1)
+   import sqlite3
+   with sqlite3.connect(db) as con:
+    candidates=[row[0] for row in con.execute('SELECT candidate_id FROM source_candidates ORDER BY provider')]
+    self.assertEqual(len(candidates),2)
+    self.assertEqual(con.execute('SELECT COUNT(*) FROM research_result_candidate_links').fetchone()[0],2)
+   # A single DOI-deduplicated session result must retain both provider candidate lineages.
+   discovery.accept_candidate(SimpleNamespace(db=str(db),candidate_id=candidates[0]))
+   with sqlite3.connect(db) as con:
+    chain=con.execute('''SELECT r.result_id,c.candidate_id,cs.source_id,s.title
+      FROM research_result_candidate_links rc
+      JOIN research_results r ON r.result_id=rc.result_id
+      JOIN source_candidates c ON c.candidate_id=rc.candidate_id
+      JOIN source_candidate_source_links cs ON cs.candidate_id=c.candidate_id
+      JOIN sources s ON s.source_id=cs.source_id''').fetchall()
+    self.assertEqual(len(chain),1)
+    self.assertEqual(chain[0][3],'Shared study')
+    self.assertEqual(con.execute('SELECT review_status FROM source_candidates WHERE candidate_id=?',(candidates[0],)).fetchone()[0],'ACCEPTED')
+    with self.assertRaises(sqlite3.IntegrityError):
+     con.execute('DELETE FROM research_result_candidate_links WHERE candidate_id=?',(candidates[0],))
+    with self.assertRaises(sqlite3.IntegrityError):
+     con.execute('DELETE FROM source_candidate_source_links WHERE candidate_id=?',(candidates[0],))
 
 
  def test_duplicate_query_guard_only_collapses_exact_normalized_same_role_provider(self):
@@ -253,8 +274,10 @@ class AdaptiveResearchTests(unittest.TestCase):
     self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],4)
    self.run_cli(db,'report','--session','legacy-session')
    with sqlite3.connect(db) as con:
-    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],5)
+    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],6)
     self.assertEqual(con.execute('SELECT research_question FROM research_sessions WHERE session_id=?',('legacy-session',)).fetchone()[0],'Preserve existing v4 session')
     self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='research_query_resolutions'").fetchone())
+    self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='research_result_candidate_links'").fetchone())
+    self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='source_candidate_source_links'").fetchone())
 
 if __name__=='__main__': unittest.main()

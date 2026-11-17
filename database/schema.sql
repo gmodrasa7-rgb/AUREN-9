@@ -91,3 +91,63 @@ CREATE TABLE IF NOT EXISTS adjudications (
 CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');
+
+
+-- Schema v4: auditable adaptive research sessions and query/result history.
+CREATE TABLE IF NOT EXISTS research_sessions (
+ session_id TEXT PRIMARY KEY,
+ research_question TEXT NOT NULL,
+ scope TEXT NOT NULL DEFAULT '',
+ research_type TEXT NOT NULL DEFAULT 'GENERAL',
+ status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','STOP_CANDIDATE','COMPLETED','ABANDONED')),
+ stop_reason TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS research_queries (
+ query_id TEXT PRIMARY KEY,
+ session_id TEXT NOT NULL REFERENCES research_sessions(session_id),
+ query_text TEXT NOT NULL,
+ query_role TEXT NOT NULL DEFAULT 'DISCOVERY' CHECK(query_role IN ('DISCOVERY','SYNONYM','BACKWARD_CITATION','FORWARD_CITATION','COUNTER_EVIDENCE','ALTERNATIVE_HYPOTHESIS','VALIDATION')),
+ provider TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'PLANNED' CHECK(status IN ('PLANNED','EXECUTED','FAILED','SKIPPED')),
+ result_count INTEGER NOT NULL DEFAULT 0,
+ new_result_count INTEGER NOT NULL DEFAULT 0,
+ error TEXT NOT NULL DEFAULT '',
+ executed_at TEXT,
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_research_queries_session ON research_queries(session_id,created_at);
+CREATE TABLE IF NOT EXISTS research_results (
+ result_id TEXT PRIMARY KEY,
+ session_id TEXT NOT NULL REFERENCES research_sessions(session_id),
+ query_id TEXT REFERENCES research_queries(query_id),
+ provider TEXT NOT NULL,
+ provider_record_id TEXT NOT NULL DEFAULT '',
+ canonical_url TEXT NOT NULL DEFAULT '',
+ doi TEXT NOT NULL DEFAULT '',
+ title TEXT NOT NULL,
+ published_at TEXT NOT NULL DEFAULT '',
+ record_fingerprint TEXT NOT NULL,
+ study_key TEXT NOT NULL DEFAULT '',
+ duplicate_of TEXT REFERENCES research_results(result_id),
+ relevance_status TEXT NOT NULL DEFAULT 'UNREVIEWED' CHECK(relevance_status IN ('UNREVIEWED','RELEVANT','IRRELEVANT','UNCERTAIN')),
+ evidence_role TEXT NOT NULL DEFAULT 'UNASSESSED' CHECK(evidence_role IN ('UNASSESSED','SUPPORTS','CONTRADICTS','QUALIFIES','BACKGROUND')),
+ notes TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(session_id,record_fingerprint)
+);
+CREATE INDEX IF NOT EXISTS idx_research_results_session ON research_results(session_id);
+CREATE INDEX IF NOT EXISTS idx_research_results_study ON research_results(study_key);
+CREATE TABLE IF NOT EXISTS research_citation_links (
+ link_id TEXT PRIMARY KEY,
+ session_id TEXT NOT NULL REFERENCES research_sessions(session_id),
+ from_result_id TEXT NOT NULL REFERENCES research_results(result_id),
+ to_result_id TEXT NOT NULL REFERENCES research_results(result_id),
+ relation TEXT NOT NULL CHECK(relation IN ('CITES','CITED_BY','CO_CITED','BIBLIOGRAPHIC_COUPLING','SAME_STUDY_REPORT')),
+ notes TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(session_id,from_result_id,to_result_id,relation)
+);
+CREATE INDEX IF NOT EXISTS idx_citation_links_session ON research_citation_links(session_id);
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add adaptive research sessions, auditable query history, deduplicated result records and citation graph links');

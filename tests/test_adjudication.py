@@ -82,13 +82,13 @@ class AdjudicationTests(unittest.TestCase):
  def test_one_real_report_covering_three_rcts_does_not_claim_study_count(self):
   # Real-world negative control: one BMJ Open report analyzes three RCTs.
   # Zafack et al. (2019), PMID 31110098, DOI 10.1136/bmjopen-2018-026953.
-  # Table 1 identifies NCT00721396, NCT00657709, and NCT00847145.
-  # One report remains one source; the adjudicator must not infer a study count.
+  # Table 1 presents three RCTs; the abstract lists a fourth registration ID (NCT02712177).
+  # Preserve that distinction; one report remains one source, not a study count.
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
    c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
    c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Source count is not study count','HYPOTHESIS')")
-   summary=(\
+   summary=(
             'The abstract lists four trial registration IDs: NCT00657709, NCT00847145, '
             'NCT00721396, and NCT02712177. Table 1 presents three RCTs: '
             'NCT00721396, NCT00657709, and NCT00847145.')

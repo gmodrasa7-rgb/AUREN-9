@@ -3,10 +3,10 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v6: core knowledge base, source discovery, claim-evidence adjudication, adaptive research sessions, append-only query resolutions, and append-only result → candidate → canonical-source lineage.
+- SQLite schema v7: core knowledge base, source discovery, claim-evidence adjudication with immutable evidence-set snapshots, adaptive research sessions, append-only query resolutions, and append-only source lineage.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
-- Adaptive research-session ledger (schema v4), query-resolution ledger (schema v5), and source-lineage links (schema v6): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
+- Adaptive research-session ledger (schema v4), query-resolution ledger (schema v5), and source-lineage links (schema v6) and adjudication evidence snapshots (schema v7): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented

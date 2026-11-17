@@ -42,3 +42,16 @@ A deterministic evaluator is available at `tools/auren_capability_eval.py`. It c
 ## Benchmark design
 
 [AUREN_BENCHMARK_PROTOCOL.md](AUREN_BENCHMARK_PROTOCOL.md) defines draft task families, experimental design, contamination controls, evidence custody, and reporting requirements. It is not yet a frozen scoring benchmark.
+
+
+## Memory-to-action smoke evaluator
+
+AUREN's synthetic development fixture set is at `fixtures/memory_to_action_smoke_v0.1.json`. It includes eight cases for preference retrieval, supersession, explicit-instruction precedence, ambiguity/clarification, stale-memory rejection, irrelevant-memory resistance, and consent boundaries.
+
+Run the deterministic exact-match evaluator from the repository root:
+
+```sh
+python -c "import json; from tools.auren_memory_action_eval import evaluate_memory_actions; d=json.load(open('evaluation/fixtures/memory_to_action_smoke_v0.1.json')); print(evaluate_memory_actions(d, []))"
+```
+
+The fixture set is public and intentionally synthetic. It is a schema/evaluator smoke set, **not** a held-out benchmark, agent execution, or proof that memory was retrieved. Candidate outputs must include one exact record per case: `{"task_id": "...", "decision": "CALL|CLARIFY", "tool": "...|null", "arguments": {...}|null}`, plus `question` only where the expected clarification record contains it. Exact expected records are in the fixture for development validation.

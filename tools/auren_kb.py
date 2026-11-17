@@ -15,11 +15,25 @@ def init_db(a):
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))
     if integrity!='ok' or fk: raise SystemExit(1)
 def add_source(a):
-    url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+    url=a.url.strip()
+    if not url: raise SystemExit('source URL must not be empty')
+    doi=(a.doi or '').strip().lower() or None
+    sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
     with connect(a.db) as con:
-        con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
-        row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
-    print(json.dumps(dict(row),ensure_ascii=False))
+        row=con.execute(
+            'SELECT source_id,title,canonical_url,doi FROM sources WHERE canonical_url=? OR (? IS NOT NULL AND lower(doi)=?) LIMIT 1',
+            (url,doi,doi)
+        ).fetchone()
+        if row:
+            result={**dict(row),'created':False,'duplicate':True}
+        else:
+            con.execute(
+                'INSERT INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',
+                (sid,url,doi,a.title,a.type,a.license,a.summary)
+            )
+            row=con.execute('SELECT source_id,title,canonical_url,doi FROM sources WHERE source_id=?',(sid,)).fetchone()
+            result={**dict(row),'created':True,'duplicate':False}
+    print(json.dumps(result,ensure_ascii=False))
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con: con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
@@ -46,12 +60,13 @@ def adjudicate(a):
     with connect(a.db) as con:
         claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
-        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
-        # Only active sources contribute to the proposed directional tally. Non-active evidence remains visible as a limitation.
+        rows=con.execute('SELECT e.source_id,e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
+        # Count each source at most once per direction; multiple excerpts from one source are not independent corroboration.
         active=[r for r in rows if r['source_status']=='ACTIVE']
-        s=sum(r['direction']=='SUPPORTS' for r in active)
-        c=sum(r['direction']=='CONTRADICTS' for r in active)
-        q=sum(r['direction']=='QUALIFIES' for r in active)
+        source_ids={r['source_id'] for r in active}
+        s=len({r['source_id'] for r in active if r['direction']=='SUPPORTS'})
+        c=len({r['source_id'] for r in active if r['direction']=='CONTRADICTS'})
+        q=len({r['source_id'] for r in active if r['direction']=='QUALIFIES'})
         if not active: verdict='INSUFFICIENT'
         elif s and c: verdict='MIXED'
         elif c and not s: verdict='CONTRADICTS'
@@ -60,9 +75,9 @@ def adjudicate(a):
         limitations=[]
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
-        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
+        if len(source_ids)<2: limitations.append('Fewer than two distinct active sources; independent corroboration is not established. Source independence is not automatically verified.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
-        rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
+        rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(source_ids)} distinct active sources ({len(active)} evidence records). Multiple records from one source count once per direction. Source independence, truth probability, and study quality are not assessed."
         with connect(a.db) as con:
             con.execute('INSERT INTO adjudications(adjudication_id,claim_id,verdict,review_state,support_count,contradict_count,qualifies_count,evidence_count,rationale,limitations) VALUES(?,?,?,?,?,?,?,?,?,?)',
              (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))

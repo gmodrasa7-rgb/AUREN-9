@@ -32,3 +32,12 @@ python tools/auren_kb.py review-adjudication --id ADJ_ID --decision ACCEPTED --r
 - Acceptance records human review of the proposal only; a separate explicit claim update is required.
 - An absent contradiction is not evidence that a claim is true. An absent evidence record yields INSUFFICIENT.
 - Research claims should be assessed for scope, population, methods, date, source type, replication, and conflicts—not by vote counting alone.
+
+## Claim-definition reproducibility (schema v8)
+Each new adjudication captures the exact claim text, scope, epistemic status, confidence, and validity interval in append-only `adjudication_claim_snapshots`. A deterministic SHA-256 fingerprint covers those six fields. Claim, evidence, and source states are read under one SQLite `BEGIN IMMEDIATE` transaction; the adjudication, claim snapshot, evidence links, and change event are committed together. Snapshot UPDATE and DELETE are rejected.
+
+This is a transaction-time snapshot of the claim definition used by the rule. It does not prove when the claim was true in the external world. The supplied `valid_from` and `valid_until` values are copied as recorded; their semantics depend on the research record's conventions.
+
+**Legacy boundary:** v1–v7 adjudications are not backfilled. The current mutable claim row cannot establish the historical wording or scope that existed when an old adjudication was created. Missing snapshot rows mean historical claim definition is unavailable, not that the current claim text is a valid substitute.
+
+The fingerprint is an integrity aid, not a digital signature or protection against a privileged actor rewriting the database file.

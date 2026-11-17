@@ -103,6 +103,10 @@ def run(a):
                             cur2=con.execute('INSERT OR IGNORE INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?)',
                              (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item['doi'] or '',item['title'],item['year'],fp))
                             research_inserted+=cur2.rowcount
+                            result_row=con.execute('SELECT result_id FROM research_results WHERE session_id=? AND record_fingerprint=?',(a.session,fp)).fetchone()
+                            if result_row:
+                                con.execute('INSERT OR IGNORE INTO research_result_candidate_links(result_id,candidate_id,link_method) VALUES(?,?,?)',
+                                  (result_row['result_id'],cid,'PROVIDER_RECORD_ID'))
             status='SUCCEEDED'
         except Exception as exc:
             error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
@@ -129,17 +133,25 @@ def accept_candidate(a):
         row=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
         if not row: raise SystemExit('candidate not found')
         if row['review_status']!='PENDING': raise SystemExit('only PENDING candidates can be accepted')
+        existing=None
         if row['doi']:
             existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(row['doi'],)).fetchone()
-            if existing:
-                con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
-                print(json.dumps({'status':'DUPLICATE','existing_source_id':existing['source_id']},ensure_ascii=False)); return
-        url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
-        sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
-        con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
-         (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
-        con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
-    print(json.dumps({'status':'ACCEPTED','source_id':sid,'canonical_url':url},ensure_ascii=False))
+        if existing:
+            sid=existing['source_id']
+            con.execute('INSERT OR IGNORE INTO source_candidate_source_links(candidate_id,source_id,resolution_type) VALUES(?,?,?)',
+             (a.candidate_id,sid,'EXISTING_DOI'))
+            con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
+            result={'status':'DUPLICATE','existing_source_id':sid}
+        else:
+            url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
+            sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+            con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
+             (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
+            con.execute('INSERT INTO source_candidate_source_links(candidate_id,source_id,resolution_type) VALUES(?,?,?)',
+             (a.candidate_id,sid,'CREATED'))
+            con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
+            result={'status':'ACCEPTED','source_id':sid,'canonical_url':url}
+    print(json.dumps(result,ensure_ascii=False))
 def reject_candidate(a):
     ensure_db(a.db)
     with connect(a.db) as con:

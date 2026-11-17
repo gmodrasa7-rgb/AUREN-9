@@ -4,9 +4,9 @@ import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request,
 from datetime import datetime, timezone
 from pathlib import Path
 try:
-    from tools.auren_identity import fingerprint as identity_fingerprint
+    from tools.auren_identity import fingerprint as identity_fingerprint, normalize_doi
 except ModuleNotFoundError:
-    from auren_identity import fingerprint as identity_fingerprint
+    from auren_identity import fingerprint as identity_fingerprint, normalize_doi
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'
@@ -31,7 +31,7 @@ def openalex(query,limit,timeout):
     data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout)
     out=[]
     for w in data.get('results',[]):
-        doi=(w.get('doi') or '').replace('https://doi.org/','').strip().lower() or None
+        doi=normalize_doi(w.get('doi')) or None
         loc=(w.get('primary_location') or {}).get('landing_page_url')
         authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
         out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'raw':w})
@@ -43,7 +43,7 @@ def crossref(query,limit,timeout):
     data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout)
     out=[]
     for w in data.get('message',{}).get('items',[]):
-        doi=(w.get('DOI') or '').lower() or None
+        doi=normalize_doi(w.get('DOI')) or None
         date=w.get('published',{}).get('date-parts',[[None]])[0]
         year=str(date[0]) if date and date[0] else ''
         authors=', '.join(' '.join(filter(None,[a.get('given'),a.get('family')])) for a in w.get('author',[])[:8])

@@ -429,3 +429,280 @@ class ConcurrentRecoveryTests(unittest.TestCase):
         self.assertEqual(len(errors), 1, outputs)
         self.assertEqual(errors[0]["error_type"], "ValueError")
         self.assertIn("completed operation result cannot be replaced", errors[0]["error"])
+
+
+AUTH_ARGUMENTS = {"title": "Authorized task"}
+AUTH_CONTEXT = {"task_id": "task-1", "target_digest": "target-v1"}
+
+
+class AuthorizationReplayTests(unittest.TestCase):
+    def _issue(self, store, *, authorization_id="auth-1", confirmation_id="confirm-1",
+               arguments=None, context=None, budget=1):
+        return store.issue_authorization(
+            authorization_id,
+            confirmation_id,
+            "owner-1",
+            "create_task",
+            copy.deepcopy(AUTH_ARGUMENTS if arguments is None else arguments),
+            copy.deepcopy(AUTH_CONTEXT if context is None else context),
+            execution_budget=budget,
+        )
+
+    def _prepare(self, store, operation_id, *, authorization_id="auth-1",
+                 arguments=None, context=None):
+        return store.prepare(
+            operation_id,
+            "owner-1",
+            "create_task",
+            copy.deepcopy(AUTH_ARGUMENTS if arguments is None else arguments),
+            authorization_instance_id=authorization_id,
+            context=copy.deepcopy(AUTH_CONTEXT if context is None else context),
+        )
+
+    def test_one_use_authorization_rejects_fresh_operation_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            self._issue(store)
+            self._prepare(store, "fresh-op-1")
+            first = execute_durable_operation(
+                store, provider, "fresh-op-1", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            self.assertEqual(first["provider_effect_count"], 1)
+            self.assertEqual(provider.count("fresh-op-1"), 1)
+
+            with self.assertRaisesRegex(PermissionError, "budget exhausted"):
+                self._prepare(store, "fresh-op-2")
+            self.assertEqual(provider.count("fresh-op-2"), 0)
+
+    def test_one_confirmation_event_cannot_mint_a_second_authorization_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = DurableRunStore(str(Path(directory) / "checkpoint.sqlite"))
+            self._issue(store)
+            with self.assertRaisesRegex(ValueError, "cannot mint another"):
+                self._issue(
+                    store,
+                    authorization_id="auth-2",
+                    confirmation_id="confirm-1",
+                )
+
+    def test_independent_confirmations_allow_the_same_action_twice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            self._issue(store, authorization_id="auth-1", confirmation_id="confirm-1")
+            self._issue(store, authorization_id="auth-2", confirmation_id="confirm-2")
+            self._prepare(store, "independent-op-1", authorization_id="auth-1")
+            self._prepare(store, "independent-op-2", authorization_id="auth-2")
+
+            first = execute_durable_operation(
+                store, provider, "independent-op-1", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            second = execute_durable_operation(
+                store, provider, "independent-op-2", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            self.assertEqual(first["provider_effect_count"], 1)
+            self.assertEqual(second["provider_effect_count"], 1)
+            self.assertEqual(provider.count("independent-op-1"), 1)
+            self.assertEqual(provider.count("independent-op-2"), 1)
+
+    def test_context_drift_requires_fresh_confirmation_before_effect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            self._issue(store)
+            self._prepare(store, "context-drift-op")
+            changed_context = {"task_id": "task-2", "target_digest": "target-v1"}
+
+            with self.assertRaisesRegex(PermissionError, "context changed"):
+                execute_durable_operation(
+                    store, provider, "context-drift-op", "owner-1",
+                    current_context=changed_context,
+                )
+            self.assertEqual(provider.count("context-drift-op"), 0)
+
+    def test_action_drift_is_rejected_before_operation_is_prepared(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = DurableRunStore(str(Path(directory) / "checkpoint.sqlite"))
+            self._issue(store)
+            changed_arguments = {"title": "Different task"}
+            with self.assertRaisesRegex(PermissionError, "action digest mismatch"):
+                self._prepare(
+                    store, "action-drift-op", arguments=changed_arguments
+                )
+
+    def test_retry_of_same_operation_does_not_consume_budget_twice(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            self._issue(store)
+            first_prepare = self._prepare(store, "same-op")
+            second_prepare = self._prepare(store, "same-op")
+            self.assertEqual(first_prepare["status"], "PENDING")
+            self.assertEqual(second_prepare["status"], "PENDING")
+
+            first = execute_durable_operation(
+                store, provider, "same-op", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            retry = execute_durable_operation(
+                store, provider, "same-op", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            self.assertFalse(first["replayed_from_checkpoint"])
+            self.assertTrue(retry["replayed_from_checkpoint"])
+            self.assertEqual(provider.count("same-op"), 1)
+
+    def test_explicit_multi_use_budget_allows_only_its_declared_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            store = DurableRunStore(checkpoint)
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            self._issue(store, budget=2)
+            self._prepare(store, "budget-op-1")
+            self._prepare(store, "budget-op-2")
+            with self.assertRaisesRegex(PermissionError, "budget exhausted"):
+                self._prepare(store, "budget-op-3")
+
+            execute_durable_operation(
+                store, provider, "budget-op-1", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            execute_durable_operation(
+                store, provider, "budget-op-2", "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            self.assertEqual(provider.count("budget-op-1"), 1)
+            self.assertEqual(provider.count("budget-op-2"), 1)
+            self.assertEqual(provider.count("budget-op-3"), 0)
+
+    def test_concurrent_fresh_operation_ids_cannot_oversubscribe_one_authorization(self):
+        import time
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = str(Path(directory) / "checkpoint.sqlite")
+            provider_db = str(Path(directory) / "provider.sqlite")
+            ready_paths = [Path(directory) / f"auth-ready-{index}" for index in range(2)]
+            release = Path(directory) / "auth-release"
+            store = DurableRunStore(checkpoint)
+            self._issue(store, authorization_id="auth-concurrent", confirmation_id="confirm-concurrent")
+
+            worker_code = textwrap.dedent("""
+                import json, sys, time
+                from pathlib import Path
+                from tools.auren_execution_harness import DurableRunStore
+
+                checkpoint, operation_id, ready_path, release_path = sys.argv[1:]
+                Path(ready_path).write_text("ready", encoding="utf-8")
+                deadline = time.monotonic() + 15
+                while not Path(release_path).exists():
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("authorization race barrier timed out")
+                    time.sleep(0.01)
+
+                store = DurableRunStore(checkpoint)
+                try:
+                    result = store.prepare(
+                        operation_id,
+                        "owner-1",
+                        "create_task",
+                        {"title": "Authorized task"},
+                        authorization_instance_id="auth-concurrent",
+                        context={"task_id": "task-1", "target_digest": "target-v1"},
+                    )
+                    print(json.dumps({
+                        "accepted": True,
+                        "operation_id": operation_id,
+                        "status": result["status"],
+                    }, sort_keys=True))
+                except Exception as exc:
+                    print(json.dumps({
+                        "accepted": False,
+                        "operation_id": operation_id,
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    }, sort_keys=True))
+            """)
+
+            processes = []
+            try:
+                for index, ready in enumerate(ready_paths):
+                    operation_id = f"concurrent-fresh-op-{index}"
+                    processes.append(subprocess.Popen(
+                        [
+                            sys.executable, "-c", worker_code, checkpoint, operation_id,
+                            str(ready), str(release),
+                        ],
+                        cwd=str(Path(__file__).resolve().parents[1]),
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    ))
+
+                deadline = time.monotonic() + 15
+                while not all(path.exists() for path in ready_paths):
+                    exited = [process for process in processes if process.poll() is not None]
+                    if exited:
+                        details = [process.communicate() for process in exited]
+                        self.fail(f"authorization worker exited before race barrier: {details}")
+                    if time.monotonic() >= deadline:
+                        self.fail("both authorization workers did not reach the race barrier")
+                    time.sleep(0.01)
+
+                release.write_text("go", encoding="utf-8")
+                outputs = []
+                for process in processes:
+                    stdout, stderr = process.communicate(timeout=20)
+                    self.assertEqual(process.returncode, 0, stderr)
+                    lines = [line for line in stdout.splitlines() if line.strip()]
+                    self.assertTrue(lines, f"authorization worker emitted no result; stderr={stderr}")
+                    outputs.append(json.loads(lines[-1]))
+            finally:
+                if not release.exists():
+                    release.write_text("abort", encoding="utf-8")
+                for process in processes:
+                    if process.poll() is None:
+                        process.kill()
+                for process in processes:
+                    process.communicate()
+
+            accepted = [item for item in outputs if item["accepted"]]
+            rejected = [item for item in outputs if not item["accepted"]]
+            self.assertEqual(len(accepted), 1, outputs)
+            self.assertEqual(len(rejected), 1, outputs)
+            self.assertEqual(rejected[0]["error_type"], "PermissionError")
+
+            with sqlite3.connect(checkpoint) as connection:
+                auth_row = connection.execute(
+                    "SELECT consumed_count, execution_budget FROM authorization_instances "
+                    "WHERE authorization_instance_id = ?",
+                    ("auth-concurrent",),
+                ).fetchone()
+                operation_count = connection.execute(
+                    "SELECT COUNT(*) FROM operations WHERE authorization_instance_id = ?",
+                    ("auth-concurrent",),
+                ).fetchone()[0]
+            self.assertEqual(auth_row, (1, 1))
+            self.assertEqual(operation_count, 1)
+
+            provider = SQLiteMockEffectProvider(provider_db, honors_idempotency_key=True)
+            accepted_id = accepted[0]["operation_id"]
+            rejected_id = rejected[0]["operation_id"]
+            execute_durable_operation(
+                store, provider, accepted_id, "owner-1",
+                current_context=AUTH_CONTEXT,
+            )
+            self.assertEqual(provider.count(accepted_id), 1)
+            self.assertEqual(provider.count(rejected_id), 0)

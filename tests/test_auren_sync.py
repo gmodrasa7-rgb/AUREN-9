@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tools.auren_sync import (
     acknowledge, claim_batch, defer_event, enqueue_event, make_event,
-    receive_event,
+    receive_event, verify_sync_state,
 )
 
 

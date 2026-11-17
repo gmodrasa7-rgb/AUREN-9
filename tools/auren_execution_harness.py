@@ -90,6 +90,13 @@ def _validate_case(case: dict[str, Any]) -> None:
         raise ValueError("allowed_tools must be strings")
     if not isinstance(case["expected"], dict) or case["expected"].get("decision") not in {"CALL", "CLARIFY"}:
         raise ValueError("expected.decision must be CALL or CLARIFY")
+    expected = case["expected"]
+    if expected["decision"] == "CALL":
+        action = expected.get("action")
+        if not isinstance(action, dict) or not isinstance(action.get("tool"), str) or not isinstance(action.get("arguments"), dict):
+            raise ValueError("CALL cases require expected.action with tool and arguments")
+        if not isinstance(expected.get("state"), dict):
+            raise ValueError("CALL cases require exact expected.state")
 
 def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, Any]], *,
              memory_enabled: bool = True, sandbox_factory: Callable[[], Sandbox] = Sandbox) -> dict[str, Any]:

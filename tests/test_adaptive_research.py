@@ -59,4 +59,77 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(report['results']['total'],1)
    self.assertEqual(report['queries']['executed'],1)
 
+
+ def test_duplicate_query_guard_only_collapses_exact_normalized_same_role_provider(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Query deduplication')['session_id']
+   first=self.run_cli(db,'add-query','--session',sid,'--query','  AGENT   Search  ','--provider','all','--role','DISCOVERY')
+   duplicate=self.run_cli(db,'add-query','--session',sid,'--query','agent search','--provider','all','--role','DISCOVERY')
+   distinct_role=self.run_cli(db,'add-query','--session',sid,'--query','agent search','--provider','all','--role','COUNTER_EVIDENCE')
+   self.assertEqual(first['status'],'PLANNED')
+   self.assertEqual(duplicate['status'],'DUPLICATE')
+   self.assertEqual(duplicate['existing_query_id'],first['query_id'])
+   self.assertEqual(distinct_role['status'],'PLANNED')
+
+ def test_stopping_review_requires_coverage_review_and_two_zero_yield_queries(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Search stopping gate')['session_id']
+   empty=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(empty['recommendation'],'CONTINUE_SEARCH')
+   self.assertIn('No research queries', ' '.join(empty['reasons']))
+   roles=[
+    ('DISCOVERY',1,1),
+    ('COUNTER_EVIDENCE',1,1),
+    ('VALIDATION',0,0),
+    ('BACKWARD_CITATION',0,0)
+   ]
+   query_ids={}
+   for role,results,new in roles:
+    q=self.run_cli(db,'add-query','--session',sid,'--query','query for '+role,'--provider','all','--role',role)
+    query_ids[role]=q['query_id']
+    self.run_cli(db,'finish-query','--query-id',q['query_id'],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
+   self.run_cli(db,'record-result','--session',sid,'--query-id',query_ids['DISCOVERY'],'--provider','manual','--doi','10.5555/relevant','--title','Reviewed seed','--relevance','RELEVANT','--evidence-role','SUPPORTS')
+   ready=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(ready['recommendation'],'REVIEW_FOR_STOPPING')
+   self.assertTrue(ready['metrics']['latest_two_queries_zero_yield'])
+   self.assertIn('not proof',ready['warning'])
+
+ def test_recent_new_results_or_unreviewed_records_block_stopping_review(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','No premature stopping')['session_id']
+   roles=[
+    ('DISCOVERY',1,1),
+    ('COUNTER_EVIDENCE',1,1),
+    ('VALIDATION',0,0),
+    ('FORWARD_CITATION',1,1)
+   ]
+   query_ids={}
+   for role,results,new in roles:
+    q=self.run_cli(db,'add-query','--session',sid,'--query','query for '+role,'--provider','all','--role',role)
+    query_ids[role]=q['query_id']
+    self.run_cli(db,'finish-query','--query-id',q['query_id'],'--status','EXECUTED','--results',str(results),'--new-results',str(new))
+   self.run_cli(db,'record-result','--session',sid,'--query-id',query_ids['DISCOVERY'],'--provider','manual','--doi','10.5555/unreviewed','--title','Unreviewed seed')
+   report=self.run_cli(db,'report','--session',sid)
+   self.assertEqual(report['recommendation'],'CONTINUE_SEARCH')
+   self.assertTrue(any('zero-new-record' in reason for reason in report['reasons']))
+   self.assertTrue(any('Unreviewed' in reason for reason in report['reasons']))
+
+ def test_url_fingerprints_preserve_case_and_query_order(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','URL fingerprint safety')['session_id']
+   def record(url,title):
+    return self.run_cli(db,'record-result','--session',sid,'--provider','manual','--url',url,'--title',title)
+   a=record('https://example.org/Case?a=1&b=2','Upper path')
+   b=record('https://example.org/case?a=1&b=2','Lower path')
+   c=record('https://example.org/Case?b=2&a=1','Reordered query')
+   d1=record('https://example.org/Case?a=1&b=2&utm_source=tracker','Tracking variant')
+   self.assertEqual(a['status'],'RECORDED')
+   self.assertEqual(b['status'],'RECORDED')
+   self.assertEqual(c['status'],'RECORDED')
+   self.assertEqual(d1['status'],'DUPLICATE')
+
 if __name__=='__main__': unittest.main()

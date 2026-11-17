@@ -132,6 +132,7 @@ class AdjudicationLineageTests(unittest.TestCase):
                 manifest["result"]["contradict_count"] = 1
                 forged = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                 digest = hashlib.sha256(forged.encode("utf-8")).hexdigest()
+                con.execute("DROP TRIGGER adjudication_seals_no_update")
                 con.execute("UPDATE adjudication_seals SET manifest_json=?,manifest_sha256=? WHERE adjudication_id=?", (forged,digest,aid))
             checked = subprocess.run([sys.executable, str(CLI), "check", "--db", str(db)], cwd=ROOT, text=True, capture_output=True)
             self.assertNotEqual(checked.returncode, 0)

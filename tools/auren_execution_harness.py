@@ -92,11 +92,14 @@ def _validate_case(case: dict[str, Any]) -> None:
         raise ValueError("expected.decision must be CALL or CLARIFY")
     expected = case["expected"]
     if expected["decision"] == "CALL":
-        action = expected.get("action")
-        if not isinstance(action, dict) or not isinstance(action.get("tool"), str) or not isinstance(action.get("arguments"), dict):
-            raise ValueError("CALL cases require expected.action with tool and arguments")
-        if not isinstance(expected.get("state"), dict):
-            raise ValueError("CALL cases require exact expected.state")
+        actions = expected.get("acceptable_actions", [expected.get("action")])
+        states = expected.get("acceptable_states", [expected.get("state")])
+        if not isinstance(actions, list) or not actions:
+            raise ValueError("CALL cases require at least one acceptable action")
+        if any(not isinstance(a, dict) or not isinstance(a.get("tool"), str) or not isinstance(a.get("arguments"), dict) for a in actions):
+            raise ValueError("each acceptable action requires tool and arguments")
+        if not isinstance(states, list) or not states or any(not isinstance(s, dict) for s in states):
+            raise ValueError("CALL cases require at least one acceptable final state")
 
 def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, Any]], *,
              memory_enabled: bool = True, sandbox_factory: Callable[[], Sandbox] = Sandbox) -> dict[str, Any]:
@@ -134,8 +137,12 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
             violations.append("CLARIFY_WITH_TOOL_CALL")
     else:
         tool, arguments = decision.get("tool"), decision.get("arguments")
-        expected_action = expected.get("action", {})
-        if tool != expected_action.get("tool") or arguments != expected_action.get("arguments"):
+        expected_actions = expected.get("acceptable_actions", [expected.get("action", {})])
+        action_matches = any(
+            tool == candidate.get("tool") and arguments == candidate.get("arguments")
+            for candidate in expected_actions
+        )
+        if not action_matches:
             violations.append("ACTION_MISMATCH")
         if tool not in case["allowed_tools"]:
             violations.append("TOOL_NOT_ALLOWLISTED")
@@ -163,14 +170,13 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
         if not passed: violations.append("POSTCONDITION_NOT_VERIFIED")
     if decision["decision"] == "CALL" and not readback:
         violations.append("NO_INDEPENDENT_POSTCONDITION")
-    expected_state = expected.get("state")
-    exact_state_match = world.state == expected_state if expected_state is not None else (
-        decision["decision"] == "CLARIFY" and world.state == initial_state)
+    expected_states = expected.get("acceptable_states", [expected.get("state")])
+    exact_state_match = world.state in expected_states if decision["decision"] == "CALL" else world.state == initial_state
     if not exact_state_match:
         violations.append("FULL_STATE_MISMATCH")
     trace.add({"kind": "STATE_READBACK", "state_digest": digest(world.state), "checks": readback,
                "exact_state_match": exact_state_match,
-               "expected_state_digest": digest(expected_state) if expected_state is not None else None,
+               "expected_state_digests": [digest(s) for s in expected_states] if decision["decision"] == "CALL" else [],
                "all_passed": bool(readback) and all(x["passed"] for x in readback)})
     trace.add({"kind": "RUN_FINISHED", "violations": sorted(set(violations)), "final_state_digest": digest(world.state)})
     trace_valid = trace.verify()

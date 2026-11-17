@@ -73,7 +73,7 @@ def adjudicate(a):
     print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'claim_scope':claim['scope'],'original_status':claim['epistemic_status'],'claim_fingerprint':claim_fingerprint,'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'evidence_refs':[{'evidence_id':r['evidence_id'],'direction':r['direction'],'source_status_at_adjudication':r['source_status'],'included_in_tally':r['source_status']=='ACTIVE'} for r in rows],'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
-        rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()
+        rows=con.execute('''SELECT a.*,c.claim_text AS current_claim_text,cs.claim_text_at_adjudication,cs.scope_at_adjudication,cs.epistemic_status_at_adjudication,cs.claim_fingerprint,CASE WHEN cs.adjudication_id IS NULL THEN 0 ELSE 1 END AS claim_snapshot_available,CASE WHEN cs.adjudication_id IS NULL THEN 'CURRENT_UNVERIFIED_HISTORICAL' ELSE 'SNAPSHOT' END AS claim_text_source,coalesce(cs.claim_text_at_adjudication,c.claim_text) AS claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id LEFT JOIN adjudication_claim_snapshots cs ON cs.adjudication_id=a.adjudication_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?''',(a.state,a.state,a.limit)).fetchall()
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 def review_adjudication(a):
     with connect(a.db) as con:

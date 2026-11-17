@@ -74,7 +74,7 @@ The comparison reports descriptive categories only. It explicitly sets `causal_c
 ## 4. Tests executed
 
 Local isolated Python unittest run:
-- 7 tests passed, 0 failed.
+- 10 tests passed, 0 failed.
 - Successful state read-back.
 - Tool claims success without changing state → failure.
 - Non-allowlisted tool → rejection.

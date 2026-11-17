@@ -164,7 +164,26 @@ class SyncTests(unittest.TestCase):
             ("replica-A", "evt-1", self.event["payload_sha256"]),
         )
         acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
+        acknowledge(self.source, event_id="evt-1", payload_sha256=self.event["payload_sha256"], consumer_id="replica-A")
         self.assertEqual(self.source.execute("SELECT status FROM sync_outbox").fetchone()[0], "ACKNOWLEDGED")
+
+    def test_existing_inbox_without_receipt_is_quarantined(self):
+        receive_event(self.target, self.event, consumer_id="replica-A")
+        self.target.execute("DELETE FROM sync_receipts WHERE consumer_id='replica-A' AND event_id='evt-1'")
+        result = receive_event(self.target, self.event, consumer_id="replica-A")
+        self.assertEqual(result["status"], "QUARANTINED")
+
+    def test_sync_audit_detects_outbox_payload_tampering(self):
+        enqueue_event(self.source, self.event)
+        self.source.execute("UPDATE sync_outbox SET event_json='{}' WHERE event_id='evt-1'")
+        errors = verify_sync_state(self.source)
+        self.assertIn("outbox_payload_hash_mismatch", [e["reason"] for e in errors])
+
+    def test_sync_audit_detects_missing_receipt(self):
+        receive_event(self.target, self.event, consumer_id="replica-A")
+        self.target.execute("DELETE FROM sync_receipts WHERE consumer_id='replica-A' AND event_id='evt-1'")
+        errors = verify_sync_state(self.target)
+        self.assertIn("inbox_receipt_missing_or_mismatched", [e["reason"] for e in errors])
 
     def test_retry_budget_quarantines_after_limit(self):
         enqueue_event(self.source, self.event)

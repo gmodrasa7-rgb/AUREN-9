@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import hashlib
 import json
 import math
 import re
@@ -69,7 +68,7 @@ def _validate_runs(rows: Any, label: str) -> dict[str, list[dict[str, Any]]]:
                 raise ValueError(f"{label}[{i}].{key} must be a lowercase SHA-256 hex digest")
         if isinstance(row["seed"], bool) or not isinstance(row["seed"], int):
             raise ValueError(f"{label}[{i}].seed must be an integer")
-        if row["status"] not in VALID:
+        if not isinstance(row["status"], str) or row["status"] not in VALID:
             raise ValueError(f"{label}[{i}].status must be PASS or FAIL")
         row["latency_ms"] = _number(row["latency_ms"], f"{label}[{i}].latency_ms")
         row["cost_usd"] = _number(row["cost_usd"], f"{label}[{i}].cost_usd")
@@ -123,6 +122,11 @@ def evaluate_repeated_benchmark(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("minimum_repeats must be an integer >= 2")
     baseline = _validate_runs(payload.get("baseline_runs"), "baseline_runs")
     candidate = _validate_runs(payload.get("candidate_runs"), "candidate_runs")
+    baseline_run_ids = {r["run_id"] for rows in baseline.values() for r in rows}
+    candidate_run_ids = {r["run_id"] for rows in candidate.values() for r in rows}
+    overlap = baseline_run_ids & candidate_run_ids
+    if overlap:
+        raise ValueError(f"run_id reused across baseline and candidate: {sorted(overlap)}")
     base = _summarize(baseline, minimum)
     cand = _summarize(candidate, minimum)
     same_tasks = set(base) == set(cand)

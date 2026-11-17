@@ -163,5 +163,6 @@ def main():
     x=sub.add_parser('report'); x.add_argument('--db',default='data/auren.sqlite'); x.add_argument('--session',required=True); x.set_defaults(func=report)
     a=p.parse_args()
     if hasattr(a,'results') and (a.results<0 or a.new_results<0): p.error('result counts must be non-negative')
+    if hasattr(a,'results') and a.new_results>a.results: p.error('--new-results cannot exceed --results')
     a.func(a)
 if __name__=='__main__': main()

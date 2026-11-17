@@ -125,6 +125,15 @@ Required sequence:
 
 Exit criterion: every reported pass is traceable from frozen task → retrieved memory → agent decision → authorized mock tool → observed state transition → independently recomputed verdict.
 
-## 8. Decision
+
+## 9. Preserved integration failure and correction
+
+- First GitHub Actions run #69 failed the full suite: 82 tests ran, with 3 failures in the new adversarial harness tests.
+- Diagnosis: the test file had been updated with duplicate-write, wrong-field-write, and wrong-argument cases, but the module update had not yet included exact action matching and complete expected-state comparison. The tests correctly exposed this integration gap.
+- Corrective commit: `c853ebc6c07019224540e2e2db4c83255013fb6e` adds frozen expected-action comparison and full-state read-back, while preserving the initial state for clarification/no-action checks.
+- Re-run of the isolated local harness suite: 10/10 passed after correction.
+- The failed GitHub Actions run remains a failure in the historical record. An exact-head remote CI result for the corrective commit is still pending/unobserved at report time.
+
+## 10. Decision
 
 Keep this scaffold as a bounded engineering step. Do not merge or deploy until PR #3 dependency, CI exact-head checks, independent review, and the above assurance gaps are resolved.

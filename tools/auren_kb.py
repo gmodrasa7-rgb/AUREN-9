@@ -54,8 +54,10 @@ def check(a):
             errors=[]
             if digest!=seal['manifest_sha256']: errors.append('manifest_hash')
             if seal['manifest_version']!=1 or manifest.get('manifest_version')!=1 or manifest.get('adjudication_id')!=aid: errors.append('manifest_schema_or_identity')
+            if manifest.get('algorithm')!='AUREN-COUNT-TRIAGE-v1': errors.append('unknown_adjudication_algorithm')
             if claim is None or adjudication is None: errors.append('missing_claim_snapshot_or_adjudication')
             else:
+                if claim['claim_id']!=adjudication['claim_id']: errors.append('claim_snapshot_identity_mismatch')
                 expected_claim={'claim_text':claim['claim_text_at_adjudication'],'scope':claim['scope_at_adjudication'],'epistemic_status':claim['epistemic_status_at_adjudication'],'confidence':claim['confidence_at_adjudication'],'valid_from':claim['valid_from_at_adjudication'],'valid_until':claim['valid_until_at_adjudication']}
                 if manifest.get('claim')!=expected_claim: errors.append('claim_snapshot_mismatch')
                 fingerprint=hashlib.sha256(json.dumps(expected_claim,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf-8')).hexdigest()
@@ -79,10 +81,33 @@ def check(a):
                 if evidence is None: errors.append('missing_evidence:'+str(eid)); continue
                 if (evidence['source_id']!=item.get('source_id') or evidence['direction']!=item.get('direction') or evidence['locator']!=item.get('locator') or evidence['excerpt_or_summary']!=item.get('excerpt_or_summary') or evidence['method']!=item.get('method') or evidence['limitations']!=item.get('limitations')):
                     errors.append('evidence_payload_mismatch:'+str(eid))
+                expected_included=src.get('status_at_adjudication')=='ACTIVE'
+                if bool(item.get('included_in_tally'))!=expected_included or bool(link['included_in_tally'])!=expected_included:
+                    errors.append('tally_inclusion_rule_mismatch:'+str(eid))
                 if (link['direction_at_adjudication']!=item.get('direction') or link['source_status_at_adjudication']!=src.get('status_at_adjudication') or bool(link['included_in_tally'])!=bool(item.get('included_in_tally'))):
                     errors.append('evidence_link_mismatch:'+str(eid))
                 snap_fields={'source_id':item.get('source_id'),'canonical_url':src.get('canonical_url'),'doi':src.get('doi'),'title':src.get('title'),'publisher':src.get('publisher'),'published_at':src.get('published_at'),'accessed_at':src.get('accessed_at'),'source_type':src.get('source_type'),'version_label':src.get('version_label'),'license':src.get('license'),'content_hash':src.get('content_hash'),'source_status_at_adjudication':src.get('status_at_adjudication')}
                 if any(snap.get(k)!=v for k,v in snap_fields.items()): errors.append('source_snapshot_mismatch:'+str(eid))
+            # Recompute the rule-based proposal from the frozen inputs. A matching
+            # hash alone only proves that the manifest is self-consistent; it does
+            # not prove that its tally agrees with the evidence it records.
+            valid_inputs=[item for item in inputs if isinstance(item,dict) and isinstance(item.get('source'),dict)]
+            active_inputs=[item for item in valid_inputs if item['source'].get('status_at_adjudication')=='ACTIVE']
+            support=sum(item.get('direction')=='SUPPORTS' for item in active_inputs)
+            contradict=sum(item.get('direction')=='CONTRADICTS' for item in active_inputs)
+            qualifies=sum(item.get('direction')=='QUALIFIES' for item in active_inputs)
+            if not active_inputs: expected_verdict='INSUFFICIENT'
+            elif support and contradict: expected_verdict='MIXED'
+            elif contradict and not support: expected_verdict='CONTRADICTS'
+            elif support and not contradict: expected_verdict='SUPPORTS'
+            else: expected_verdict='INSUFFICIENT'
+            expected_tally={'verdict':expected_verdict,'support_count':support,'contradict_count':contradict,'qualifies_count':qualifies,'active_evidence_count':len(active_inputs)}
+            result=manifest.get('result',{})
+            for key,value in expected_tally.items():
+                if result.get(key)!=value: errors.append('manifest_tally_mismatch:'+key)
+                if adjudication is not None:
+                    column='evidence_count' if key=='active_evidence_count' else key
+                    if adjudication[column]!=value: errors.append('stored_tally_mismatch:'+key)
             if errors: seal_errors.append({'adjudication_id':aid,'reasons':sorted(set(errors))})
     report={'integrity_check':integrity,'foreign_key_violations':fk,'seal_integrity':'failed' if seal_errors else 'ok','seal_errors':seal_errors,'unsealed_adjudications':counts['adjudications']-counts['adjudication_seals'],'counts':counts}
     print(json.dumps(report,ensure_ascii=False,indent=2))

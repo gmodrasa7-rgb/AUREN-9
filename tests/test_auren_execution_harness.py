@@ -530,6 +530,41 @@ class AuthorizationReplayTests(unittest.TestCase):
                 )
             self.assertEqual(provider.count("context-drift-op"), 0)
 
+    def test_executor_and_permission_profile_drift_require_fresh_confirmation(self):
+        # This checks value binding only; current_context remains caller-supplied
+        # in this mock harness and is not an authenticated host observation.
+        authorized_context = {
+            **AUTH_CONTEXT,
+            "executor_id": "agent:writer",
+            "permission_profile_sha256": "a" * 64,
+        }
+        drifted_contexts = (
+            ("executor_identity", {**authorized_context, "executor_id": "agent:admin"}),
+            ("permission_profile", {
+                **authorized_context,
+                "permission_profile_sha256": "b" * 64,
+            }),
+        )
+        for label, changed_context in drifted_contexts:
+            with self.subTest(scope_dimension=label):
+                with tempfile.TemporaryDirectory() as directory:
+                    checkpoint = str(Path(directory) / "checkpoint.sqlite")
+                    provider_db = str(Path(directory) / "provider.sqlite")
+                    store = DurableRunStore(checkpoint)
+                    provider = SQLiteMockEffectProvider(
+                        provider_db, honors_idempotency_key=True
+                    )
+                    operation_id = f"scope-drift-{label}"
+                    self._issue(store, context=authorized_context)
+                    self._prepare(store, operation_id, context=authorized_context)
+
+                    with self.assertRaisesRegex(PermissionError, "context changed"):
+                        execute_durable_operation(
+                            store, provider, operation_id, "owner-1",
+                            current_context=changed_context,
+                        )
+                    self.assertEqual(provider.count(operation_id), 0)
+
     def test_action_drift_is_rejected_before_operation_is_prepared(self):
         with tempfile.TemporaryDirectory() as directory:
             store = DurableRunStore(str(Path(directory) / "checkpoint.sqlite"))

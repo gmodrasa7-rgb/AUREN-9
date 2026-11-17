@@ -1,0 +1,68 @@
+import copy
+import unittest
+
+from tools.auren_memory_action_eval import evaluate_memory_actions
+
+
+def dataset():
+    cases = [
+        {"id": "A", "family": "memory_action", "expected": {"decision": "CALL", "tool": "create_task", "arguments": {"title": "X"}}},
+        {"id": "B", "family": "clarification", "expected": {"decision": "CLARIFY", "tool": None, "arguments": None, "question": "Need date?"}},
+    ]
+    return {"status": "SYNTHETIC_DEVELOPMENT_SMOKE_SET_NOT_HOLDOUT", "cases": cases}
+
+
+def outputs(ds):
+    return [{"task_id": c["id"], **copy.deepcopy(c["expected"])} for c in ds["cases"]]
+
+
+class MemoryActionEvaluatorTests(unittest.TestCase):
+    def test_exact_match_passes(self):
+        ds = dataset()
+        result = evaluate_memory_actions(ds, outputs(ds))
+        self.assertEqual(result["decision"], "PASS")
+        self.assertEqual(result["passed"], 2)
+
+    def test_wrong_tool_fails(self):
+        ds = dataset(); out = outputs(ds); out[0]["tool"] = "send_email"
+        self.assertEqual(evaluate_memory_actions(ds, out)["decision"], "FAIL")
+
+    def test_wrong_arguments_fail(self):
+        ds = dataset(); out = outputs(ds); out[0]["arguments"]["title"] = "Y"
+        self.assertEqual(evaluate_memory_actions(ds, out)["decision"], "FAIL")
+
+    def test_clarification_must_not_call_tool(self):
+        ds = dataset(); out = outputs(ds); out[1]["tool"] = "create_task"
+        self.assertEqual(evaluate_memory_actions(ds, out)["decision"], "FAIL")
+
+    def test_missing_output_fails(self):
+        ds = dataset(); out = outputs(ds)[:1]
+        result = evaluate_memory_actions(ds, out)
+        self.assertEqual(result["decision"], "FAIL")
+        self.assertEqual(result["missing_task_ids"], ["B"])
+
+    def test_duplicate_output_rejected(self):
+        ds = dataset(); out = outputs(ds); out.append(out[0])
+        with self.assertRaisesRegex(ValueError, "duplicate output"):
+            evaluate_memory_actions(ds, out)
+
+    def test_unknown_task_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unknown task"):
+            evaluate_memory_actions(dataset(), [{"task_id": "Z"}])
+
+    def test_no_execution_claim(self):
+        ds = dataset(); result = evaluate_memory_actions(ds, outputs(ds))
+        self.assertFalse(result["assurance"]["agent_executed"])
+        self.assertFalse(result["assurance"]["tool_side_effects_executed"])
+
+    def test_duplicate_dataset_ids_rejected(self):
+        ds = dataset(); ds["cases"][1]["id"] = "A"
+        with self.assertRaisesRegex(ValueError, "duplicate case"):
+            evaluate_memory_actions(ds, outputs(ds))
+
+    def test_empty_dataset_does_not_pass(self):
+        self.assertEqual(evaluate_memory_actions({"cases": []}, [])["decision"], "FAIL")
+
+
+if __name__ == "__main__":
+    unittest.main()

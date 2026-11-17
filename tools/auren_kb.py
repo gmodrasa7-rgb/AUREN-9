@@ -73,7 +73,8 @@ def adjudicate(a):
         if not claim: raise SystemExit('claim not found')
         rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.source_id,s.title,s.status AS source_status,s.source_type,s.authors,s.publisher,s.canonical_url FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
         # Only active sources contribute to the proposed directional tally. Non-active evidence remains visible as a limitation.
-        active=[r for r in rows if r['source_status']=='ACTIVE']\n        independence=_independence_audit(active)
+        active=[r for r in rows if r['source_status']=='ACTIVE']
+        independence=_independence_audit(active)
         s=sum(r['direction']=='SUPPORTS' for r in active)
         c=sum(r['direction']=='CONTRADICTS' for r in active)
         q=sum(r['direction']=='QUALIFIES' for r in active)
@@ -85,7 +86,9 @@ def adjudicate(a):
         limitations=[]
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
-        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')\n        if independence['pairs_with_overlap_signals']: limitations.append('Metadata overlap signals suggest possible source dependence; inspect linked reports/studies manually.')\n        if len(active)>=2 and not independence['pairs_with_overlap_signals']: limitations.append('No simple metadata overlap detected; this does NOT establish source independence.')
+        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
+        if independence['pairs_with_overlap_signals']: limitations.append('Metadata overlap signals suggest possible source dependence; inspect linked reports/studies manually.')
+        if len(active)>=2 and not independence['pairs_with_overlap_signals']: limitations.append('No simple metadata overlap detected; this does NOT establish source independence.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
         rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
         with connect(a.db) as con:

@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'
 def connect(path):
-    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
+    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); con.execute('PRAGMA recursive_triggers=ON'); return con
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))

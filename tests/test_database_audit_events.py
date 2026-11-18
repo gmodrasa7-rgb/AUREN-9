@@ -261,5 +261,64 @@ class DatabaseAuditEventTests(unittest.TestCase):
             con.close()
 
 
+    def run_check(self):
+        return subprocess.run(
+            [sys.executable, str(CLI), "check", "--db", str(self.db_path)],
+            cwd=ROOT, text=True, capture_output=True, check=False,
+        )
+
+    def test_check_accepts_exact_checked_out_audit_trigger_contract(self):
+        result = self.run_check()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["audit_trigger_contract_ok"])
+        self.assertEqual(payload["required_audit_trigger_count"], 14)
+        self.assertTrue(payload["schema_migration_v4_installed"])
+        self.assertEqual(payload["missing_audit_triggers"], [])
+        self.assertEqual(payload["mismatched_audit_triggers"], [])
+
+    def test_check_fails_when_required_audit_trigger_is_missing(self):
+        con = self.connect()
+        try:
+            con.execute("DROP TRIGGER audit_source_insert")
+            con.commit()
+        finally:
+            con.close()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertFalse(payload["audit_trigger_contract_ok"])
+        self.assertIn("audit_source_insert", payload["missing_audit_triggers"])
+
+    def test_check_fails_when_same_name_trigger_is_replaced_with_noop(self):
+        con = self.connect()
+        try:
+            con.execute("DROP TRIGGER audit_source_insert")
+            con.execute(
+                "CREATE TRIGGER audit_source_insert AFTER INSERT ON sources BEGIN SELECT 1; END"
+            )
+            con.commit()
+        finally:
+            con.close()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertFalse(payload["audit_trigger_contract_ok"])
+        self.assertIn("audit_source_insert", payload["mismatched_audit_triggers"])
+
+    def test_check_fails_when_v4_migration_marker_is_missing(self):
+        con = self.connect()
+        try:
+            con.execute("DELETE FROM schema_migrations WHERE version=4")
+            con.commit()
+        finally:
+            con.close()
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertFalse(payload["schema_migration_v4_installed"])
+        self.assertFalse(payload["audit_trigger_contract_ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

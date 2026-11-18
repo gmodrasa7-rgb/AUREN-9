@@ -216,6 +216,31 @@ class DatabaseAuditEventTests(unittest.TestCase):
             finally:
                 con.close()
 
+    def test_external_connection_with_recursive_triggers_off_exposes_replace_limit(self):
+        con = sqlite3.connect(self.db_path)
+        try:
+            con.execute("PRAGMA recursive_triggers=OFF")
+            self.assertEqual(con.execute("PRAGMA recursive_triggers").fetchone()[0], 0)
+            con.execute(
+                "INSERT INTO sources(source_id, canonical_url, title) VALUES(?,?,?)",
+                ("src_external", "https://example.invalid/external", "before"),
+            )
+            con.execute(
+                "INSERT OR REPLACE INTO sources(source_id, canonical_url, title) VALUES(?,?,?)",
+                ("src_external", "https://example.invalid/external", "after"),
+            )
+            con.commit()
+            actions = [
+                row[0] for row in con.execute(
+                    """SELECT action FROM change_events
+                       WHERE entity_type='source' AND entity_id='src_external'
+                       ORDER BY rowid"""
+                )
+            ]
+            self.assertEqual(actions, ["INSERT", "INSERT"])
+        finally:
+            con.close()
+
     def test_schema_reinitialization_is_idempotent(self):
         result = subprocess.run(
             [sys.executable, str(CLI), "init", "--db", str(self.db_path)],

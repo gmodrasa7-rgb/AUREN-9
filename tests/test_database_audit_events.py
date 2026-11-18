@@ -8,6 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "tools" / "auren_kb.py"
+sys.path.insert(0, str(ROOT / "tools"))
+import auren_kb
+import auren_discovery
 
 
 class DatabaseAuditEventTests(unittest.TestCase):
@@ -27,6 +30,7 @@ class DatabaseAuditEventTests(unittest.TestCase):
         con = sqlite3.connect(self.db_path)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
+        con.execute("PRAGMA recursive_triggers=ON")
         return con
 
     def insert_core_records(self):
@@ -179,6 +183,38 @@ class DatabaseAuditEventTests(unittest.TestCase):
             con.rollback()
         finally:
             con.close()
+
+    def test_replace_conflict_records_the_replaced_row_delete(self):
+        con = self.connect()
+        try:
+            con.execute(
+                "INSERT INTO sources(source_id, canonical_url, title) VALUES(?,?,?)",
+                ("src_replace", "https://example.invalid/replace", "before"),
+            )
+            con.execute(
+                "INSERT OR REPLACE INTO sources(source_id, canonical_url, title) VALUES(?,?,?)",
+                ("src_replace", "https://example.invalid/replace", "after"),
+            )
+            con.commit()
+            rows = con.execute(
+                """SELECT action FROM change_events
+                   WHERE entity_type='source' AND entity_id='src_replace'
+                   ORDER BY rowid"""
+            ).fetchall()
+            self.assertEqual([row["action"] for row in rows], ["INSERT", "DELETE", "INSERT"])
+        finally:
+            con.close()
+
+    def test_builtin_database_connectors_enable_recursive_triggers(self):
+        for connector in (auren_kb.connect, auren_discovery.connect):
+            con = connector(str(self.db_path))
+            try:
+                self.assertEqual(
+                    con.execute("PRAGMA recursive_triggers").fetchone()[0],
+                    1,
+                )
+            finally:
+                con.close()
 
     def test_schema_reinitialization_is_idempotent(self):
         result = subprocess.run(

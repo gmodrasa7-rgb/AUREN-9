@@ -137,6 +137,35 @@ class DatabaseAuditEventTests(unittest.TestCase):
         finally:
             con.close()
 
+    def test_mutation_and_audit_event_roll_back_together(self):
+        con = self.connect()
+        try:
+            con.execute("BEGIN")
+            con.execute(
+                """INSERT INTO sources(source_id, canonical_url, title)
+                   VALUES(?,?,?)""",
+                ("src_rollback", "https://example.invalid/rollback", "rollback fixture"),
+            )
+            self.assertEqual(
+                con.execute("SELECT COUNT(*) FROM sources WHERE source_id='src_rollback'").fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                con.execute("SELECT COUNT(*) FROM change_events WHERE entity_id='src_rollback'").fetchone()[0],
+                1,
+            )
+            con.rollback()
+            self.assertEqual(
+                con.execute("SELECT COUNT(*) FROM sources WHERE source_id='src_rollback'").fetchone()[0],
+                0,
+            )
+            self.assertEqual(
+                con.execute("SELECT COUNT(*) FROM change_events WHERE entity_id='src_rollback'").fetchone()[0],
+                0,
+            )
+        finally:
+            con.close()
+
     def test_change_events_remain_append_only_at_sql_layer(self):
         self.insert_core_records()
         con = self.connect()

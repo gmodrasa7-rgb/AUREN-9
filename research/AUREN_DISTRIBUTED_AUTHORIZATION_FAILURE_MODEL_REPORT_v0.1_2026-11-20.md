@@ -6,8 +6,9 @@ Status: research-only; NOT_CANONICAL; no implementation authorization.
 
 This bounded model attacks abstractions left open by
 \`AUREN_AUTHORIZATION_REFERENCE_MODEL_v0.1.py\`. It adds provider idempotency
-retention, at-least-once outbox relay, durable receipt gaps, revocation ordering,
-local snapshot rollback, independent checkpoints, and read-back independence.
+retention, at-least-once outbox relay, durable receipt gaps, revocation ordering
+at the relay boundary, local snapshot rollback, independent checkpoints, and
+read-back independence.
 
 It is synthetic. It does not model real cryptography, provider APIs, SQL
 isolation, network timing, key custody, or a deployed AUREN runtime. It is not
@@ -37,8 +38,9 @@ a TLA+ model and is not a production-safety proof.
 The Python file explores bounded action interleavings to depth 12. The state
 tracks:
 
-- one-time grant consumption and outbox persistence;
-- revocation and whether dispatch was committed before revocation;
+- one-time grant consumption and durable outbox persistence;
+- revocation and whether authorization/dispatch commitment preceded it;
+- relay request send ordering relative to revocation (fencing);
 - operation identity and the next operation identity;
 - provider effects, in-flight request, provider idempotency-key memory and
   retention;
@@ -47,72 +49,93 @@ tracks:
 - rollback blocking;
 - read-back value and whether the read-back source is independent.
 
-The safe candidate transition combines authorization consumption, outbox
-creation, and dispatch commitment at one abstract linearization/transaction
-boundary. The unsafe split-check path is retained as a deliberate mutant.
+The safe candidate transition combines grant consumption and outbox persistence.
+The relay separately revalidates revocation/fencing immediately before sending.
+The model includes unsafe split-check and stale-relay mutants.
 
 ## 4. Bounded exploration
 
-The stored script is intended to report:
+The stored script reports:
 - state-depth pairs (not a count of unique abstract states);
 - transitions examined;
 - shortest counterexample traces for violated invariants;
-- explicit traces for rollback replay, checkpoint detection, and an effect
-  whose receipt was not durably persisted.
+- explicit traces for revocation, rollback replay, checkpoint detection, and
+  an effect whose receipt was not durably persisted.
 
 The bounded search is not exhaustive over unbounded time, arbitrary provider
 behavior, all database isolation levels, or all message schedules.
 
 ## 5. Counterexamples and interpretation
 
-### C01 — revoke/check/dispatch race
+### C01 — check/revoke/dispatch race
 
 Trace:
 \`unsafe_precheck -> revoke -> unsafe_dispatch_after_revoke\`
 
 Interpretation: a check performed before revocation does not authorize a later
 dispatch. A linearizable consume/dispatch operation or an equivalent fencing
-protocol is required. If dispatch linearizes before revoke, the already
-committed/in-flight request may still take effect; revocation must then prevent
-new dispatches and trigger explicit cancellation/reconciliation semantics.
-It cannot truthfully promise cancellation of an external request already sent.
+protocol is required.
 
-### C02 — provider effect before durable receipt
+### C02 — revoke after outbox commit but before relay send
+
+Safe trace:
+\`atomic_authorize_and_persist_outbox -> revoke\`
+
+The safe relay refuses to send the pending outbox item after observing the
+revocation. Unsafe mutant:
+\`atomic_authorize_and_persist_outbox -> revoke
+-> unsafe_stale_relay_send_after_revoke\`
+
+Interpretation: outbox durability alone is insufficient. A worker must verify
+the current revocation epoch/fencing token at the send boundary. A stale
+worker's cached precheck is not authorization.
+
+### C03 — revoke after provider request was sent
 
 Trace:
-\`atomic_authorize_outbox_dispatch_commit -> relay_send -> provider_apply\`
+\`atomic_authorize_and_persist_outbox -> fenced_relay_send -> revoke\`
 
-Interpretation: the provider may have applied the effect while AUREN has no
-durable receipt. This is an UNKNOWN_EFFECT interval. A crash or lost response
-must not be interpreted as failure or permission to mint a new operation ID.
+The request was sent before revocation. The provider may still apply it. The
+system must not claim revocation retroactively cancels an external request.
+It must preserve the in-flight state, attempt provider cancellation only when
+supported, and reconcile the resulting effect.
 
-### C03 — idempotency retention expiry
+### C04 — provider effect before durable receipt
+
+Trace:
+\`atomic_authorize_and_persist_outbox -> fenced_relay_send -> provider_apply\`
+
+The provider may have applied the effect while AUREN has no durable receipt.
+This is an UNKNOWN_EFFECT interval. A crash or lost response must not be
+interpreted as failure or permission to mint a new operation ID.
+
+### C05 — idempotency retention expiry
 
 Representative trace:
-\`atomic_authorize_outbox_dispatch_commit -> relay_send -> provider_apply
--> relay_send -> expire_provider_idempotency_key -> provider_apply\`
+\`atomic_authorize_and_persist_outbox -> fenced_relay_send -> provider_apply
+-> fenced_relay_send -> expire_provider_idempotency_key -> provider_apply\`
 
 Interpretation: after the provider forgets the idempotency key, a late retry
-may create a second effect. AUREN cannot assume that reusing a key is
-indefinitely safe. It must know provider retention semantics and stop
-automatic retries before that boundary, or require independently verified
-reconciliation / human intervention.
+may create a second effect. AUREN cannot assume reusing a key is indefinitely
+safe. It must know provider retention semantics and stop automatic retries
+before that boundary, or require independently verified reconciliation /
+human intervention.
 
-### C04 — DB snapshot rollback
+### C06 — DB snapshot rollback
 
 Representative trace:
-\`atomic_authorize_outbox_dispatch_commit -> relay_send -> provider_apply
--> relay_send -> restore_old_db_snapshot -> provider_apply\`
+\`atomic_authorize_and_persist_outbox -> fenced_relay_send -> provider_apply
+-> fenced_relay_send -> restore_old_db_snapshot -> provider_apply\`
 
 Interpretation: restoring a locally consistent old DB snapshot can erase
 consumption/outbox/receipt records while the provider effect remains. A newly
 minted operation identity can then cause a duplicate effect. A hash chain
 stored only inside the rolled-back DB is not an independent rollback anchor.
 
-### C05 — independent checkpoint
+### C07 — independent checkpoint
 
 Trace:
-\`atomic_authorize_outbox_dispatch_commit -> write_independent_checkpoint
+\`atomic_authorize_and_persist_outbox -> write_independent_checkpoint
 -> restore_old_db_snapshot -> detect_checkpoint_mismatch\`
 
 Interpretation: a checkpoint held outside the restored failure domain can
@@ -120,10 +143,10 @@ detect the stale local epoch and block dispatch. Detection is not recovery:
 the system must preserve evidence, reconcile provider state, and require
 controlled recovery before resuming.
 
-### C06 — correlated read-back
+### C08 — correlated read-back
 
 Trace:
-\`atomic_authorize_outbox_dispatch_commit -> relay_send -> provider_apply
+\`atomic_authorize_and_persist_outbox -> fenced_relay_send -> provider_apply
 -> correlated_readback_mutant\`
 
 Interpretation: a second query is not independent merely because it is called
@@ -134,11 +157,16 @@ same false claim. Independence must be defined per provider and threat model.
 ## 6. Safety and liveness
 
 Safety properties:
-- no dispatch linearized after revocation;
+- no authorization/dispatch commitment after revocation;
+- no provider request sent after revocation has linearized;
 - no duplicate external effect for one approved operation;
 - no VERIFIED_SUCCESS without a correct independent read-back;
 - stale DB epoch blocks further dispatch when it conflicts with an independent
   checkpoint.
+
+A request sent before revocation may still take effect afterward. That is not
+a violation of the send-order property; it is an in-flight external operation
+requiring cancellation/reconciliation semantics.
 
 Liveness is not established by this bounded model. A valid operation can
 remain blocked forever if the provider, relay, checkpoint service, or
@@ -164,9 +192,8 @@ human escalation paths. Safety must not be weakened to force progress.
 
 - KEEP: single-use authorization, exact intent binding, UNKNOWN_EFFECT,
   provider idempotency, independent checkpoint, independent read-back.
-- MODIFY: replace the abstract atomic dispatch assumption with a documented
-  transactional outbox / fencing protocol; explicitly model late retries and
-  retention expiry.
+- MODIFY: require relay-side revocation fencing, not only pre-dispatch checks;
+  model late retries and provider retention expiry explicitly.
 - HOLD: all production code, DB/schema changes, provider integration,
   automation activation, and autonomous external dispatch.
 - NOT_PROVEN: distributed linearizability, crash consistency, cryptographic

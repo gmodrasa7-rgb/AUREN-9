@@ -66,9 +66,6 @@ class CommunityDiscoveryTests(unittest.TestCase):
                 "SELECT candidate_id,landing_url,title,authors,abstract,raw_json FROM source_candidates"
             ).fetchone()
             raw = json.loads(row[5])
-            con.execute("""CREATE TABLE candidate_promotions(
-                candidate_id TEXT PRIMARY KEY,source_id TEXT,revision_hash TEXT,rationale TEXT,
-                promoted_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
             con.execute(
                 "INSERT INTO sources(source_id,canonical_url,title,content_hash,status) VALUES(?,?,?,?, 'ACTIVE')",
                 ("src1", row[1], row[2], raw["body_sha256"]),

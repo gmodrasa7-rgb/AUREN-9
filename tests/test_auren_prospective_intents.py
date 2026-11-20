@@ -54,7 +54,7 @@ class ProspectiveIntentTests(unittest.TestCase):
         self.assertEqual(result["suppressed"][0]["reason"], "CANCELLED")
 
     def test_expired_intent_never_fires_and_is_audited(self):
-        item = self.state_intent(expires_at="2026-11-20T09:59:59Z")
+        item = self.state_intent(created_at="2026-11-20T09:00:00Z", expires_at="2026-11-20T09:59:59Z")
         result = self.registry.evaluate(
             evaluation_id="event-expired", now=self.now,
             state={"tasks": [{"status": "OVERDUE"}]},

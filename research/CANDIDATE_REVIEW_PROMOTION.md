@@ -46,4 +46,4 @@ For Stack Exchange candidates, inspect and preserve the exact per-post CC BY-SA 
 - No automatic source reactivation after retraction or unavailability.
 
 ## Known integration boundary
-The current discovery connectors reset changed candidates to \`PENDING\`. A future connector integration should also mark any previously promoted source \`CORRECTED\` immediately when it detects an upstream revision, rather than waiting for the next human review decision. Until that integration is added, the adjudicator independently excludes the candidate-backed source from its active tally as soon as the candidate revision is no longer accepted.
+The GitHub Issues and Stack Exchange connectors reset changed candidates to \`PENDING\` and, when schema migration v4 has created \`candidate_promotions\`, immediately mark any previously promoted source \`CORRECTED\` with an audit event. They safely skip this optional table check on older schema versions where no candidate could yet have been promoted. The adjudicator independently excludes candidate-backed sources unless all mapped candidates remain accepted at the exact promoted revision.

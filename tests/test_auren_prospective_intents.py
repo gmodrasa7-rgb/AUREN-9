@@ -83,6 +83,28 @@ class ProspectiveIntentTests(unittest.TestCase):
         self.assertEqual(second["suppressed"][0]["reason"], "COOLDOWN")
         self.assertEqual(len(third["fired_candidates"]), 1)
 
+    def test_max_fire_budget_is_enforced_and_audited(self):
+        item = self.state_intent(max_fires=2)
+        state = {"tasks": [{"status": "OVERDUE"}]}
+        self.registry.evaluate(evaluation_id="budget-1", now=self.now, state=state)
+        second = self.registry.evaluate(
+            evaluation_id="budget-2", now="2026-11-20T10:00:01Z", state=state,
+        )
+        third = self.registry.evaluate(
+            evaluation_id="budget-3", now="2026-11-20T10:00:02Z", state=state,
+        )
+        self.assertEqual(len(second["fired_candidates"]), 1)
+        self.assertEqual(third["suppressed"][0]["reason"], "EXHAUSTED")
+        readback = self.registry.get_intent(item["intent_id"], now="2026-11-20T10:00:02Z")
+        self.assertEqual(readback["fire_count"], 2)
+        self.assertEqual(readback["status"], "EXHAUSTED")
+        with sqlite3.connect(self.path) as con:
+            kinds = [row[0] for row in con.execute(
+                "SELECT event_type FROM intent_events WHERE intent_id=? ORDER BY seq",
+                (item["intent_id"],),
+            )]
+        self.assertEqual(kinds, ["FIRED", "FIRED", "EXHAUSTED"])
+
     def test_irrelevant_state_is_suppressed(self):
         self.state_intent()
         result = self.registry.evaluate(

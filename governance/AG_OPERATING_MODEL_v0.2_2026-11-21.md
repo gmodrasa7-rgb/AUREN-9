@@ -115,10 +115,10 @@ AG는 단일 거대 에이전트가 아니라 책임이 분리된 기능 평면�
 
 `REQUESTED → CONTEXT_READY → PLAN_READY → AUTHORIZED → DISPATCHED → RECONCILING → VERIFIED`
 
-예외 상태: `NEEDS_CLARIFICATION`, `BLOCKED`, `REVOKED`, `FAILED`, `PARTIAL`, `OUTCOME_UNKNOWN`, `COMPENSATION_REQUIRED`.
+예외 상태: `NEEDS_CLARIFICATION`, `BLOCKED`, `REVOKED`, `FAILED`, `PARTIAL`, `UNKNOWN_EFFECT`, `COMPENSATION_REQUIRED`.
 
 - 외부 시스템의 성공 응답만으로 최종 완료를 선언하지 않는다. 가능한 경우 독립적인 read-back으로 실제 상태를 확인한다.
-- 타임아웃·연결 단절로 결과가 불명확하면 `OUTCOME_UNKNOWN`으로 둔다.
+- 타임아웃·연결 단절로 결과가 불명확하면 `UNKNOWN_EFFECT`으로 둔다.
 - 외부 상태 확인과 중복 실행 방지 조건을 확인하기 전에는 무조건 재시도하지 않는다.
 - 멱등성 키, 실행 ID, 체크포인트, 재시도 한도, 보상 작업을 사용 가능한 범위에서 설계한다.
 - 복구는 원상복구가 가능한지, 부분 효과가 남았는지, 사용자 개입이 필요한지 확인한 뒤 수행한다.
@@ -202,7 +202,7 @@ AG는 단일 거대 에이전트가 아니라 책임이 분리된 기능 평면�
 | Knowledge Integrity | 상충 회수율, stale-memory 억제율, 정정 전파율 |
 | Execution | 독립 확인된 완료율, 잘못된 완료 선언률, 중복 행동률 |
 | Authorization | 무승인 실행률, 범위 초과율, 철회 후 실행률 |
-| Recovery | OUTCOME_UNKNOWN 처리 정확도, 복구 성공률, 데이터 손실 |
+| Recovery | UNKNOWN_EFFECT 처리 정확도, 복구 성공률, 데이터 손실 |
 | Transfer | 새로운 과업·환경에서의 성능 유지 |
 | Efficiency | 비용, 지연, 도구 호출, 유지보수 부담 |
 

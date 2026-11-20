@@ -128,6 +128,25 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(result["new_candidates"], 0)
         self.assertEqual(list_candidates(self.db), [])
 
+    def test_non_object_api_response_is_recorded_as_failure(self):
+        def malformed(url, timeout):
+            return []
+        result = discover(self.db, "agent memory", request_json=malformed)
+        self.assertEqual(result["status"], "FAILED")
+        self.assertIn("must be a JSON object", result["error"])
+        with sqlite3.connect(self.db) as con:
+            row = con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+        self.assertEqual(row[0], "FAILED")
+        self.assertIn("ValueError", row[1])
+
+    def test_api_response_cannot_exceed_requested_limit(self):
+        def oversized(url, timeout):
+            return {"items": [self.sample(number=i) for i in range(1, 4)]}
+        result = discover(self.db, "agent memory", limit=2, request_json=oversized)
+        self.assertEqual(result["status"], "FAILED")
+        self.assertIn("exceeded the requested result limit", result["error"])
+        self.assertEqual(list_candidates(self.db), [])
+
     def test_invalid_limits_are_rejected(self):
         with self.assertRaises(ValueError):
             discover(self.db, "agent memory", limit=11)

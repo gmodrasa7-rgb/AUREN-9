@@ -3,6 +3,11 @@
 ## Capability
 `tools/auren_discovery.py` performs bounded metadata-only discovery from OpenAlex and Crossref. Results enter `source_candidates` with `PENDING` status; discovery never treats them as verified sources.
 
+## Curated AI engineering source directory
+Use [AI Programmer & Engineering Research Sources](AI_PROGRAMMER_ENGINEERING_SOURCES_2026-11-20.md) for official developer forums, AI engineering communities, open-source implementation repositories, software-engineering Q&A, research archives, and security/standards references.
+
+Important distinction: the directory is a manually curated set of research entry points, not an active crawler or a verified evidence corpus. Forum and social posts are leads/anecdotes; validate material claims against primary documentation, code/tests, peer-reviewed research, or independent reproduction. Archived and stale projects must be labelled accordingly.
+
 ## Usage
 ```bash
 python tools/auren_kb.py init
@@ -27,6 +32,7 @@ Each provider is capped at 25 results per run. Requests have bounded timeouts an
 - Candidates remain PENDING until an explicit review command is used.
 - Metadata discovery does not establish truth, peer-review status, research quality, or licensing permission to redistribute full text.
 - Respect provider rate limits, terms, and correction/retraction notices.
+- Community discussions are not automatically ingested or treated as confirmed evidence.
 
 ## Not yet implemented
-Cross-provider DOI reconciliation in the pending queue, automated source quality scoring, scheduled runs, claim extraction, GPT/MCP integration, and remote synchronization.
+Cross-provider DOI reconciliation in the pending queue, automated source quality scoring, scheduled runs, claim extraction, GPT/MCP integration, remote synchronization, and automated ingestion of developer forums or community platforms.

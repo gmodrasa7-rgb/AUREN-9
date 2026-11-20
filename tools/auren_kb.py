@@ -57,6 +57,7 @@ def review_candidate(a):
             if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:
                 raise SystemExit('candidate URL must be a canonical HTTPS URL')
             revision_hash=_candidate_revision_hash(candidate)
+            if not revision_hash: raise SystemExit('candidate lacks a valid full-body SHA-256 hash; cannot promote')
             source_id='src_'+hashlib.sha256(url.encode('utf-8')).hexdigest()[:20]
             existing=con.execute('SELECT * FROM sources WHERE canonical_url=?',(url,)).fetchone()
             publisher=candidate['provider']
@@ -67,9 +68,7 @@ def review_candidate(a):
                 publisher='GitHub Issues'
             license_value=raw.get('content_license')
             if not isinstance(license_value,str) or not license_value.strip(): license_value=None
-            content_hash=raw.get('body_sha256')
-            if not isinstance(content_hash,str) or len(content_hash)!=64 or any(ch not in '0123456789abcdef' for ch in content_hash.lower()):
-                content_hash=hashlib.sha256((candidate['abstract'] or '').encode('utf-8')).hexdigest()
+            content_hash=revision_hash
             version_label=raw.get('last_activity_at') or raw.get('updated_at') or raw.get('last_edit_at')
             if existing:
                 source_id=existing['source_id']
@@ -141,7 +140,7 @@ def _candidate_revision_hash(candidate):
     value=raw.get('body_sha256') if isinstance(raw,dict) else None
     if isinstance(value,str) and len(value)==64 and all(ch in '0123456789abcdef' for ch in value.lower()):
         return value.lower()
-    return hashlib.sha256((candidate['abstract'] or '').encode('utf-8')).hexdigest()
+    return None
 
 
 def add_claim(a):

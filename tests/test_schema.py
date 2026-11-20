@@ -64,6 +64,7 @@ class SchemaTests(unittest.TestCase):
    c=sqlite3.connect(path)
    c.executescript(schema.split(marker,1)[0])
    c.execute("INSERT INTO sources(source_id,canonical_url,title) VALUES('s1','https://example.org/s1','kept')")
+   c.commit()
    c.close()
    for _ in range(2):
     with contextlib.redirect_stdout(io.StringIO()):

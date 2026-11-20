@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -20,6 +21,14 @@ def _load_fixture(path: str | Path) -> dict:
         if not case.get("query") or not case.get("relevant_ids"):
             raise ValueError(f"invalid benchmark case: {case.get('id')}")
     return data
+
+
+def _fts_match_query(query: str) -> str:
+    """Quote normalized terms so punctuation (for example CC BY-SA) is safe."""
+    terms = re.findall(r"\w+", query, flags=re.UNICODE)
+    if not terms:
+        raise ValueError("benchmark query contains no searchable terms")
+    return " AND ".join('"' + term.replace('"', '""') + '"' for term in terms)
 
 
 def _connect(fixture: dict, include_memories: bool) -> sqlite3.Connection:
@@ -52,11 +61,12 @@ def _evaluate(con: sqlite3.Connection, cases: list[dict], k: int) -> dict:
     recalls = []
     hits = 0
     for case in cases:
+        match_query = _fts_match_query(case["query"])
         rows = con.execute(
             """SELECT entity_type,entity_id,title
                FROM research_fts WHERE research_fts MATCH ?
                ORDER BY rank LIMIT ?""",
-            (case["query"], k),
+            (match_query, k),
         ).fetchall()
         ranked = [row["entity_id"] for row in rows]
         relevant = set(case["relevant_ids"])

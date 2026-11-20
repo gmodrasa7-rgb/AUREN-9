@@ -11,6 +11,8 @@ class SchemaTests(unittest.TestCase):
    self.assertEqual(len(c.execute("SELECT entity_id FROM research_fts WHERE research_fts MATCH 'persistent'").fetchall()),2)
    self.assertEqual(c.execute('PRAGMA integrity_check').fetchone()[0],'ok')
    self.assertEqual(c.execute('PRAGMA foreign_key_check').fetchall(),[])
+   self.assertEqual(c.execute('SELECT COUNT(*) FROM schema_migrations WHERE version=4').fetchone()[0],1)
+   self.assertIsNotNone(c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='candidate_promotions'").fetchone())
    c.execute("INSERT INTO change_events(event_id,entity_type,entity_id,action) VALUES('x1','claim','c1','TEST')")
    with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM change_events WHERE event_id='x1'")
    c.close()

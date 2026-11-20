@@ -91,6 +91,23 @@ class AssuranceTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.claim(json.dumps(tampered))
 
+    def test_evidence_revoked_after_authorization_blocks_dispatch(self):
+        self.prepare()
+        token = self.authorize()
+        with self.store._db() as con:
+            con.execute("UPDATE evidence SET status='RETRACTED' WHERE fact_id='f-recipient'")
+        with self.assertRaises(PermissionError):
+            self.claim(token)
+
+    def test_capability_database_binding_is_checked(self):
+        self.prepare()
+        token = self.authorize()
+        with self.store._db() as con:
+            con.execute("UPDATE permits SET permit_digest=?",
+                        ("0" * 64,))
+        with self.assertRaises(PermissionError):
+            self.claim(token)
+
     def test_revocation_blocks_dispatch(self):
         self.prepare()
         token = self.authorize()

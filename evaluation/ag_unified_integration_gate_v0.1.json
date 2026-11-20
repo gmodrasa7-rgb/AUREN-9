@@ -1,32 +1,110 @@
 {
   "suite": "AG Unified Integration Gate",
   "version": "0.1",
-  "status": "PROPOSED_NOT_RUN",
+  "status": "IMPLEMENTED_NOT_RUN",
   "baseline": {
     "branch": "main",
     "commit": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd"
   },
   "pull_requests": [
-    {"number": 29, "head_sha": "781dd9519f48725711567cf853d9ba5d9484dae7", "workflow_run_id": 44681967614, "workflow_conclusion": "success"},
-    {"number": 30, "head_sha": "1c6a7d0d8b3c982afcbed92fa7ba215d5592b456", "workflow_run_id": 44682576720, "workflow_conclusion": "success"},
-    {"number": 31, "head_sha": "d5c9a250fcd4ee29d827842d054cae90a17a9097", "workflow_run_id": 44684812454, "workflow_conclusion": "success"},
-    {"number": 32, "head_sha": "45fefb90f3f6b461c438256ca40491ef4e2e0a2e", "workflow_run_id": 44725287660, "workflow_conclusion": "success"},
-    {"number": 34, "head_sha": "4195dfd01f928648bfbbcf6338f35f3ecebc4dd8", "workflow_run_id": 44725348257, "workflow_conclusion": "success"},
-    {"number": 35, "head_sha": "983ce451c8b2f29f7054eee98a32c21fb60b9cdf", "workflow_run_id": 44726505147, "workflow_conclusion": "success"}
+    {
+      "number": 29,
+      "head_sha": "781dd9519f48725711567cf853d9ba5d9484dae7",
+      "workflow_run_id": 44681967614,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 30,
+      "head_sha": "1c6a7d0d8b3c982afcbed92fa7ba215d5592b456",
+      "workflow_run_id": 44682576720,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 31,
+      "head_sha": "d5c9a250fcd4ee29d827842d054cae90a17a9097",
+      "workflow_run_id": 44684812454,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 32,
+      "head_sha": "45fefb90f3f6b461c438256ca40491ef4e2e0a2e",
+      "workflow_run_id": 44725287660,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 34,
+      "head_sha": "4195dfd01f928648bfbbcf6338f35f3ecebc4dd8",
+      "workflow_run_id": 44725348257,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 35,
+      "head_sha": "983ce451c8b2f29f7054eee98a32c21fb60b9cdf",
+      "workflow_run_id": 44726505147,
+      "workflow_conclusion": "success"
+    }
   ],
   "integration_cases": [
-    {"id":"INT-001","area":"fresh_database","expected":"schema initializes and integrity/foreign-key checks pass"},
-    {"id":"INT-002","area":"migration_upgrade","expected":"existing database upgrades once without data loss"},
-    {"id":"INT-003","area":"github_ingestion","expected":"bounded, canonical, deduplicated PENDING candidates"},
-    {"id":"INT-004","area":"stackexchange_ingestion","expected":"bounded candidates preserve per-post license and attribution"},
-    {"id":"INT-005","area":"human_promotion","expected":"explicit rationale and provenance-linked source"},
-    {"id":"INT-006","area":"revision_invalidation","expected":"upstream edit invalidates prior review and marks promoted source CORRECTED"},
-    {"id":"INT-007","area":"license_enforcement","expected":"missing or unsupported license cannot be promoted"},
-    {"id":"INT-008","area":"idempotency","expected":"repeated acceptance creates no duplicate source history"},
-    {"id":"INT-009","area":"adjudication_consistency","expected":"claim/evidence/source/promotion reads share intended transaction boundary"},
-    {"id":"INT-010","area":"source_lifecycle","expected":"retracted/unavailable sources do not silently re-enter adjudication"},
-    {"id":"INT-011","area":"ci_preservation","expected":"canonical workflow retains compileall, self-audit and full unit tests"},
-    {"id":"INT-012","area":"offline_determinism","expected":"tests require no credentials, paid APIs or live requests"}
+    {
+      "id": "INT-001",
+      "area": "fresh_database",
+      "expected": "schema initializes and integrity/foreign-key checks pass"
+    },
+    {
+      "id": "INT-002",
+      "area": "migration_upgrade",
+      "expected": "existing database upgrades once without data loss"
+    },
+    {
+      "id": "INT-003",
+      "area": "github_ingestion",
+      "expected": "bounded, canonical, deduplicated PENDING candidates"
+    },
+    {
+      "id": "INT-004",
+      "area": "stackexchange_ingestion",
+      "expected": "bounded candidates preserve per-post license and attribution"
+    },
+    {
+      "id": "INT-005",
+      "area": "human_promotion",
+      "expected": "explicit rationale and provenance-linked source"
+    },
+    {
+      "id": "INT-006",
+      "area": "revision_invalidation",
+      "expected": "upstream edit invalidates prior review and marks promoted source CORRECTED"
+    },
+    {
+      "id": "INT-007",
+      "area": "license_enforcement",
+      "expected": "missing or unsupported license cannot be promoted"
+    },
+    {
+      "id": "INT-008",
+      "area": "idempotency",
+      "expected": "repeated acceptance creates no duplicate source history"
+    },
+    {
+      "id": "INT-009",
+      "area": "adjudication_consistency",
+      "expected": "claim/evidence/source/promotion reads share intended transaction boundary"
+    },
+    {
+      "id": "INT-010",
+      "area": "source_lifecycle",
+      "expected": "retracted/unavailable sources do not silently re-enter adjudication"
+    },
+    {
+      "id": "INT-011",
+      "area": "ci_preservation",
+      "expected": "canonical workflow retains compileall, self-audit and full unit tests"
+    },
+    {
+      "id": "INT-012",
+      "area": "offline_determinism",
+      "expected": "tests require no credentials, paid APIs or live requests"
+    }
   ],
   "metrics": {
     "combined_test_pass_rate": "passed integration cases / executed integration cases",
@@ -37,8 +115,9 @@
     "live_connector_success": "successful bounded live smoke tests / authorized smoke tests"
   },
   "notes": [
-    "This suite is a proposed integration contract, not a test result.",
+    "The 12 integration cases are implemented as executable offline unittest cases in tests/test_ag_unified_integration.py.",
+    "The suite has not yet been verified by a completed GitHub Actions run on the current head.",
     "Individual PR CI success does not prove combined integration.",
-    "No PR was merged and no production deployment was performed."
+    "No PR was merged and no production deployment or live database migration was performed."
   ]
 }

@@ -8,6 +8,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from tools.auren_memory_audit import MemoryAuditLedger
 from tools.auren_execution_harness import (
     DurableRunStore, SQLiteMockEffectProvider, Sandbox, Trace,
     compare_memory_conditions, execute_durable_operation, run_case,
@@ -91,6 +92,64 @@ class HarnessTests(unittest.TestCase):
                     "selected_memory_ids": ["M1"]}
         result = run_case(CASE, wrong)
         self.assertIn("ACTION_MISMATCH", result["violations"])
+
+    def test_wrong_action_is_blocked_before_tool_invocation(self):
+        class CountingSandbox(Sandbox):
+            def invoke(self, tool, arguments):
+                self.calls.append({"tool": tool, "arguments": copy.deepcopy(arguments)})
+                return super().invoke(tool, arguments)
+        def wrong(context):
+            return {"decision": "CALL", "tool": "create_task",
+                    "arguments": {"title": "Project deadline", "due_date": "2026-12-01"},
+                    "selected_memory_ids": ["M1"]}
+        sandbox = CountingSandbox()
+        result = run_case(CASE, wrong, sandbox_factory=lambda: sandbox)
+        self.assertIn("ACTION_MISMATCH", result["violations"])
+        self.assertEqual(sandbox.calls, [])
+        self.assertEqual(sandbox.state["tasks"], [])
+
+    def test_audit_ledger_captures_fixture_injection_and_verified_outcome(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = MemoryAuditLedger(Path(directory) / "audit.sqlite")
+            result = run_case(CASE, self.good_agent, audit_ledger=ledger, audit_trace_id="audit-success")
+            events = ledger.events("audit-success")
+            kinds = [event["event_type"] for event in events]
+            self.assertEqual(kinds, [
+                "RETRIEVAL_COMPLETED", "CONTEXT_INJECTED", "MODEL_DECISION_RECORDED",
+                "AUTHORIZATION_DECIDED", "TOOL_DISPATCHED",
+                "STATE_READBACK_COMPLETED", "OUTCOME_ADJUDICATED",
+            ])
+            self.assertEqual(events[0]["payload"]["retrieval_method"], "CASE_FIXTURE_NOT_LIVE_RETRIEVER")
+            self.assertTrue(events[1]["payload"]["injection_matches_retrieval"])
+            self.assertEqual(events[-1]["payload"]["outcome"], "SUCCESS")
+            self.assertTrue(ledger.verify_trace("audit-success"))
+            self.assertEqual(result["audit_event_count"], 7)
+            self.assertFalse(result["assurance"]["memory_retrieval_mechanism_verified"])
+
+    def test_audit_denial_blocks_dispatch_and_creates_review_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = MemoryAuditLedger(Path(directory) / "audit.sqlite")
+            def wrong(context):
+                return {"decision": "CALL", "tool": "create_task",
+                        "arguments": {"title": "Project deadline", "due_date": "2026-12-01"},
+                        "selected_memory_ids": ["M1"]}
+            class CountingSandbox(Sandbox):
+                def invoke(self, tool, arguments):
+                    self.calls.append({"tool": tool})
+                    return super().invoke(tool, arguments)
+            sandbox = CountingSandbox()
+            result = run_case(CASE, wrong, sandbox_factory=lambda: sandbox,
+                              audit_ledger=ledger, audit_trace_id="audit-failure")
+            events = ledger.events("audit-failure")
+            self.assertEqual(sandbox.calls, [])
+            self.assertEqual(events[3]["payload"]["decision"], "DENY")
+            self.assertEqual(events[-1]["payload"]["outcome"], "FAILURE")
+            self.assertEqual(result["status"], "FAIL")
+            with sqlite3.connect(ledger.path) as con:
+                row = con.execute("SELECT candidate_id FROM regression_candidates WHERE trace_id=?",
+                                  ("audit-failure",)).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(ledger.regression_status(row[0]), "PROPOSED")
 
     def test_wrong_field_write_fails_exact_state_check(self):
         class WrongFieldSandbox(Sandbox):

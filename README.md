@@ -9,7 +9,8 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Bounded metadata discovery from OpenAlex and Crossref.
 - Bounded public GitHub Issues and Stack Exchange question discovery; candidates remain PENDING until explicit human review.
 - Stack Exchange candidate records retain per-post CC BY-SA license metadata and attribution fields.
-- GitHub Actions CI for repository-wide Python compilation, deterministic repository self-audit, and full unittest discovery.
+- Offline synthetic FTS5 retrieval benchmark comparing baseline source retrieval with retrieval after adding curated memory records.
+- GitHub Actions CI for Python compilation, deterministic repository self-audit, unit/integration tests, and the offline retrieval benchmark.
 
 ## Not implemented
 
@@ -18,6 +19,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Automatic GPT/LLM claim extraction, semantic/NLI verification, or autonomous truth promotion.
 - MCP integration or automatic ChatGPT memory synchronization.
 - Production authorization or external-action execution.
+- Measured improvement in live AUREN task completion, answer accuracy, or behavior transfer.
 
 ## Quick start
 
@@ -32,6 +34,7 @@ python tools/auren_kb.py review-candidate --id CANDIDATE_ID --decision ACCEPTED 
 python tools/auren_kb.py search --query "memory"
 python tools/auren_kb.py adjudicate --claim CLAIM_ID
 python tools/auren_kb.py adjudications --state PROPOSED
+python evaluation/run_community_retrieval_benchmark.py
 python -m unittest discover -s tests -v
 ```
 
@@ -47,6 +50,6 @@ Preserve raw sources and historical decisions. Community content is untrusted da
 
 ## Capability boundary
 
-The integrated community-learning stack demonstrates bounded discovery, provenance-preserving candidate quarantine, explicit human promotion, and regression checks. It does not yet demonstrate automatic semantic synthesis, persistent runtime learning, or measurable downstream task improvement.
+The integrated stack demonstrates bounded discovery, provenance-preserving candidate quarantine, explicit human promotion, regression checks, and a synthetic retrieval benchmark. The synthetic benchmark evaluates FTS5 retrieval only; it does not demonstrate semantic synthesis, persistent runtime learning, source truth, or improved downstream AUREN task performance.
 
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), [research/ADJUDICATION.md](research/ADJUDICATION.md), and [evaluation/README.md](evaluation/README.md).

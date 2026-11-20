@@ -9,8 +9,6 @@ import argparse
 import hashlib
 import json
 import sqlite3
-import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -59,6 +57,8 @@ def _request_json(url, timeout):
 
 
 def _candidate(item):
+    if not isinstance(item, dict) or "pull_request" in item:
+        return None
     repo_url = item.get("repository_url") or ""
     repo_name = repo_url.split("/repos/")[-1] if "/repos/" in repo_url else ""
     number = item.get("number")
@@ -75,6 +75,7 @@ def _candidate(item):
     user = item.get("user") or {}
     safe = {
         "repository": repo_name,
+        "body_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
         "number": number,
         "title": title,
         "html_url": url,

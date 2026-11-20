@@ -16,11 +16,35 @@ def init_db(a):
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))
     if integrity!='ok' or fk: raise SystemExit(1)
 def add_source(a):
-    url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+    url=a.url.strip()
+    if not url: raise SystemExit('source URL must not be empty')
+    doi=(a.doi or '').strip().lower() or None
+    sid='src_'+hashlib.sha256(url.encode('utf-8')).hexdigest()[:20]
     with connect(a.db) as con:
-        con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
-        row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
-    print(json.dumps(dict(row),ensure_ascii=False))
+        # Serialize the lookup-and-insert pair so concurrent CLI writers cannot
+        # create duplicate DOI records between the SELECT and INSERT.
+        con.execute('BEGIN IMMEDIATE')
+        row=con.execute(
+            'SELECT source_id,title,canonical_url,doi FROM sources '
+            'WHERE canonical_url=? OR (? IS NOT NULL AND lower(doi)=?) '
+            'ORDER BY CASE WHEN canonical_url=? THEN 0 ELSE 1 END LIMIT 1',
+            (url,doi,doi,url)
+        ).fetchone()
+        if row:
+            result={**dict(row),'created':False,'duplicate':True}
+            result['duplicate_by']='canonical_url' if row['canonical_url']==url else 'doi'
+            result['doi_conflict']=bool(doi and row['doi'] and row['doi'].strip().lower()!=doi)
+        else:
+            con.execute(
+                'INSERT INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',
+                (sid,url,doi,a.title,a.type,a.license,a.summary)
+            )
+            row=con.execute(
+                'SELECT source_id,title,canonical_url,doi FROM sources WHERE source_id=?',
+                (sid,)
+            ).fetchone()
+            result={**dict(row),'created':True,'duplicate':False,'duplicate_by':None,'doi_conflict':False}
+    print(json.dumps(result,ensure_ascii=False))
 def review_candidate(a):
     decision=a.decision
     reason=a.reason.strip()
@@ -201,9 +225,12 @@ def adjudicate(a):
         # Manual sources without a candidate-promotion record retain the existing ACTIVE rule.
         active=[r for r in rows if r['source_status']=='ACTIVE' and
             (r['source_id'] not in promoted_source_ids or r['source_id'] in valid_source_ids)]
-        s=sum(r['direction']=='SUPPORTS' for r in active)
-        c=sum(r['direction']=='CONTRADICTS' for r in active)
-        q=sum(r['direction']=='QUALIFIES' for r in active)
+        # Count each active source record once per direction, not each excerpt.
+        support_sources={r['source_id'] for r in active if r['direction']=='SUPPORTS'}
+        contradict_sources={r['source_id'] for r in active if r['direction']=='CONTRADICTS'}
+        qualifies_sources={r['source_id'] for r in active if r['direction']=='QUALIFIES'}
+        s=len(support_sources); c=len(contradict_sources); q=len(qualifies_sources)
+        active_source_count=len({r['source_id'] for r in active})
         if not active: verdict='INSUFFICIENT'
         elif s and c: verdict='MIXED'
         elif c and not s: verdict='CONTRADICTS'
@@ -213,14 +240,15 @@ def adjudicate(a):
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
         if any(r['source_status']=='ACTIVE' and r['source_id'] in promoted_source_ids and r['source_id'] not in valid_source_ids for r in rows): limitations.append('Some candidate-backed sources have an unaccepted or changed revision and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
-        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
+        if active_source_count<2: limitations.append('Fewer than two distinct active source records; independent study corroboration is NOT established.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
-        rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
+        limitations.append('Distinct source records are not necessarily distinct or independent studies; study-level deduplication is not implemented.')
+        rationale=f"Rule-based proposal only: {s} distinct source records SUPPORT, {c} CONTRADICT, {q} QUALIFY across {active_source_count} active source records and {len(active)} active evidence records. This is not a truth probability, source-quality score, or assessment of study independence."
         con.execute('INSERT INTO adjudications(adjudication_id,claim_id,verdict,review_state,support_count,contradict_count,qualifies_count,evidence_count,rationale,limitations) VALUES(?,?,?,?,?,?,?,?,?,?)',
          (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
         con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
-         ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q},ensure_ascii=False),'Rule-based evidence tally; human review required'))
-    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
+         ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support_sources':s,'contradict_sources':c,'qualifies_sources':q,'active_sources':active_source_count,'active_evidence_records':len(active)},ensure_ascii=False),'Distinct-source rule-based proposal; human review required'))
+    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'source_count':active_source_count,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
         rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()

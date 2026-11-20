@@ -56,17 +56,39 @@ class MemoryAuditTests(unittest.TestCase):
                 "injected": [],
             })
 
-    def test_outcome_requires_non_model_evidence(self):
+    def test_outcome_requires_non_model_evidence_and_readback(self):
         with self.assertRaises(ValueError):
             self.ledger.record_event(self.trace, "OUTCOME_ADJUDICATED", {
                 "outcome": "SUCCESS", "verification_source": "MODEL_SELF_REPORT",
                 "evidence_ref": "receipt-1",
             })
+        with self.assertRaises(ValueError):
+            self.ledger.record_event(self.trace, "OUTCOME_ADJUDICATED", {
+                "outcome": "SUCCESS", "verification_source": "MOCK_READBACK",
+                "evidence_ref": "mock-state-snapshot:abc",
+            })
+        self.ledger.record_event(self.trace, "STATE_READBACK_COMPLETED", {
+            "verification_source": "MOCK_READBACK", "evidence_ref": "mock-state-snapshot:abc",
+            "readback_status": "CONFIRMED",
+        })
         event = self.ledger.record_event(self.trace, "OUTCOME_ADJUDICATED", {
             "outcome": "SUCCESS", "verification_source": "MOCK_READBACK",
             "evidence_ref": "mock-state-snapshot:abc",
         })
         self.assertEqual(event["payload"]["outcome"], "SUCCESS")
+
+    def test_tool_dispatch_requires_prior_allow(self):
+        with self.assertRaises(PermissionError):
+            self.ledger.record_event(self.trace, "TOOL_DISPATCHED", {
+                "tool": "create_task", "arguments_digest": "sha256:args",
+            })
+        self.ledger.record_event(self.trace, "AUTHORIZATION_DECIDED", {
+            "decision": "ALLOW", "policy_version": "policy-v1",
+        })
+        event = self.ledger.record_event(self.trace, "TOOL_DISPATCHED", {
+            "tool": "create_task", "arguments_digest": "sha256:args",
+        })
+        self.assertEqual(event["event_type"], "TOOL_DISPATCHED")
 
     def test_trace_hash_chain_verifies(self):
         self._retrieval()
@@ -78,6 +100,8 @@ class MemoryAuditTests(unittest.TestCase):
     def test_memory_lifecycle_preserves_superseded_version(self):
         self.ledger.record_memory_lifecycle("M1", "v1", "CREATED", payload_digest="sha256:v1")
         self.ledger.record_memory_lifecycle("M1", "v2", "CREATED", payload_digest="sha256:v2")
+        with self.assertRaises(ValueError):
+            self.ledger.record_memory_lifecycle("M1", "v1", "CREATED", payload_digest="sha256:changed")
         self.ledger.record_memory_lifecycle(
             "M1", "v1", "SUPERSEDED", related_version_id="v2", evidence_ref="correction:42",
         )

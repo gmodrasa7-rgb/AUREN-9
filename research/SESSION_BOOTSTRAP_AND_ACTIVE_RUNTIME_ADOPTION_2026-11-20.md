@@ -41,10 +41,15 @@ These precedents support persistent state + append-only history + deterministic 
   - Makes identical closeout retries idempotent and rejects conflicting closeouts.
 - `tests/test_auren_session_bootstrap.py`
   - Synthetic tests for missing state, stale SHA, stale artifact, PR drift, CI pending, conflict, duplicate start, interrupted session, failure omission, incomplete task classification, unverified promotion, idempotent closeout, and append-only history.
+- `tools/auren_session_start.py`
+  - Adds a host-callable bootstrap entry point (`python -m tools.auren_session_start`).
+  - Requires `AUREN_MANIFEST_SHA256` from deployment configuration outside the manifest; missing or mismatched pin blocks before network access.
+  - Uses a configurable durable SQLite path (`AUREN_SESSION_DB`) and stable optional `AUREN_SESSION_ID`; otherwise creates a new session ID.
+  - This is a callable entry point, not an automatic ChatGPT startup hook. The host must invoke it and preserve the database path.
 - `tools/auren_github_snapshot.py`
   - Read-only GitHub REST adapter: fetches repository default branch, current branch head, current PR, dependency PR metadata, required artifact blob SHAs, and latest check-run state.
   - Confirms branch HEAD equals the current PR HEAD; rejects branch/PR disagreement, missing required response fields, and truncated check-run pages.
-  - Supports public unauthenticated GETs or an optional host-provided `GITHUB_TOKEN`; never calls write endpoints and never prints credentials.
+  - Supports public unauthenticated GETs or an optional host-provided `GITHUB_TOKEN`; never calls write endpoints and never prints credentials. Supports both feature-branch/current-PR manifests and main-branch runtime manifests without a current PR.
   - Collapses repeated check runs to the latest attempt per check name; no checks or incomplete checks are not success.
 - `state/session_manifest.json`
   - Versioned state manifest pins PR #26, PR #27 as the current PR, exact blob SHAs for the permanent-first constitution/template, known failures, open tasks, and read-only permission declaration.
@@ -76,7 +81,7 @@ Observed on 2026-11-20:
 
 - The read-only GitHub adapter now exists, but it has only been tested against synthetic API responses. It has not yet been executed against the live API from the repository runtime or wired into a startup hook.
 - No startup hook invokes `SessionLedger.start` automatically when a ChatGPT or AUREN session begins.
-- No AUREN-9-owned scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service. Separate ChatGPT scheduled automations are configured (see below), but they do not execute this repository's bootstrap engine.
+- No AUREN-9-owned scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service. The CLI entry point is callable by a host but is not automatically invoked by ChatGPT or GitHub. Separate ChatGPT scheduled automations are configured (see below), but they do not execute this repository's bootstrap engine.
 - No ChatGPT native memory or cross-chat runtime integration.
 - No Google Drive independent backup/restore integration.
 - The SQLite ledger is tamper-evident only through append-only application/trigger constraints; a database owner can still replace the file or alter schema/triggers. It is not cryptographic external immutability.
@@ -106,4 +111,4 @@ Until then, this branch provides a persistent bootstrap/closeout primitive, not 
 - **HOLD**: automatic ChatGPT startup integration, background scheduling, event monitoring, and notifications.
 - **UNSUPPORTED**: claim that AUREN is currently always-on or can act between conversations.
 
-Next action: run the read-only adapter against live PR metadata in a controlled GitHub Actions job, persist only the sanitized snapshot, then wire bootstrap into an actual session entry point. Do not add scheduled execution until the startup path and restore behavior are verified.
+Next action: execute the new CLI against live PR metadata from a controlled host with an externally pinned manifest digest and durable database path. Then verify process-restart recovery and cross-session closeout before considering a scheduler.

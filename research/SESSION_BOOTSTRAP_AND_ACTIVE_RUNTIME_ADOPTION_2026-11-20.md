@@ -81,13 +81,14 @@ Observed on 2026-11-20:
 
 ## 5. What is not yet implemented
 
-- The read-only GitHub adapter now exists, but it has only been tested against synthetic API responses. It has not yet been executed against the live API from the repository runtime or wired into a startup hook.
+- The read-only GitHub adapter now exists and passes synthetic API tests. The repository is private; the current ChatGPT connector session can read it, but does not expose its GitHub credential to the Python/CLI runtime. Therefore the adapter itself has not yet been executed against the live API. A trusted host must provide a narrowly scoped read-only token or run it inside GitHub Actions with the job-scoped `GITHUB_TOKEN`.
+- The GitHub API supports public unauthenticated reads, but this repository is private. The adapter's optional token is therefore operationally required in this repository's current visibility setting. The CLI refuses to start without an externally pinned manifest SHA-256.
 - No startup hook invokes `SessionLedger.start` automatically when a ChatGPT or AUREN session begins.
 - No AUREN-9-owned scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service. The CLI entry point is callable by a host but is not automatically invoked by ChatGPT or GitHub. Separate ChatGPT scheduled automations are configured (see below), but they do not execute this repository's bootstrap engine.
 - No ChatGPT native memory or cross-chat runtime integration.
 - No Google Drive independent backup/restore integration.
 - The SQLite ledger is tamper-evident only through append-only application/trigger constraints; a database owner can still replace the file or alter schema/triggers. It is not cryptographic external immutability.
-- The manifest is intentionally pinned to this dependency branch. It must be reviewed and advanced when the PR stack changes.
+- The development manifest is intentionally pinned to this dependency branch. It must be reviewed and advanced when the PR stack changes. The separate main-branch template is inert until the policy and implementation PR stack is merged and the exact artifact blob SHAs are reverified on `main`.
 
 ## 6. Permission and action boundary
 

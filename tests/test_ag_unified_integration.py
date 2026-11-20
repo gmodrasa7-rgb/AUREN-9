@@ -209,14 +209,19 @@ class UnifiedIntegrationTests(unittest.TestCase):
         self.assertEqual(status, "PENDING")
         self.assertEqual(source_status, "CORRECTED")
 
-    def test_INT_007_missing_or_unsupported_license_cannot_be_promoted(self):
+    def test_INT_007_missing_or_unsupported_license_is_rejected_at_ingestion(self):
         self.init()
-        candidate_id = self.add_stack_candidate(license_value="CC BY-NC-SA 4.0")
-        with self.assertRaises(SystemExit):
-            self.review(candidate_id)
+        result = stackexchange_discover(
+            self.db, "checkpoint", limit=3,
+            request_json=lambda url, timeout: {
+                "items": [self.stack_item(license_value="CC BY-NC-SA 4.0")]
+            },
+        )
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertEqual(result["skipped_items"], 1)
         with self.connect() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM source_candidates").fetchone()[0], 0)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 0)
-            self.assertEqual(con.execute("SELECT review_status FROM source_candidates").fetchone()[0], "PENDING")
 
     def test_INT_008_repeated_acceptance_is_idempotent(self):
         self.init()

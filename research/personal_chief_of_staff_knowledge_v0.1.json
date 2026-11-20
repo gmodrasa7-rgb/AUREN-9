@@ -1,0 +1,510 @@
+{
+  "dataset_id": "AUREN-PCOS-2026-11-20-v0.1",
+  "title": "Personal Chief of Staff / Executive Assistant knowledge candidates",
+  "created_at": "2026-11-20",
+  "status": "RESEARCH_CANDIDATE_NOT_CANONICAL",
+  "compatibility": {
+    "target_schema": "AUREN SQLite schema v3",
+    "direct_sqlite_imported": false,
+    "requires_human_review": true
+  },
+  "sources": [
+    {
+      "source_id": "PCOS-S001",
+      "title": "Chief of Staff Network — Tools and templates for Chiefs of Staff",
+      "url": "https://www.chiefofstaff.network/guides/toolkit",
+      "publisher": "Chief of Staff Network",
+      "source_type": "professional_practice_guide",
+      "published_or_updated": "2026-11-12",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Public toolkit with 40+ free templates; describes six recurring CoS documents and reports a job-posting analysis of 1,819 postings from June–October 2026.",
+      "limitations": [
+        "Publisher-authored; job-posting sample is not a causal outcome study.",
+        "Do not treat role-frequency percentages as effectiveness estimates.",
+        "Public content only; member-only content not accessed."
+      ]
+    },
+    {
+      "source_id": "PCOS-S002",
+      "title": "How a Chief of Staff manages context",
+      "url": "https://www.chiefofstaff.network/guides/chief-of-staff-context-file",
+      "publisher": "Chief of Staff Network",
+      "source_type": "professional_practice_guide",
+      "published_or_updated": "2026-11-12",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Context file, decision log, commitments list, stakeholder notes; Capture-Curate-Direct-Check lifecycle.",
+      "limitations": [
+        "Practitioner guidance, not controlled efficacy evidence.",
+        "Stakeholder notes have privacy risks; sensitive subjective judgements should not be stored."
+      ]
+    },
+    {
+      "source_id": "PCOS-S003",
+      "title": "How to build an operating rhythm",
+      "url": "https://www.chiefofstaff.network/guides/operating-cadence",
+      "publisher": "Chief of Staff Network",
+      "source_type": "professional_practice_guide",
+      "published_or_updated": "2026-11-12",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Annual, quarterly, monthly, weekly and daily/async operating cadence; each forum should have a decision purpose.",
+      "limitations": [
+        "Organization-scale guidance may not transfer unchanged to an individual assistant."
+      ]
+    },
+    {
+      "source_id": "PCOS-S004",
+      "title": "How to brief your CEO",
+      "url": "https://www.chiefofstaff.network/guides/briefing",
+      "publisher": "Chief of Staff Network",
+      "source_type": "professional_practice_guide",
+      "published_or_updated": "2026-11-12",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Meeting briefs, decision memos, pre-reads and daily/weekly digests; ask and recommendation first.",
+      "limitations": [
+        "Word-count and meeting-selection recommendations are practitioner rules, not universal standards."
+      ]
+    },
+    {
+      "source_id": "PCOS-S005",
+      "title": "Chief of Staff Association membership and resources",
+      "url": "https://www.csa.org/membership/",
+      "publisher": "Chief of Staff Association",
+      "source_type": "professional_association",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Global CoS peer network, mentoring, weekly sessions, research, journals and resource library.",
+      "limitations": [
+        "Membership is paid; public page describes USD 4,950 annual pathway. No purchase or member access.",
+        "Framework details not fully independently inspected."
+      ]
+    },
+    {
+      "source_id": "PCOS-S006",
+      "title": "EA How To — public membership description",
+      "url": "https://eahowto.mykajabi.com/",
+      "publisher": "EA How To",
+      "source_type": "professional_community",
+      "accessed_at": "2026-11-20",
+      "status": "ACTIVE",
+      "summary": "Executive Assistant professional network offering resources, best practices, peer advice and webinar replays.",
+      "limitations": [
+        "Actual content, pricing and efficacy not verified in this review.",
+        "No paid membership or private content access."
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "PCOS-C001",
+      "claim_text": "A CoS toolkit can be organized around leadership meeting agenda, decision log, weekly update, executive brief, context file and calendar rules.",
+      "scope": "Public CoS Network toolkit",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E001"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C002",
+      "claim_text": "The CoS Network reports 61% of 1,819 job postings mention operating cadence/OKR/KPI responsibilities.",
+      "scope": "Publisher's sample of postings from June to October 2026",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E002"
+      ],
+      "limitations": [
+        "Not representative of all CoS roles unless sampling method supports that inference.",
+        "Not evidence of causal value or performance."
+      ]
+    },
+    {
+      "claim_id": "PCOS-C003",
+      "claim_text": "Context management can be structured as Capture, Curate, Direct and Check.",
+      "scope": "CoS Network context-management guide",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E003"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C004",
+      "claim_text": "Decision records should preserve the decision, rationale, rejected alternatives, decision owner and revisit trigger.",
+      "scope": "CoS Network decision-log guidance",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E004"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C005",
+      "claim_text": "Commitment tracking should record promisor, recipient, deliverable, due date, status and next action.",
+      "scope": "CoS Network commitments-list guidance",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E005"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C006",
+      "claim_text": "Executive briefs should put the ask and recommendation first, then concise context, stakeholders, risks and next steps.",
+      "scope": "CoS Network briefing guide",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E006"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C007",
+      "claim_text": "A weekly operating update can focus on decisions needed, what moved, upcoming risks and one 1:1 topic.",
+      "scope": "CoS Network toolkit",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E007"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C008",
+      "claim_text": "AUREN's explicit context, decision and commitment records will improve personal-assistant task recall and follow-through compared with unstructured summaries.",
+      "scope": "AUREN-specific performance hypothesis",
+      "epistemic_status": "HYPOTHESIS",
+      "confidence": null,
+      "evidence_refs": [
+        "PCOS-E008"
+      ],
+      "limitations": [
+        "Requires controlled baseline comparison; external practice guidance does not prove AUREN performance gain."
+      ]
+    },
+    {
+      "claim_id": "PCOS-C009",
+      "claim_text": "An executive briefing format with recommendation first will reduce decision latency without increasing factual errors.",
+      "scope": "AUREN-specific performance hypothesis",
+      "epistemic_status": "HYPOTHESIS",
+      "confidence": null,
+      "evidence_refs": [
+        "PCOS-E009"
+      ],
+      "limitations": [
+        "Requires user evaluation with fixed tasks and error measurement."
+      ]
+    },
+    {
+      "claim_id": "PCOS-C010",
+      "claim_text": "CSA offers a global CoS network, weekly sessions, mentoring and a resource library; its public membership pathway is paid.",
+      "scope": "CSA public membership page",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E010"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C011",
+      "claim_text": "EA How To describes a professional EA network with peer advice, resources and webinar replays.",
+      "scope": "EA How To public membership page",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.95,
+      "evidence_refs": [
+        "PCOS-E011"
+      ],
+      "limitations": [
+        "No independent assessment of content quality or outcome."
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "PCOS-E001",
+      "claim_id": "PCOS-C001",
+      "source_id": "PCOS-S001",
+      "direction": "SUPPORTS",
+      "locator": "Toolkit page, 'What's in a Chief of Staff toolkit?'",
+      "excerpt_or_summary": "The page enumerates six recurring documents: leadership agenda, decision log, weekly update, brief, context file and calendar rules.",
+      "method": "direct_public_page_inspection",
+      "limitations": "One publisher's practice framework."
+    },
+    {
+      "evidence_id": "PCOS-E002",
+      "claim_id": "PCOS-C002",
+      "source_id": "PCOS-S001",
+      "direction": "SUPPORTS",
+      "locator": "Toolkit page, 'What Chief of Staff job postings ask for'",
+      "excerpt_or_summary": "Publisher reports 1,819 postings, June–October 2026, with operating cadence/OKR/KPI appearing in 61%.",
+      "method": "publisher_reported_secondary_analysis",
+      "limitations": "Underlying postings dataset and sampling details not independently reproduced."
+    },
+    {
+      "evidence_id": "PCOS-E003",
+      "claim_id": "PCOS-C003",
+      "source_id": "PCOS-S002",
+      "direction": "SUPPORTS",
+      "locator": "Context guide, 'The work runs in four steps'",
+      "excerpt_or_summary": "Capture after hearing; curate weekly; direct relevant context to intended recipients; check returned information against source.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Practitioner recommendation."
+    },
+    {
+      "evidence_id": "PCOS-E004",
+      "claim_id": "PCOS-C004",
+      "source_id": "PCOS-S002",
+      "direction": "SUPPORTS",
+      "locator": "Context guide, 'Template: Decision log'",
+      "excerpt_or_summary": "One-line decision log fields include date, decision, why, options lost, decider, contributors, revisit trigger and link.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Template design; outcome not experimentally measured."
+    },
+    {
+      "evidence_id": "PCOS-E005",
+      "claim_id": "PCOS-C005",
+      "source_id": "PCOS-S002",
+      "direction": "SUPPORTS",
+      "locator": "Context guide, 'Template: Commitments list'",
+      "excerpt_or_summary": "Commitments list records date made, promisor, recipient, what/by when, status and next step.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Template design; outcome not experimentally measured."
+    },
+    {
+      "evidence_id": "PCOS-E006",
+      "claim_id": "PCOS-C006",
+      "source_id": "PCOS-S004",
+      "direction": "SUPPORTS",
+      "locator": "Briefing guide, opening summary and key takeaways",
+      "excerpt_or_summary": "The ask and recommendation should appear first, followed by context, people in room, risks and next steps.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Publisher's recommended format."
+    },
+    {
+      "evidence_id": "PCOS-E007",
+      "claim_id": "PCOS-C007",
+      "source_id": "PCOS-S001",
+      "direction": "SUPPORTS",
+      "locator": "Toolkit page, weekly update description",
+      "excerpt_or_summary": "Weekly update comprises decisions needed, what moved, what's coming with risks and one 1:1 topic.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Professional practice guidance."
+    },
+    {
+      "evidence_id": "PCOS-E008",
+      "claim_id": "PCOS-C008",
+      "source_id": "PCOS-S002",
+      "direction": "QUALIFIES",
+      "locator": "Context guide, rationale for preserving context",
+      "excerpt_or_summary": "The guide argues that written context reduces loss of decision rationale and commitments when people are absent or change roles.",
+      "method": "practitioner_case_and_recommendation",
+      "limitations": "Does not test AUREN or compare structured memory against unstructured summaries."
+    },
+    {
+      "evidence_id": "PCOS-E009",
+      "claim_id": "PCOS-C009",
+      "source_id": "PCOS-S004",
+      "direction": "QUALIFIES",
+      "locator": "Briefing guide, recommendation-first briefing pattern",
+      "excerpt_or_summary": "The guide recommends ask and recommendation in the first two lines.",
+      "method": "practitioner_recommendation",
+      "limitations": "No controlled measurement of AUREN decision latency or factual error rate."
+    },
+    {
+      "evidence_id": "PCOS-E010",
+      "claim_id": "PCOS-C010",
+      "source_id": "PCOS-S005",
+      "direction": "SUPPORTS",
+      "locator": "Membership page, benefits and pricing",
+      "excerpt_or_summary": "The association describes global network, resource library, weekly sessions, mentoring and paid membership.",
+      "method": "direct_public_page_inspection",
+      "limitations": "Marketing claims and membership description; no private content reviewed."
+    },
+    {
+      "evidence_id": "PCOS-E011",
+      "claim_id": "PCOS-C011",
+      "source_id": "PCOS-S006",
+      "direction": "SUPPORTS",
+      "locator": "Public membership description",
+      "excerpt_or_summary": "EA How To describes a professional network with peer support, resources, best practices and webinar replays.",
+      "method": "direct_public_page_inspection",
+      "limitations": "No independent quality or efficacy review."
+    }
+  ],
+  "memory_candidates": [
+    {
+      "memory_id": "PCOS-M001",
+      "memory_type": "PROCEDURAL",
+      "title": "Personal context file lifecycle",
+      "body": "Candidate: maintain explicit current priorities, off-list priorities, preferences, important decisions, owners and vocabulary; update through Capture-Curate-Direct-Check. Distinguish user-confirmed facts from inferred preferences.",
+      "status": "PENDING_REVIEW",
+      "source_refs": [
+        "PCOS-S002"
+      ],
+      "related_claims": [
+        "PCOS-C003"
+      ]
+    },
+    {
+      "memory_id": "PCOS-M002",
+      "memory_type": "PROCEDURAL",
+      "title": "Decision log rules",
+      "body": "Candidate: preserve decision, rationale, rejected alternatives, decision owner, contributors and revisit trigger; never overwrite reversals, append a new decision and link supersession.",
+      "status": "PENDING_REVIEW",
+      "source_refs": [
+        "PCOS-S002"
+      ],
+      "related_claims": [
+        "PCOS-C004"
+      ]
+    },
+    {
+      "memory_id": "PCOS-M003",
+      "memory_type": "PROCEDURAL",
+      "title": "Commitment tracking rules",
+      "body": "Candidate: track promisor, recipient, deliverable, due date, status and next action; validate completion and surface at-risk commitments before deadlines.",
+      "status": "PENDING_REVIEW",
+      "source_refs": [
+        "PCOS-S002"
+      ],
+      "related_claims": [
+        "PCOS-C005"
+      ]
+    },
+    {
+      "memory_id": "PCOS-M004",
+      "memory_type": "PROCEDURAL",
+      "title": "Executive brief structure",
+      "body": "Candidate: lead with ask and recommendation, then facts, alternatives, uncertainty, risks, next steps and required approval.",
+      "status": "PENDING_REVIEW",
+      "source_refs": [
+        "PCOS-S004"
+      ],
+      "related_claims": [
+        "PCOS-C006"
+      ]
+    },
+    {
+      "memory_id": "PCOS-M005",
+      "memory_type": "PROCEDURAL",
+      "title": "Weekly principal update",
+      "body": "Candidate: report decisions needed, actual changes, upcoming 2–4 week risks, at-risk commitments and one key discussion topic.",
+      "status": "PENDING_REVIEW",
+      "source_refs": [
+        "PCOS-S001"
+      ],
+      "related_claims": [
+        "PCOS-C007"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "decision_id": "PCOS-D001",
+      "subject": "Adopt CoS document patterns as AUREN research candidates",
+      "decision": "MODIFY",
+      "rationale": "Directly relevant operating knowledge, but enterprise templates must be adapted to a personal research/family assistant and validated before becoming policy.",
+      "evidence_refs": [
+        "PCOS-E001",
+        "PCOS-E003",
+        "PCOS-E004",
+        "PCOS-E005",
+        "PCOS-E006",
+        "PCOS-E007"
+      ]
+    },
+    {
+      "decision_id": "PCOS-D002",
+      "subject": "Paid CoS/EA community membership",
+      "decision": "HOLD",
+      "rationale": "Public pages establish potential value but membership is paid or private; no subscription or purchase authorized.",
+      "evidence_refs": [
+        "PCOS-E010",
+        "PCOS-E011"
+      ]
+    },
+    {
+      "decision_id": "PCOS-D003",
+      "subject": "Automatic calendar mutation and external outreach",
+      "decision": "HOLD",
+      "rationale": "Practice guidance does not confer user authorization; keep external actions behind explicit permission and existing AUREN authority policy.",
+      "evidence_refs": [
+        "PCOS-E001"
+      ]
+    }
+  ],
+  "evaluations": [
+    {
+      "evaluation_id": "PCOS-EVAL-001",
+      "test_name": "Context retrieval accuracy",
+      "metric": "correct_answer_rate_and_source_link_rate",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-002",
+      "test_name": "Commitment recall",
+      "metric": "miss_rate_false_positive_due_date_error",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-003",
+      "test_name": "Executive brief utility",
+      "metric": "decision_latency_additional_questions_factual_error_rate",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-004",
+      "test_name": "Proactive alert precision",
+      "metric": "useful_alert_rate_unnecessary_interruption_rate",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-005",
+      "test_name": "Memory freshness",
+      "metric": "stale_context_rate_update_propagation_delay",
+      "status": "PLANNED",
+      "baseline_required": true
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "PCOS-T001",
+      "title": "Investigate free EA How To public materials and public CSA reports",
+      "status": "PLANNED",
+      "next_action": "Collect only public pages and record access/licensing boundaries."
+    },
+    {
+      "task_id": "PCOS-T002",
+      "title": "Find Korean-language executive assistant and secretary communities",
+      "status": "PLANNED",
+      "next_action": "Search Korean public professional associations and forums."
+    },
+    {
+      "task_id": "PCOS-T003",
+      "title": "Map K1-K7 against AUREN memory and existing CoS/AG draft work",
+      "status": "PLANNED",
+      "next_action": "Deduplicate against existing PR #31-35 and memory system."
+    },
+    {
+      "task_id": "PCOS-T004",
+      "title": "Design reviewed import into AUREN SQLite v3",
+      "status": "PLANNED",
+      "next_action": "Build or define safe importer; do not insert candidate claims/memories automatically."
+    }
+  ],
+  "epistemic_policy": {
+    "direct_public_page_facts": "OBSERVED",
+    "publisher_reported_analysis": "OBSERVED with explicit publisher/method limitations",
+    "AUREN_transfer_or_performance_expectations": "HYPOTHESIS",
+    "inaccessible_member_material": "UNVERIFIED",
+    "no_automatic_claim_promotion": true,
+    "no_automatic_memory_promotion": true
+  }
+}

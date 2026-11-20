@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "state_version": "2026-11-20.main-template.1",
+  "repository": "gmodrasa7-rgb/AUREN-9",
+  "default_branch": "main",
+  "expected_branch": "main",
+  "required_artifacts": [
+    {
+      "path": "governance/PERMANENT_FIRST_OPERATING_CONSTITUTION_V1.md",
+      "sha": "75d771c47b271f49891bf2499bf12c22d1e8a4e9"
+    },
+    {
+      "path": "governance/PERMANENT_FIRST_TASK_RECORD_TEMPLATE.md",
+      "sha": "0544eec92664dc78217aa36866cae5366d667fdb"
+    }
+  ],
+  "required_pr_stack": [],
+  "recovery_state": {
+    "known_failures": [
+      {"id": "F-BOOT-01", "status": "unresolved", "detail": "Automatic session startup hook not deployed"},
+      {"id": "F-RUNTIME-02", "status": "unresolved", "detail": "AUREN-owned always-on worker/event subscription not deployed"}
+    ],
+    "open_tasks": [
+      {"id": "T-ADAPTER-01", "next": "Run the read-only adapter from a trusted host"},
+      {"id": "T-STORE-02", "next": "Verify durable database backup and restore"},
+      {"id": "T-STARTUP-03", "next": "Connect the entry point to the real session startup lifecycle"}
+    ],
+    "conflicts": []
+  },
+  "require_ci_success": true
+}

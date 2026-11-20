@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "state_version": "2026-11-20.2",
+  "repository": "gmodrasa7-rgb/AUREN-9",
+  "default_branch": "main",
+  "expected_branch": "research/session-bootstrap-recovery-20261120",
+  "expected_base_sha": "60fc569ce9b7fc59709c690f5cfd4be1e1cfe9c2",
+  "current_pr_number": 27,
+  "required_artifacts": [
+    {
+      "path": "governance/PERMANENT_FIRST_OPERATING_CONSTITUTION_V1.md",
+      "sha": "75d771c47b271f49891bf2499bf12c22d1e8a4e9"
+    },
+    {
+      "path": "governance/PERMANENT_FIRST_TASK_RECORD_TEMPLATE.md",
+      "sha": "0544eec92664dc78217aa36866cae5366d667fdb"
+    }
+  ],
+  "required_pr_stack": [
+    {
+      "number": 26,
+      "head_sha": "60fc569ce9b7fc59709c690f5cfd4be1e1cfe9c2",
+      "base_sha": "a8ec51a53de30fc762ae6ea30a6b6082ab4e30f9",
+      "state": "open",
+      "draft": true,
+      "merged": false
+    }
+  ],
+  "recovery_state": {
+    "known_failures": [
+      {"id": "F-BOOT-01", "status": "unresolved", "detail": "No AUREN-owned automatic session startup hook"},
+      {"id": "F-RUNTIME-02", "status": "unresolved", "detail": "No AUREN-owned always-on worker or event subscription"}
+    ],
+    "open_tasks": [
+      {"id": "T-ADAPTER-01", "next": "Connect trusted snapshot adapter to session startup"},
+      {"id": "T-STORE-02", "next": "Add independent backup and restore verification"}
+    ],
+    "conflicts": [],
+    "permissions": {"read": true, "write": false, "execute": false}
+  },
+  "require_ci_success": true
+}

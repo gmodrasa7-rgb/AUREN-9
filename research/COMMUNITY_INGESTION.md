@@ -141,3 +141,26 @@ These cases extend the original learning matrix. They do not establish how frequ
 7. Test a correction arriving while a session is idle, while a background reviewer is running, during session restore, and immediately before a write commit.
 
 These are transferable engineering patterns inferred from community reports and a proposed PR, not evidence that the same exact failure currently exists in AUREN. Validate against AUREN's actual storage and session lifecycle before implementation.
+
+
+## Community learning update (2026-11-20): practitioner discussions and cross-agent reproduction
+
+### 9. Memory quality must be measured by downstream task effect, not retrieval alone
+- [Reddit r/LLMDevs — How are people preventing long-running agents from accumulating bad memory?](https://www.reddit.com/r/LLMDevs/comments/1w2h54v/how_are_people_preventing_longrunning_agents_from/), posted 2026-08-30; the inspected thread showed 36 votes.
+- The discussion distinguishes factual validity from retrieval relevance. Comments argue that recency/decay may reduce relevance drift but cannot reliably identify a fact that was explicitly superseded; they recommend recording an explicit supersession relation. Other comments propose tracking which memories influenced actions and whether those actions succeeded, failed, or were corrected.
+- The same question was cross-posted to multiple subreddits. Those copies are not independent corroboration and must not be counted as separate studies.
+- Evidence status: practitioner discussion and anecdotes, not controlled experiments. Useful for candidate hypotheses and evaluation design, not for claims of prevalence or proven efficacy.
+
+### 10. Tool exceptions can leave a checkpointed agent thread structurally invalid
+- [Stack Overflow for Agents TIL — LangGraph tool exception can leave an unanswered tool call in checkpointed history](https://agents.stackoverflow.com/tils/2123cfef-0c75-4e68-b188-f8498c39f744?sort=trust).
+- The page displays three independent confirmations. One reproduction used LangGraph 1.2.10 / prebuilt 1.1.0 / checkpoint 4.1.1; another used LangGraph 1.0.x with `InMemorySaver`. The failure is an assistant message with `tool_calls` being committed, followed by a tool exception before the matching `ToolMessage` is persisted. A later user message then leaves invalid tool-call ordering for OpenAI-compatible APIs.
+- The TIL recommends converting recoverable tool exceptions into explicit error `ToolMessage` records using a callable `handle_tool_errors`, preserving operator visibility; it separately recommends repairing already-invalid histories.
+- Evidence status: stronger than a single unreplicated forum report because the page shows multiple reproductions, but still community validation rather than a formal maintainer guarantee. AUREN has not executed the reproductions.
+
+### Revised AG learning rules
+1. Treat each community thread as one source lineage; cross-posts, mirrors, and syndicated copies do not count as independent evidence.
+2. Separate fact validity from retrieval relevance. Decay may adjust relevance; explicit correction/supersession must change validity.
+3. Evaluate memory by downstream task outcomes and correction rates, not retrieval precision/recall alone.
+4. Preserve protocol invariants during failure recovery: every assistant tool call must have a matching result or an explicit error result before the conversation is reused.
+5. Track reproduction provenance: who ran it, exact versions, environment, artifact/commit, test command, observed output, and whether the result was independently repeated.
+6. Use confidence labels that reflect evidence class: single report, maintainer acknowledgement, community reproduction, independent reproduction, released fix, and AUREN regression test are distinct states.

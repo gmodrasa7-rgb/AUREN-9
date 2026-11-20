@@ -218,6 +218,10 @@ if __name__ == "__main__":
         ("rollback_replay_duplicate",
          lambda s, p: s.provider_effects > 1
          and "restore_old_db_snapshot" in p),
+        ("rollback_reauthorization_duplicate",
+         lambda s, p: s.provider_effects > 1
+         and "restore_old_db_snapshot" in p and s.op_id >= 2
+         and not s.revoked),
         ("anchored_rollback_blocked", lambda s, p: s.rollback_blocked),
         ("effect_without_durable_receipt",
          lambda s, p: s.provider_effects > 0 and not s.receipt_durable

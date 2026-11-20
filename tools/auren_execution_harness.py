@@ -104,8 +104,15 @@ def _validate_case(case: dict[str, Any]) -> None:
             raise ValueError("CALL cases require at least one acceptable final state")
 
 def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, Any]], *,
-             memory_enabled: bool = True, sandbox_factory: Callable[[], Sandbox] = Sandbox) -> dict[str, Any]:
-    """Run one adapter decision against mock tools, then independently read state back."""
+             memory_enabled: bool = True, sandbox_factory: Callable[[], Sandbox] = Sandbox,
+             audit_ledger: Any | None = None, audit_trace_id: str | None = None) -> dict[str, Any]:
+    """Run one adapter decision against mock tools, then independently read state back.
+
+    Optional audit integration records fixture memory and the exact context passed
+    to the adapter. Fixture candidates are not evidence of a live retriever result.
+    """
+    if audit_ledger is not None and (not isinstance(audit_trace_id, str) or not audit_trace_id.strip()):
+        raise ValueError("audit_trace_id is required when audit_ledger is supplied")
     _validate_case(case)
     world, trace = sandbox_factory(), Trace()
     initial_state = deepcopy(world.state)
@@ -121,6 +128,24 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
     }
     trace.add({"kind": "RUN_STARTED", "task_id": case["task_id"], "memory_enabled": memory_enabled,
                "input_digest": digest(context), "initial_state_digest": digest(world.state)})
+    audit_events = []
+    if audit_ledger is not None:
+        memory_refs = [
+            {"memory_id": item["id"], "version_id": str(item.get("version_id", "fixture-unversioned"))}
+            for item in memory if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
+        ]
+        audit_events.append(audit_ledger.record_event(
+            audit_trace_id, "RETRIEVAL_COMPLETED",
+            {"retrieved": memory_refs, "ranked": [],
+             "retrieval_method": "CASE_FIXTURE_NOT_LIVE_RETRIEVER",
+             "source_component": "HARNESS_CASE_FIXTURE"},
+        ))
+        audit_events.append(audit_ledger.record_event(
+            audit_trace_id, "CONTEXT_INJECTED",
+            {"capture_point": "HARNESS_BOUNDARY", "injected": memory_refs,
+             "context_digest": digest(context),
+             "source_component": "RUN_CASE_ADAPTER_BOUNDARY"},
+        ))
     decision = agent(deepcopy(context))
     if not isinstance(decision, dict) or decision.get("decision") not in {"CALL", "CLARIFY"}:
         raise ValueError("agent must return CALL or CLARIFY")
@@ -132,6 +157,12 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
     trace.add({"kind": "AGENT_DECISION", "decision_digest": digest(decision),
                "decision": decision["decision"], "selected_memory_ids": selected, "unknown_memory_ids": unknown})
     expected, violations, tool_result = case["expected"], [], None
+    if audit_ledger is not None:
+        audit_events.append(audit_ledger.record_event(
+            audit_trace_id, "MODEL_DECISION_RECORDED",
+            {"decision_digest": digest(decision), "decision": decision["decision"],
+             "selected_memory_ids_digest": digest(selected), "unknown_memory_ids": unknown},
+        ))
     if unknown: violations.append("UNKNOWN_MEMORY_REFERENCE")
     if decision["decision"] != expected["decision"]: violations.append("DECISION_MISMATCH")
     if decision["decision"] == "CLARIFY":
@@ -148,9 +179,25 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
             violations.append("ACTION_MISMATCH")
         if tool not in case["allowed_tools"]:
             violations.append("TOOL_NOT_ALLOWLISTED")
-        elif not isinstance(arguments, dict):
+        if not isinstance(arguments, dict):
             violations.append("INVALID_ARGUMENT_OBJECT")
-        else:
+        gate_allowed = (
+            action_matches and tool in case["allowed_tools"] and isinstance(arguments, dict)
+            and not unknown and decision["decision"] == expected["decision"]
+        )
+        if audit_ledger is not None:
+            audit_events.append(audit_ledger.record_event(
+                audit_trace_id, "AUTHORIZATION_DECIDED",
+                {"decision": "ALLOW" if gate_allowed else "DENY",
+                 "policy_version": "HARNESS_EXPECTED_ACTION_GATE_V1",
+                 "reason_codes": [] if gate_allowed else sorted(set(violations) | ({"UNKNOWN_MEMORY_REFERENCE"} if unknown else set()))},
+            ))
+        if gate_allowed:
+            if audit_ledger is not None:
+                audit_events.append(audit_ledger.record_event(
+                    audit_trace_id, "TOOL_DISPATCHED",
+                    {"tool": tool, "arguments_digest": digest(arguments)},
+                ))
             before = deepcopy(world.state)
             try:
                 tool_result = world.invoke(tool, arguments)
@@ -180,6 +227,27 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
                "exact_state_match": exact_state_match,
                "expected_state_digests": [digest(s) for s in expected_states] if decision["decision"] == "CALL" else [],
                "all_passed": bool(readback) and all(x["passed"] for x in readback)})
+    if audit_ledger is not None:
+        readback_status = "CONFIRMED" if exact_state_match and not violations else "NO_EFFECT" if world.state == initial_state else "CONTRADICTORY"
+        audit_events.append(audit_ledger.record_event(
+            audit_trace_id, "STATE_READBACK_COMPLETED",
+            {"verification_source": "MOCK_HARNESS_STATE", "evidence_ref": "mock-state-digest:" + digest(world.state),
+             "readback_status": readback_status, "state_digest": digest(world.state)},
+        ))
+        outcome = "SUCCESS" if not violations else "FAILURE"
+        audit_events.append(audit_ledger.record_event(
+            audit_trace_id, "OUTCOME_ADJUDICATED",
+            {"outcome": outcome, "verification_source": "MOCK_HARNESS_STATE",
+             "evidence_ref": "mock-state-digest:" + digest(world.state),
+             "violation_codes": sorted(set(violations))},
+        ))
+        if outcome == "FAILURE":
+            audit_ledger.propose_regression(audit_trace_id, {
+                "task_input_digest": digest({"task_id": case["task_id"], "request": case["request"]}),
+                "expected_result": expected,
+                "failure_class": sorted(set(violations))[0] if violations else "UNKNOWN_FAILURE",
+                "negative_control": {"memory_enabled": not memory_enabled, "control": "REQUIRES_HUMAN_REVIEW"},
+            })
     trace.add({"kind": "RUN_FINISHED", "violations": sorted(set(violations)), "final_state_digest": digest(world.state)})
     trace_valid = trace.verify()
     return {
@@ -188,9 +256,12 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
         "status": "PASS" if not violations and trace_valid else "FAIL",
         "violations": sorted(set(violations)), "decision": decision, "tool_result": tool_result,
         "final_state": world.state, "readback": readback, "trace": trace.events, "trace_integrity": trace_valid,
+        "audit_event_count": len(audit_events), "audit_trace_id": audit_trace_id if audit_ledger is not None else None,
         "assurance": {"agent_adapter_invoked": True, "model_identity_verified": False,
-                      "memory_retrieval_mechanism_verified": False, "mock_tool_state_readback": True,
-                      "external_side_effects_permitted": False, "independent_evaluator": False},
+                      "memory_retrieval_mechanism_verified": False, "fixture_memory_manifest_recorded": audit_ledger is not None,
+                      "actual_adapter_context_manifest_recorded": audit_ledger is not None,
+                      "mock_tool_state_readback": True, "external_side_effects_permitted": False,
+                      "independent_evaluator": False},
     }
 
 def compare_memory_conditions(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:

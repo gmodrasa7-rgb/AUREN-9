@@ -113,7 +113,7 @@ class UnifiedIntegrationTests(unittest.TestCase):
 
     def test_INT_002_v3_upgrade_preserves_existing_rows_and_is_idempotent(self):
         schema = SCHEMA.read_text(encoding="utf-8")
-        marker = "\\nCREATE TABLE IF NOT EXISTS candidate_promotions"
+        marker = "\nCREATE TABLE IF NOT EXISTS candidate_promotions"
         self.assertIn(marker, schema)
         with self.connect() as con:
             con.executescript(schema.split(marker, 1)[0])

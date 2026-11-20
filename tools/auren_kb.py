@@ -74,7 +74,7 @@ def adjudicate(a):
     print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'source_count':active_source_count,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
-        rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?"ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()
+        rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 def review_adjudication(a):
     with connect(a.db) as con:

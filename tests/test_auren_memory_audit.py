@@ -84,11 +84,26 @@ class MemoryAuditTests(unittest.TestCase):
             })
         self.ledger.record_event(self.trace, "AUTHORIZATION_DECIDED", {
             "decision": "ALLOW", "policy_version": "policy-v1",
+            "tool": "create_task", "arguments_digest": "sha256:args",
         })
         event = self.ledger.record_event(self.trace, "TOOL_DISPATCHED", {
             "tool": "create_task", "arguments_digest": "sha256:args",
         })
         self.assertEqual(event["event_type"], "TOOL_DISPATCHED")
+
+    def test_tool_dispatch_rejects_authorized_argument_mismatch(self):
+        self.ledger.record_event(self.trace, "AUTHORIZATION_DECIDED", {
+            "decision": "ALLOW", "policy_version": "policy-v1",
+            "tool": "create_task", "arguments_digest": "sha256:approved",
+        })
+        with self.assertRaises(PermissionError):
+            self.ledger.record_event(self.trace, "TOOL_DISPATCHED", {
+                "tool": "create_task", "arguments_digest": "sha256:changed",
+            })
+        with self.assertRaises(PermissionError):
+            self.ledger.record_event(self.trace, "TOOL_DISPATCHED", {
+                "tool": "draft_email", "arguments_digest": "sha256:approved",
+            })
 
     def test_trace_hash_chain_verifies(self):
         self._retrieval()

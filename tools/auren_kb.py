@@ -170,9 +170,20 @@ def adjudicate(a):
     with connect(a.db) as con:
         claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
-        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
-        # Only active sources contribute to the proposed directional tally. Non-active evidence remains visible as a limitation.
-        active=[r for r in rows if r['source_status']=='ACTIVE']
+        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.source_id,s.title,s.status AS source_status,s.source_type,s.content_hash FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
+        # Candidate-backed sources count only while their exact reviewed revision remains ACCEPTED.
+        promotions=con.execute('''SELECT cp.source_id,cp.revision_hash,sc.review_status,sc.raw_json,sc.abstract
+            FROM candidate_promotions cp JOIN source_candidates sc ON sc.candidate_id=cp.candidate_id''').fetchall()
+        promoted_source_ids={r['source_id'] for r in promotions}
+        valid_source_ids=set()
+        for promotion in promotions:
+            if promotion['review_status']=='ACCEPTED' and _candidate_revision_hash(promotion)==promotion['revision_hash']:
+                source=con.execute('SELECT content_hash,status FROM sources WHERE source_id=?',(promotion['source_id'],)).fetchone()
+                if source and source['status']=='ACTIVE' and source['content_hash']==promotion['revision_hash']:
+                    valid_source_ids.add(promotion['source_id'])
+        # Manual sources without a candidate-promotion record retain the existing ACTIVE rule.
+        active=[r for r in rows if r['source_status']=='ACTIVE' and
+            (r['source_id'] not in promoted_source_ids or r['source_id'] in valid_source_ids)]
         s=sum(r['direction']=='SUPPORTS' for r in active)
         c=sum(r['direction']=='CONTRADICTS' for r in active)
         q=sum(r['direction']=='QUALIFIES' for r in active)
@@ -183,6 +194,7 @@ def adjudicate(a):
         else: verdict='INSUFFICIENT'
         limitations=[]
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
+        if any(r['source_status']=='ACTIVE' and r['source_id'] in promoted_source_ids and r['source_id'] not in valid_source_ids for r in rows): limitations.append('Some candidate-backed sources have an unaccepted or changed revision and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
         if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')

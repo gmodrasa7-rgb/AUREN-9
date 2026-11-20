@@ -68,7 +68,7 @@ Observed on 2026-11-20:
 - The repository's default-branch automation README says scheduled discovery and hosted/background service are not implemented.
 - The default-branch test workflow is triggered by push to main, pull request to main, or manual dispatch; it has no `schedule` trigger.
 - The PR branch workflow also runs tests on pull requests; this is CI, not a persistent personal-assistant worker.
-- PR #27 CI run 44672003114 completed successfully: 177 total unit tests, including 17 new bootstrap/recovery tests. This verifies the synthetic module only; it does not verify a live adapter or cross-session AUREN runtime.
+- Latest PR #27 CI run 44672742366 completed successfully: 193 total unit tests. This includes the bootstrap ledger, GitHub adapter, pinned-manifest entry point, and regression cases. The adapter is still only tested against synthetic HTTP responses; it does not verify live private-repository execution or cross-session AUREN runtime.
 
 
 ### Separate ChatGPT scheduled automation status (verified 2026-11-20)

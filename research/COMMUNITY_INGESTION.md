@@ -164,3 +164,33 @@ These are transferable engineering patterns inferred from community reports and 
 4. Preserve protocol invariants during failure recovery: every assistant tool call must have a matching result or an explicit error result before the conversation is reused.
 5. Track reproduction provenance: who ran it, exact versions, environment, artifact/commit, test command, observed output, and whether the result was independently repeated.
 6. Use confidence labels that reflect evidence class: single report, maintainer acknowledgement, community reproduction, independent reproduction, released fix, and AUREN regression test are distinct states.
+
+
+## Source access feasibility review (2026-11-20)
+
+This section is a connector-selection assessment, not authorization to access or persist any platform's data.
+
+### GitHub REST API — current connector
+- Official rate-limit documentation states unauthenticated REST requests have a primary limit of 60 requests/hour per originating IP, while search endpoints have stricter limits; GitHub's search documentation states 10 requests/minute for unauthenticated search.
+- The current collector makes one bounded search request per run and caps results at 10. It does not poll autonomously. A future scheduler must serialize requests, inspect rate-limit headers, honor `Retry-After` / reset times, and stop rather than retry aggressively.
+- Sources: [GitHub REST API rate limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [GitHub search REST rate limits](https://github.com/github/docs/blob/main/content/rest/search/search.md), [GitHub REST best practices](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).
+
+### Stack Exchange API — preferred next connector candidate
+- Official API v2.3 supports question search and advanced search; the search methods allow filters such as query text, tags, accepted-answer state, and answer count.
+- The documented default daily quota is 10,000 requests; anonymous paging is capped at page 25 and the maximum page size is 100. Responses expose `quota_remaining`, `backoff`, and `has_more`.
+- The API asks clients not to repeat semantically identical requests more than once per minute. If a response supplies `backoff`, the client must wait that many seconds before calling the same method again.
+- Design implication: a Stack Exchange connector can be read-only, low-frequency, and bounded; persist question/answer IDs, canonical URLs, timestamps, tags, accepted-answer metadata, revision history, and attribution/license metadata where available. Respect API backoff and pagination rather than assuming the first page is exhaustive.
+- Sources: [Stack Exchange API v2.3](https://api.stackexchange.com/docs), [advanced search](https://api.stackexchange.com/docs/advanced-search), [throttles](https://api.stackexchange.com/docs/throttle), [common response wrapper](https://api.stackexchange.com/docs/wrapper).
+
+### Reddit Data API — HOLD pending explicit access and retention design
+- Reddit's current Responsible Builder Policy (updated 2026-10-05) says explicit approval is required before accessing Reddit data through its API. The Data API Wiki also says OAuth registration is required and unidentified traffic may be throttled or blocked.
+- The published free-access limit is 100 queries/minute per OAuth client ID, but quota is not the main blocker.
+- Reddit requires removal of stored user content when posts/comments are deleted and recommends routinely deleting stored user data/content within 48 hours. Its Data API Terms prohibit using user content to train an AI/ML model without explicit rightsholder consent; commercial use or research beyond permitted access may require a separate agreement.
+- Design implication: do not build or run a Reddit ingestion connector yet. First obtain explicit access approval and design deletion propagation, retention expiry, attribution, and purpose limitation. AUREN's durable research archive is not compatible with blindly retaining raw Reddit post/comment text.
+- Sources: [Reddit Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy), [Reddit Data API Wiki](https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki), [Reddit Data API Terms](https://redditinc.com/policies/data-api-terms), [Accessing Reddit Data](https://support.reddithelp.com/hc/en-us/articles/14945211791892-Developer-Platform-Accessing-Reddit-Data).
+
+### Connector priority decision
+- **KEEP:** GitHub Issues as the first bounded connector.
+- **NEXT CANDIDATE:** Stack Exchange read-only connector, after a separate schema/license/attribution review and fixture tests.
+- **HOLD:** Reddit API ingestion until explicit approval and deletion/retention compliance are solved.
+- **NOT APPROVED:** scraping forums or bypassing platform authentication/rate limits. Search-engine discovery can inform research, but it is not a blanket permission to persist platform content.

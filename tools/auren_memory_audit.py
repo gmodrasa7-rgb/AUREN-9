@@ -10,6 +10,7 @@ import json
 import math
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -124,11 +125,19 @@ class MemoryAuditLedger:
                 BEFORE DELETE ON regression_reviews BEGIN SELECT RAISE(ABORT,'regression reviews are append-only'); END;
             """)
 
+    @contextmanager
     def _connect(self):
         con = sqlite3.connect(self.path, timeout=20)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
-        return con
+        try:
+            yield con
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
 
     def record_event(self, trace_id: str, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         _nonempty(trace_id, "trace_id")
@@ -187,6 +196,20 @@ class MemoryAuditLedger:
         elif event_type == "STATE_READBACK_COMPLETED":
             _nonempty(clean.get("verification_source"), "verification_source")
             _nonempty(clean.get("evidence_ref"), "evidence_ref")
+            if clean["verification_source"] == "MODEL_SELF_REPORT":
+                raise ValueError("model self-report cannot verify state")
+            if clean.get("readback_status") not in {"CONFIRMED", "NO_EFFECT", "UNAVAILABLE", "CONTRADICTORY"}:
+                raise ValueError("readback_status must be CONFIRMED, NO_EFFECT, UNAVAILABLE, or CONTRADICTORY")
+        elif event_type == "TOOL_DISPATCHED":
+            authorizations = self.events(trace_id, "AUTHORIZATION_DECIDED")
+            if not authorizations or authorizations[-1]["payload"]["decision"] != "ALLOW":
+                raise PermissionError("tool dispatch requires a preceding ALLOW authorization")
+        elif event_type == "OUTCOME_ADJUDICATED":
+            readbacks = self.events(trace_id, "STATE_READBACK_COMPLETED")
+            if not readbacks:
+                raise ValueError("outcome adjudication requires a preceding state read-back event")
+            if readbacks[-1]["payload"]["verification_source"] != clean.get("verification_source"):
+                raise ValueError("outcome verification source must match the latest read-back")
 
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
@@ -265,6 +288,13 @@ class MemoryAuditLedger:
                 ).fetchone()
             if not target:
                 raise ValueError("superseding version must exist first")
+        with self._connect() as con:
+            duplicate = con.execute(
+                "SELECT 1 FROM memory_lifecycle_events WHERE memory_id=? AND version_id=? AND action='CREATED'",
+                (memory_id, version_id),
+            ).fetchone()
+            if action == "CREATED" and duplicate:
+                raise ValueError("memory version already exists; versions are immutable")
         event_id = "mem_" + uuid.uuid4().hex
         with self._connect() as con:
             con.execute(

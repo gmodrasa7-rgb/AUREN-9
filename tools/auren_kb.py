@@ -174,13 +174,19 @@ def adjudicate(a):
         # Candidate-backed sources count only while their exact reviewed revision remains ACCEPTED.
         promotions=con.execute('''SELECT cp.source_id,cp.revision_hash,sc.review_status,sc.raw_json,sc.abstract
             FROM candidate_promotions cp JOIN source_candidates sc ON sc.candidate_id=cp.candidate_id''').fetchall()
-        promoted_source_ids={r['source_id'] for r in promotions}
-        valid_source_ids=set()
+        promotion_groups={}
         for promotion in promotions:
-            if promotion['review_status']=='ACCEPTED' and _candidate_revision_hash(promotion)==promotion['revision_hash']:
-                source=con.execute('SELECT content_hash,status FROM sources WHERE source_id=?',(promotion['source_id'],)).fetchone()
-                if source and source['status']=='ACTIVE' and source['content_hash']==promotion['revision_hash']:
-                    valid_source_ids.add(promotion['source_id'])
+            promotion_groups.setdefault(promotion['source_id'],[]).append(promotion)
+        promoted_source_ids=set(promotion_groups)
+        valid_source_ids=set()
+        for source_id,group in promotion_groups.items():
+            source=con.execute('SELECT content_hash,status FROM sources WHERE source_id=?',(source_id,)).fetchone()
+            if source and source['status']=='ACTIVE' and source['content_hash'] and all(
+                p['review_status']=='ACCEPTED' and
+                _candidate_revision_hash(p)==p['revision_hash']==source['content_hash']
+                for p in group
+            ):
+                valid_source_ids.add(source_id)
         # Manual sources without a candidate-promotion record retain the existing ACTIVE rule.
         active=[r for r in rows if r['source_status']=='ACTIVE' and
             (r['source_id'] not in promoted_source_ids or r['source_id'] in valid_source_ids)]

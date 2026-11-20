@@ -85,6 +85,18 @@ class BootstrapValidationTests(unittest.TestCase):
         snapshot["pull_requests"][0]["head_sha"] = "moved"
         self.assertIn("PR_DRIFT:26:head_sha", validate_bootstrap(manifest, snapshot))
 
+    def test_write_or_execute_permission_blocks_bootstrap(self):
+        manifest, snapshot = fixture()
+        snapshot["permissions"]["write"] = True
+        self.assertIn("BOOTSTRAP_PERMISSION_EXCEEDS_READ_ONLY",
+                      validate_bootstrap(manifest, snapshot))
+
+    def test_missing_read_permission_blocks_bootstrap(self):
+        manifest, snapshot = fixture()
+        snapshot["permissions"]["read"] = False
+        self.assertIn("BOOTSTRAP_READ_PERMISSION_UNCONFIRMED",
+                      validate_bootstrap(manifest, snapshot))
+
     def test_invalid_manifest_raises(self):
         with self.assertRaises(ValueError):
             validate_bootstrap({"schema_version": "old"}, {})

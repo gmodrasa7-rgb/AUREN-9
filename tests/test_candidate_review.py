@@ -179,6 +179,15 @@ class CandidateReviewTests(unittest.TestCase):
             "https://stackoverflow.com/questions/17/checkpoint".encode()
         ).hexdigest()[:20])
 
+    def test_missing_full_body_hash_cannot_be_promoted(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute("UPDATE source_candidates SET raw_json='{}' WHERE candidate_id='cand-1'")
+        with self.assertRaises(SystemExit):
+            self.review()
+        with sqlite3.connect(self.db) as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 0)
+            self.assertEqual(con.execute("SELECT review_status FROM source_candidates").fetchone()[0], "PENDING")
+
     def test_reason_is_required(self):
         with self.assertRaises(SystemExit):
             self.review(reason="   ")

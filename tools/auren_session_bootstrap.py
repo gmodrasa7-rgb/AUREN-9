@@ -239,7 +239,15 @@ class SessionLedger:
                                 if failure not in closeout["preserved_failures"]]
             if missing_failures:
                 raise PermissionError("closeout omitted known failures")
-            if snapshot.get("open_tasks") and not closeout["next_actions"]:
+            open_tasks = snapshot.get("open_tasks", [])
+            required_task_ids = set()
+            for task in open_tasks:
+                if not isinstance(task, dict) or not isinstance(task.get("id"), str) or not task["id"]:
+                    raise PermissionError("every recovered open task needs a stable id")
+                required_task_ids.add(task["id"])
+            if not required_task_ids.issubset(set(statuses)):
+                raise PermissionError("closeout must classify every recovered open task")
+            if open_tasks and not closeout["next_actions"]:
                 raise PermissionError("open tasks require explicit next_actions")
             closed = [e for e in events if e["event_type"] == "SESSION_CLOSED"]
             if closed:

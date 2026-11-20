@@ -105,3 +105,39 @@ A duplicate repository/issue key is not assumed to mean immutable content. On an
 6. Keep the outcome states separate: REPORTED, REPRODUCED_BY_AUREN, MAINTAINER_CONFIRMED, FIX_MERGED, RELEASED, and VERIFIED_IN_TARGET_VERSION. Do not infer one state from another.
 
 These cases extend the original learning matrix. They do not establish how frequently these failures occur across agent frameworks, nor do they prove that AUREN currently exhibits them.
+
+
+## Community learning update (2026-11-20): long-lived memory freshness and concurrent writers
+
+### 7. Long-lived sessions can reason from a frozen memory snapshot
+- [Hermes Agent #66025 — Memory prompt gets stale during long-running desktop sessions](https://github.com/NousResearch/hermes-agent/issues/66025), opened 2026-07-17, updated 2026-11-20, open.
+- The reporter describes native `MEMORY.md` / `USER.md` content injected into the system prompt at session creation. Edits made by another session or by the user do not reach an already-running session; the prompt snapshot has no invalidation signal. Issue comments describe a proposed notify + delta-pull design: persist a digest/version for the delivered snapshot, record changes, and notify the session on its next real user turn so it can load the current bounded delta without polling.
+- Related [PR #121539](https://github.com/NousResearch/hermes-agent/pull/121539) is open and proposes one-shot refresh delivery through the existing user-turn sidecar while preserving the frozen system prompt. Its description reports 102 targeted tests passing; this is PR-author-reported validation, not a released or independently verified fix.
+- Evidence status: issue report and discussion are directly inspected; AUREN has not reproduced the stale-session behavior in Hermes.
+
+### 8. Background review can write from a stale snapshot
+- [Hermes Agent #9055 — Background review can write stale memory/skill updates without live-state guard](https://github.com/NousResearch/hermes-agent/issues/9055), opened 2026-04-13, updated 2026-10-17, remains open in the inspected issue record.
+- The report describes a background reviewer forked from an earlier conversation snapshot that writes to shared memory/skill stores after foreground or concurrent work has changed the live state.
+- Related [PR #39806](https://github.com/NousResearch/hermes-agent/pull/39806) is closed and its description says it adds a fail-closed guard for same-parent-session drift, including batched memory writes. The PR explicitly excludes cross-session, cron, and sibling-review writers. Because the issue record remains open and the PR scopes out those cross-writer cases, do not mark the broader race as solved.
+- Evidence status: issue, discussion, and PR description inspected. The PR's test results and scope are author-reported; AUREN has not checked out or executed the patch.
+
+### Competing design approaches and AUREN implications
+
+| Approach | Benefit | Failure boundary / cost | AUREN evaluation candidate |
+|---|---|---|---|
+| Pull on agent initiative | Simple; no event infrastructure | Fails if the agent does not remember to check | Do not rely on this as the only freshness mechanism |
+| Poll on a timer | Detects changes without user-turn coupling | Repeated cost/latency; idle overhead; race windows | Avoid unless a concrete freshness SLA requires it |
+| Notify on next genuine user turn + bounded delta pull | No idle polling; agent receives a freshness signal even if it did not initiate the check | Requires durable version/digest, sidecar replay semantics, and safe delta construction | Strong candidate for long-lived AUREN sessions |
+| Optimistic concurrency / compare-and-swap on writes | Rejects stale background writes | Needs a canonical revision token and conflict handling across every writer | Candidate for memory, skills, and mutable policy writes |
+| Store-level lock or transaction | Serializes concurrent mutations | Lock scope, deadlock, and cross-process coordination complexity | Consider only where atomic multi-record updates are required |
+
+### New AUREN invariants to test
+1. Distinguish canonical current memory from prompt-injected snapshots; a snapshot is a cache, not the authority for mutable facts.
+2. Give each delivered memory snapshot a monotonic revision or content digest and record which revision each session has actually received.
+3. When memory changes, deliver a bounded freshness notice on the next genuine user turn; do not depend solely on the agent choosing to call a read tool.
+4. Before a background write, compare the revision it read with the current target revision. If they differ, reject or stage a conflict; never silently overwrite newer state.
+5. Scope concurrency guarantees explicitly: same-session, cross-session, cron, and background-review writers are separate test dimensions.
+6. Keep prompt-cache stability and memory freshness as separate constraints. A refresh mechanism should not silently mutate the canonical startup prompt if that breaks cache/replay invariants.
+7. Test a correction arriving while a session is idle, while a background reviewer is running, during session restore, and immediately before a write commit.
+
+These are transferable engineering patterns inferred from community reports and a proposed PR, not evidence that the same exact failure currently exists in AUREN. Validate against AUREN's actual storage and session lifecycle before implementation.

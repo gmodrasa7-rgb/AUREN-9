@@ -165,6 +165,16 @@ class CandidateReviewTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.review()
 
+    def test_explicit_accept_can_reaffirm_a_corrected_source(self):
+        first = self.review()
+        with sqlite3.connect(self.db) as con:
+            con.execute("UPDATE sources SET status='CORRECTED'")
+        second = self.review()
+        self.assertFalse(first["idempotent"])
+        self.assertFalse(second["idempotent"])
+        with sqlite3.connect(self.db) as con:
+            self.assertEqual(con.execute("SELECT status FROM sources").fetchone()[0], "ACTIVE")
+
     def test_same_canonical_url_reuses_existing_source(self):
         self.review()
         self.insert_candidate(

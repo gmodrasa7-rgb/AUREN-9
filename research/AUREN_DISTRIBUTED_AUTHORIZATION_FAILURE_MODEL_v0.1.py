@@ -21,6 +21,8 @@ class State:
     prechecked: bool = False
     dispatch_committed: bool = False
     dispatch_before_revoke: bool = False
+    request_sent: bool = False
+    request_sent_before_revoke: bool = False
     op_id: int = 0
     next_op_id: int = 1
     provider_effects: int = 0
@@ -43,11 +45,11 @@ def successors(state):
         if next_state is not None and next_state != state:
             out.append((action, next_state))
 
-    # Safe candidate: authorization consumption, outbox creation, and dispatch
-    # commitment share one linearization/transaction boundary.
+    # Authorization consumption and durable outbox creation share one
+    # abstract transaction/linearization boundary.
     if (not state.consumed and not state.revoked
             and not state.rollback_blocked):
-        add("atomic_authorize_outbox_dispatch_commit", replace(
+        add("atomic_authorize_and_persist_outbox", replace(
             state, consumed=True, outbox=True, dispatch_committed=True,
             dispatch_before_revoke=True, op_id=state.next_op_id,
             next_op_id=state.next_op_id + 1, db_epoch=1))
@@ -59,16 +61,26 @@ def successors(state):
             and not state.dispatch_committed):
         add("unsafe_dispatch_after_revoke", replace(
             state, dispatch_committed=True, dispatch_before_revoke=False,
+            request_sent=True, request_sent_before_revoke=False,
             op_id=state.next_op_id, next_op_id=state.next_op_id + 1,
             provider_effects=min(2, state.provider_effects + 1)))
 
     if not state.revoked:
         add("revoke", replace(state, revoked=True))
 
-    # Outbox relay is at-least-once: a lost response can cause another send.
+    # Safe relay: revalidate revocation/fencing immediately before sending.
     if (state.outbox and not state.request_inflight
+            and not state.receipt_durable and not state.revoked):
+        add("fenced_relay_send", replace(
+            state, request_sent=True, request_sent_before_revoke=True,
+            request_inflight=True))
+
+    # Unsafe mutant: stale worker sends an old outbox item after revocation.
+    if (state.outbox and state.revoked and not state.request_inflight
             and not state.receipt_durable):
-        add("relay_send", replace(state, request_inflight=True))
+        add("unsafe_stale_relay_send_after_revoke", replace(
+            state, request_sent=True, request_sent_before_revoke=False,
+            request_inflight=True))
 
     if state.request_inflight:
         if (state.provider_seen_op_id == state.op_id
@@ -94,12 +106,13 @@ def successors(state):
         add("write_independent_checkpoint",
             replace(state, checkpoint_epoch=state.db_epoch))
 
-    # Restore an older local DB snapshot. Provider state and the external
+    # Restore an older local DB snapshot; provider state and the external
     # checkpoint intentionally remain outside the restored DB snapshot.
     if state.db_epoch == 1:
         add("restore_old_db_snapshot", replace(
             state, consumed=False, outbox=False, dispatch_committed=False,
-            dispatch_before_revoke=False, op_id=0, db_epoch=0,
+            dispatch_before_revoke=False, request_sent=False,
+            request_sent_before_revoke=False, op_id=0, db_epoch=0,
             receipt_durable=False, readback=-1, final="NONE"))
 
     if (state.db_epoch < state.checkpoint_epoch
@@ -114,7 +127,7 @@ def successors(state):
             readback_independent=True,
             final=("VERIFIED_SUCCESS" if state.provider_effects == 1
                    else "DUPLICATE_EFFECT")))
-        # Unsafe mutant: query is not independent from provider receipt/domain.
+        # Unsafe mutant: the second query shares the original failure domain.
         add("correlated_readback_mutant", replace(
             state, readback=state.provider_effects,
             readback_independent=False,
@@ -127,7 +140,9 @@ def successors(state):
 def invariant_errors(state):
     errors = []
     if state.dispatch_committed and not state.dispatch_before_revoke:
-        errors.append("dispatch_committed_after_revoke")
+        errors.append("authorization_dispatch_commit_after_revoke")
+    if state.request_sent and not state.request_sent_before_revoke:
+        errors.append("provider_request_sent_after_revoke")
     if state.provider_effects > 1:
         errors.append("duplicate_provider_effect")
     if state.final == "VERIFIED_SUCCESS" and not (
@@ -195,11 +210,15 @@ if __name__ == "__main__":
         print(f"COUNTEREXAMPLE.{error}=" + " -> ".join(trace))
 
     scenarios = [
+        ("revoke_before_relay_blocks",
+         lambda s, p: s.revoked and s.outbox and not s.request_sent),
+        ("revoke_after_send_inflight",
+         lambda s, p: s.revoked and s.request_sent_before_revoke
+         and s.request_inflight),
         ("rollback_replay_duplicate",
          lambda s, p: s.provider_effects > 1
          and "restore_old_db_snapshot" in p),
-        ("anchored_rollback_blocked",
-         lambda s, p: s.rollback_blocked),
+        ("anchored_rollback_blocked", lambda s, p: s.rollback_blocked),
         ("effect_without_durable_receipt",
          lambda s, p: s.provider_effects > 0 and not s.receipt_durable
          and s.readback < 0),

@@ -212,6 +212,8 @@ class TemporalMemoryLedger:
                 raise KeyError("fact not found")
             if row["origin_class"] not in TRUSTED_ORIGINS:
                 raise ValueError("quarantined facts cannot be retracted as trusted facts")
+            if when < row["recorded_at"]:
+                raise ValueError("retraction cannot precede the recorded fact")
             if con.execute(
                 "SELECT 1 FROM fact_events WHERE fact_id=? AND event_type='RETRACTED'",
                 (identifier,),
@@ -242,29 +244,30 @@ class TemporalMemoryLedger:
         }
 
     def query(
-        self, *, owner: str, fact_key: str, as_of: str,
+        self, *, owner: str, fact_key: str, valid_at: str, known_at: str,
     ) -> dict[str, Any]:
         owner = _text(owner, "owner")
         key = _text(fact_key, "fact_key")
-        moment = _timestamp(as_of, "as_of")
+        valid_moment = _timestamp(valid_at, "valid_at")
+        known_moment = _timestamp(known_at, "known_at")
         with self._connect() as con:
             rows = con.execute(
                 """SELECT * FROM facts
-                   WHERE owner=? AND fact_key=? AND observed_at<=?
+                   WHERE owner=? AND fact_key=? AND observed_at<=? AND recorded_at<=?
                      AND origin_class IN ('owner','agent')
                    ORDER BY observed_at DESC,recorded_at DESC,fact_id DESC""",
-                (owner, key, moment),
+                (owner, key, valid_moment, known_moment),
             ).fetchall()
             if not rows:
                 quarantined = con.execute(
                     """SELECT COUNT(*) AS n FROM facts
-                       WHERE owner=? AND fact_key=? AND observed_at<=?
+                       WHERE owner=? AND fact_key=? AND observed_at<=? AND recorded_at<=?
                          AND origin_class IN ('untrusted','system')""",
-                    (owner, key, moment),
+                    (owner, key, valid_moment, known_moment),
                 ).fetchone()["n"]
                 return {
                     "status": "ABSTAIN_UNTRUSTED_ONLY" if quarantined else "ABSTAIN_NOT_FOUND",
-                    "fact": None, "candidates": [], "as_of": moment,
+                    "fact": None, "candidates": [], "valid_at": valid_moment, "known_at": known_moment,
                 }
             newest_time = rows[0]["observed_at"]
             newest = [row for row in rows if row["observed_at"] == newest_time]
@@ -273,21 +276,24 @@ class TemporalMemoryLedger:
                 return {
                     "status": "CONFLICT", "fact": None,
                     "candidates": [self._public_fact(row) for row in newest],
-                    "as_of": moment,
+                    "valid_at": valid_moment, "known_at": known_moment,
                 }
             chosen = newest[0]
             retracted = con.execute(
-                "SELECT 1 FROM fact_events WHERE fact_id=? AND event_type='RETRACTED'",
-                (chosen["fact_id"],),
+                """SELECT 1 FROM fact_events
+                   WHERE fact_id=? AND event_type='RETRACTED' AND occurred_at<=?""",
+                (chosen["fact_id"], known_moment),
             ).fetchone()
             if retracted:
                 return {
                     "status": "ABSTAIN_RETRACTED", "fact": None,
-                    "candidates": [self._public_fact(chosen)], "as_of": moment,
+                    "candidates": [self._public_fact(chosen)],
+                    "valid_at": valid_moment, "known_at": known_moment,
                 }
             return {
                 "status": "FOUND", "fact": self._public_fact(chosen),
-                "candidates": [self._public_fact(chosen)], "as_of": moment,
+                "candidates": [self._public_fact(chosen)],
+                "valid_at": valid_moment, "known_at": known_moment,
             }
 
     def history(self, *, owner: str, fact_key: str) -> list[dict[str, Any]]:

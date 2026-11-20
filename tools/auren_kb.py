@@ -31,6 +31,7 @@ def review_candidate(a):
         candidate=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.id,)).fetchone()
         if not candidate: raise SystemExit('candidate not found')
         promotion=con.execute('SELECT * FROM candidate_promotions WHERE candidate_id=?',(a.id,)).fetchone()
+        reaffirm_corrected=False
         if candidate['review_status']==decision:
             if decision!='ACCEPTED':
                 result={'candidate_id':a.id,'decision':decision,'idempotent':True}
@@ -42,8 +43,11 @@ def review_candidate(a):
                     result={'candidate_id':a.id,'decision':decision,'source_id':promotion['source_id'],'idempotent':True}
                     print(json.dumps(result,ensure_ascii=False,indent=2))
                     return result
-                raise SystemExit('candidate was accepted but its source is no longer ACTIVE; explicit source review is required')
-        if candidate['review_status']!='PENDING':
+                if source_state and source_state['status']=='CORRECTED':
+                    reaffirm_corrected=True
+                else:
+                    raise SystemExit('candidate was accepted but its source is retracted, unavailable, superseded, or missing')
+        if candidate['review_status']!='PENDING' and not reaffirm_corrected:
             raise SystemExit('candidate is not PENDING; changed or rejected candidates require a fresh ingestion/review cycle')
 
         if decision=='ACCEPTED':

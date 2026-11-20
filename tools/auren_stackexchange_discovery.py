@@ -70,7 +70,30 @@ def _iso_timestamp(value):
         return None
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         return None
-    return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    try:
+        return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def _allowed_hosts(site):
+    allowed = set(SPECIAL_DOMAINS.get(site, set()))
+    allowed.add(f"{site}.stackexchange.com")
+    allowed.add(f"{site}.com")
+    return allowed
+
+
+def _valid_owner_link(link, site):
+    if not isinstance(link, str):
+        return False
+    parsed = urllib.parse.urlsplit(link)
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname is not None
+        and parsed.hostname.lower() in _allowed_hosts(site)
+        and not parsed.username
+        and not parsed.password
+    )
 
 
 def _valid_link(link, site, question_id):
@@ -79,11 +102,7 @@ def _valid_link(link, site, question_id):
     parsed = urllib.parse.urlsplit(link)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         return False
-    host = parsed.hostname.lower()
-    allowed = set(SPECIAL_DOMAINS.get(site, set()))
-    allowed.add(f"{site}.stackexchange.com")
-    allowed.add(f"{site}.com")
-    if host not in allowed:
+    if parsed.hostname.lower() not in _allowed_hosts(site):
         return False
     return re.match(rf"^/questions/{question_id}(?:/|$)", parsed.path) is not None
 
@@ -114,7 +133,7 @@ def _candidate(item, site):
     if not isinstance(display_name, str):
         display_name = ""
     owner_link = owner.get("link")
-    if not isinstance(owner_link, str) or not owner_link.startswith("https://"):
+    if not _valid_owner_link(owner_link, site):
         owner_link = ""
     owner_id = owner.get("user_id")
     if not isinstance(owner_id, int) or isinstance(owner_id, bool):
@@ -140,9 +159,9 @@ def _candidate(item, site):
         "created_at": _iso_timestamp(item.get("creation_date")),
         "last_activity_at": _iso_timestamp(item.get("last_activity_date")),
         "last_edit_at": _iso_timestamp(item.get("last_edit_date")),
-        "score": item.get("score") if isinstance(item.get("score"), int) else None,
-        "answer_count": item.get("answer_count") if isinstance(item.get("answer_count"), int) else None,
-        "accepted_answer_id": item.get("accepted_answer_id") if isinstance(item.get("accepted_answer_id"), int) else None,
+        "score": item.get("score") if isinstance(item.get("score"), int) and not isinstance(item.get("score"), bool) else None,
+        "answer_count": item.get("answer_count") if isinstance(item.get("answer_count"), int) and not isinstance(item.get("answer_count"), bool) else None,
+        "accepted_answer_id": item.get("accepted_answer_id") if isinstance(item.get("accepted_answer_id"), int) and not isinstance(item.get("accepted_answer_id"), bool) else None,
         "is_answered": item.get("is_answered") if isinstance(item.get("is_answered"), bool) else None,
         "tags": tags,
         "author_display_name": display_name,
@@ -171,7 +190,7 @@ def discover(db, query, site="stackoverflow", limit=5, timeout=15, request_json=
         raise ValueError("timeout must be between 3 and 30 seconds")
     if not isinstance(query, str) or not query.strip() or len(query) > 200:
         raise ValueError("query must contain 1–200 characters")
-    if not isinstance(site, str) or not re.fullmatch(r"[a-z0-9.-]{2,50}", site):
+    if not isinstance(site, str) or not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", site) or len(site) > 50:
         raise ValueError("site must be a valid Stack Exchange site slug")
     ensure_db(db)
     request_json = request_json or _request_json

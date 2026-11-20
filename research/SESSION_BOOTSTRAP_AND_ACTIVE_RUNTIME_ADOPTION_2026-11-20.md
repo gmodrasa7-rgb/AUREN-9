@@ -53,12 +53,22 @@ Observed on 2026-11-20:
 - The repository's default-branch automation README says scheduled discovery and hosted/background service are not implemented.
 - The default-branch test workflow is triggered by push to main, pull request to main, or manual dispatch; it has no `schedule` trigger.
 - The PR branch workflow also runs tests on pull requests; this is CI, not a persistent personal-assistant worker.
+- PR #27 CI run 44672003114 completed successfully: 177 total unit tests, including 17 new bootstrap/recovery tests. This verifies the synthetic module only; it does not verify a live adapter or cross-session AUREN runtime.
+
+
+### Separate ChatGPT scheduled automation status (verified 2026-11-20)
+
+- Two saved tasks are enabled: `하루 통합 점검과 능동적 개선` (daily; last run completed 2026-11-20 07:32 KST; next run 2026-11-21 07:00 KST) and `매주 선행연구 포화도 감사` (weekly; next run 2026-11-23 14:00 KST; last recorded run 2026-10-21).
+- Both saved prompts were updated to include the permanent-first/session-continuity rules and then read back to verify the saved text. Their existing schedules and enabled state were preserved.
+- These are ChatGPT scheduled tasks, not an AUREN-9 worker. The daily task has a recent completed run; the weekly task's last recorded run is older and needs its next scheduled execution to confirm current reliability.
+- OpenAI's current Help Center states that eligible Free users may have up to three active tasks, with recurring tasks no more than daily and flexible timing; event-triggered tasks are unavailable on Free and Go. https://help.openai.com/en/articles/10291617-scheduled-tasks-in-chatgpt
+- Therefore scheduled daily/weekly proactive work is available, but event-driven wakeups and continuous always-on monitoring are not established for this Free account.
 
 ## 5. What is not yet implemented
 
 - No trusted adapter currently fetches live GitHub PR/branch/file/CI state and constructs the required snapshot.
 - No startup hook invokes `SessionLedger.start` automatically when a ChatGPT or AUREN session begins.
-- No configured scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service.
+- No AUREN-9-owned scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service. Separate ChatGPT scheduled automations are configured (see below), but they do not execute this repository's bootstrap engine.
 - No ChatGPT native memory or cross-chat runtime integration.
 - No Google Drive independent backup/restore integration.
 - The SQLite ledger is tamper-evident only through append-only application/trigger constraints; a database owner can still replace the file or alter schema/triggers. It is not cryptographic external immutability.

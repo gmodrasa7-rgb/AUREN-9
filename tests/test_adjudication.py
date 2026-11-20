@@ -40,4 +40,15 @@ class AdjudicationTests(unittest.TestCase):
    self.assertEqual(result['source_count'],1)
    self.assertEqual(result['active_evidence'],2)
    self.assertTrue(any('independent study corroboration is NOT established' in x for x in result['limitations']))
+ def test_adjudication_list_filters_proposed_and_all_states(self):
+  with tempfile.TemporaryDirectory() as d:
+   db,c=self._db(d)
+   c.execute("INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary) VALUES('e1','c1','s1','SUPPORTS','p.1','supports')")
+   c.commit(); c.close()
+   self._run(db)
+   for state in ('PROPOSED','ALL'):
+    p=subprocess.run([sys.executable,str(ROOT/'tools/auren_kb.py'),'adjudications','--db',str(db),'--state',state],capture_output=True,text=True,check=True)
+    rows=json.loads(p.stdout)
+    self.assertEqual(len(rows),1)
+    self.assertEqual(rows[0]['review_state'],'PROPOSED')
 if __name__=='__main__': unittest.main()

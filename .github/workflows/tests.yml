@@ -17,7 +17,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run unit tests
+      - name: Compile all repository Python
+        run: python -m compileall -q tools tests
+      - name: Run repository self-audit
+        run: python tools/auren_repo_audit.py
+      - name: Run full unit and integration suite
         run: python -m unittest discover -s tests -v
-      - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py

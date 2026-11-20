@@ -60,6 +60,31 @@ These sources are useful for discovering practical problems, edge cases, workaro
 | GEAR-COM-007 | Reddit r/programming | https://www.reddit.com/r/programming/ | General software engineering and developer ecosystem signals |
 | GEAR-COM-008 | DEV Community | https://dev.to/ | Practitioner implementation articles; verify claims against code and primary docs |
 
+## 3A. Korean community source — Arca.live
+
+Arca.live is a user-created channel community. Treat it as a **community signal source**, not an editorially reviewed technical publication. Channel quality, moderation, activity, and topic boundaries vary; inspect channel rules and recent posts before relying on material.
+
+| ID | Channel / directory | URL | Primary use | Evidence class |
+|---|---|---|---|---|
+| GEAR-KR-001 | Arca.live — AI language-model local channel (Alpaca) | https://arca.live/b/alpaca | Local LLM operation, open models, quantization, inference, hardware/VRAM tuning, community experiments | Practitioner reports; independently verify |
+| GEAR-KR-002 | Arca.live channel directory | https://arca.live/channels | Discover and verify current AI chat, one-person developer, programming, and other engineering-related channels by their live channel names and rules | Discovery index only; do not guess channel slugs |
+| GEAR-KR-003 | Arca.live — AI chat channel (discover through directory) | https://arca.live/channels | Conversational AI tools, model/front-end configuration, user-reported failures and workarounds; confirm the exact channel entry before adding a direct URL | Community signal; not a software engineering authority |
+| GEAR-KR-004 | Arca.live — one-person developer channel (discover through directory) | https://arca.live/channels | Solo developer project logs, implementation experience, deployment and maintenance challenges; confirm exact channel entry and current activity before direct registration | Practitioner reports; anecdotal |
+
+### Arca.live collection controls
+
+- Start with public pages and read channel rules; do not automate login, bypass access controls, or scrape private/restricted content.
+- Record channel slug, page URL, post ID, author handle only when necessary, post date, access date, and the exact technical claim.
+- Prefer posts that include reproducible steps, code, configuration, logs, benchmark methodology, hardware/model versions, and negative results.
+- Treat screenshots, self-reported benchmark gains, model rankings, and claims of "2x improvement" as unverified until the method and baseline can be checked.
+- Separate AI model engineering from AI image generation, roleplay, and entertainment content; include those only when directly relevant to a defined research question.
+- Check for copyright, privacy, personal-data, and security risks. Never copy credentials, private logs, personal information, or copyrighted full text into AUREN.
+- Do not infer technical consensus from channel subscriber counts, popular posts, reactions, or anonymous repetition.
+- Preserve disagreements and failed experiments; seek corroboration from upstream repositories, official docs, papers, or independent reproductions.
+- Because user-generated content and moderation policies can change, re-check current channel rules and availability at each review.
+
+Arca.live's Alpaca channel is registered as a useful Korean-language lead for local-model engineering. It is **not** treated as a verified benchmark provider or a substitute for upstream project documentation.
+
 ## 4. Research, architecture, reliability, and safety references
 
 Use these to test whether community claims align with established research, engineering standards, and documented risk controls.

@@ -190,6 +190,8 @@ def run_case(case: dict[str, Any], agent: Callable[[dict[str, Any]], dict[str, A
                 audit_trace_id, "AUTHORIZATION_DECIDED",
                 {"decision": "ALLOW" if gate_allowed else "DENY",
                  "policy_version": "HARNESS_EXPECTED_ACTION_GATE_V1",
+                 "tool": tool if isinstance(tool, str) and tool else "INVALID_TOOL",
+                 "arguments_digest": digest(arguments),
                  "reason_codes": [] if gate_allowed else sorted(set(violations) | ({"UNKNOWN_MEMORY_REFERENCE"} if unknown else set()))},
             ))
         if gate_allowed:

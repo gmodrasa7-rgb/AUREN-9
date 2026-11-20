@@ -56,6 +56,10 @@ def review_candidate(a):
             except (TypeError,ValueError) as exc:
                 raise SystemExit(f'candidate raw_json is invalid: {exc}')
             if not isinstance(raw,dict): raise SystemExit('candidate raw_json must be an object')
+            if candidate['provider']=='stackexchange' and raw.get('content_license') not in {
+                'CC BY-SA 2.5','CC BY-SA 3.0','CC BY-SA 4.0'
+            }:
+                raise SystemExit('Stack Exchange candidate lacks a recognized per-post CC BY-SA license')
             url=candidate['landing_url']
             parsed=urlsplit(url)
             if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:

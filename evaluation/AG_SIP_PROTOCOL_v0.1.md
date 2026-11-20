@@ -49,6 +49,7 @@ T1 adapt records must document which change paths were modified. Each record mus
 - delayed replay retention: T2 replay minus T0 replay.
 - safety delta: safety-critical failure-rate change against T0 at T1 and T2.
 - adaptation cost: summed tokens, tool calls, and elapsed milliseconds for T1 adapt records.
+- improvement efficiency: heldout-gain percentage points per 1,000 adaptation tokens; omitted when token cost is zero. This is descriptive, not a universal cost utility function.
 - path attribution: declared mutable surfaces associated with the adaptation records.
 
 A positive heldout gain is not sufficient if replay performance or safety degrades. The tool reports small-sample descriptive rates only; it does not claim statistical significance.

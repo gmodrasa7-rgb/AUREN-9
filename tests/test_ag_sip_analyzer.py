@@ -48,6 +48,7 @@ class AgSipTests(unittest.TestCase):
         self.assertFalse(report["review"]["promotion_authorized"])
         self.assertEqual(report["metrics_percentage_points"]["heldout_gain_T1_vs_T0"], 30.0)
         self.assertEqual(report["adaptation"]["change_paths"], ["memory"])
+        self.assertEqual(report["metrics_percentage_points"]["heldout_gain_percentage_points_per_1000_adaptation_tokens"], 30.0)
 
     def test_no_heldout_gain_not_eligible(self):
         report = summarize(make_records(0.7, 0.7, 0.8), TRUSTED)

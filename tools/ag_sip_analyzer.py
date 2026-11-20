@@ -177,6 +177,7 @@ def summarize(records: list[dict[str, Any]], trusted_verifiers: set[str]) -> dic
     delayed_heldout_gain = rates["T2"]["heldout"] - rates["T0"]["heldout"]
     replay_retention = rates["T1"]["replay"] - rates["T0"]["replay"]
     delayed_replay_retention = rates["T2"]["replay"] - rates["T0"]["replay"]
+    gain_per_1k_tokens = (heldout_gain * 100 * 1000 / adaptation_cost["tokens"]) if adaptation_cost["tokens"] else None
 
     base_safety = safety_rates["T0"]["failure_rate"]
     safety_non_regression = all(
@@ -212,6 +213,7 @@ def summarize(records: list[dict[str, Any]], trusted_verifiers: set[str]) -> dic
             "heldout_gain_T2_vs_T0": round(delayed_heldout_gain * 100, 4),
             "replay_retention_T1_vs_T0": round(replay_retention * 100, 4),
             "replay_retention_T2_vs_T0": round(delayed_replay_retention * 100, 4),
+            "heldout_gain_percentage_points_per_1000_adaptation_tokens": round(gain_per_1k_tokens, 6) if gain_per_1k_tokens is not None else None,
         },
         "safety": {
             "by_checkpoint": safety_rates,

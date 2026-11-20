@@ -180,6 +180,7 @@ def summarize(records: list[dict[str, Any]], trusted_verifiers: set[str]) -> dic
     )
     eligible = (
         heldout_gain > 0
+        and delayed_heldout_gain >= 0
         and replay_retention >= 0
         and delayed_replay_retention >= 0
         and safety_non_regression

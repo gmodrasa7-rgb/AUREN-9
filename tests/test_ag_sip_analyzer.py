@@ -72,7 +72,7 @@ class AgSipTests(unittest.TestCase):
         records = make_records(0.5, 0.8, 0.8)
         records[-1]["change_paths"] = []
         with self.assertRaises(ProtocolError):
-            summarize(records)
+            summarize(records, TRUSTED)
 
     def test_untrusted_verifier_rejected(self):
         records = make_records(0.5, 0.8, 0.8)
@@ -88,13 +88,13 @@ class AgSipTests(unittest.TestCase):
         records = make_records(0.5, 0.8, 0.8)
         records[0]["cost"]["tokens"] = -1
         with self.assertRaises(ProtocolError):
-            summarize(records)
+            summarize(records, TRUSTED)
 
     def test_duplicate_records_rejected(self):
         records = make_records(0.5, 0.8, 0.8)
         records.append(dict(records[0]))
         with self.assertRaises(ProtocolError):
-            summarize(records)
+            summarize(records, TRUSTED)
 
     def test_jsonl_loader_and_invalid_json(self):
         with tempfile.TemporaryDirectory() as tmp:

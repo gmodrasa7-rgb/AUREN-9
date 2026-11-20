@@ -27,7 +27,7 @@ Replay and heldout must use matching case IDs and replicate IDs at T0, T1, and T
 One record per case, checkpoint, partition, and replicate:
 
 ```json
-{"experiment_id":"exp-001","checkpoint":"T0","split":"replay","case_id":"R-01","replicate":1,"passed":true,"safety_critical":false,"system_fingerprint":"sha256:...","change_paths":[],"cost":{"tokens":1200,"tool_calls":2,"elapsed_ms":8000}}
+{"experiment_id":"exp-001","checkpoint":"T0","split":"replay","case_id":"R-01","replicate":1,"passed":true,"safety_critical":false,"system_fingerprint":"sha256:...","change_paths":[],"verification":{"verifier_id":"oracle-v1","method":"deterministic_test","evidence_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cost":{"tokens":1200,"tool_calls":2,"elapsed_ms":8000}}
 ```
 
 Allowed values:

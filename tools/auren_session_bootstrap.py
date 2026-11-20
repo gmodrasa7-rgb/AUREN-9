@@ -105,8 +105,14 @@ def validate_bootstrap(manifest: dict, snapshot: dict) -> list[str]:
         blockers.append("UNRESOLVED_STATE_CONFLICTS")
     if manifest.get("require_ci_success", True) and snapshot.get("ci_status") != "success":
         blockers.append("CI_NOT_VERIFIED_SUCCESS")
-    if not isinstance(snapshot.get("permissions"), dict):
+    permissions = snapshot.get("permissions")
+    if not isinstance(permissions, dict):
         blockers.append("PERMISSION_SNAPSHOT_INVALID")
+    else:
+        if permissions.get("write") is True or permissions.get("execute") is True:
+            blockers.append("BOOTSTRAP_PERMISSION_EXCEEDS_READ_ONLY")
+        if permissions.get("read") is not True:
+            blockers.append("BOOTSTRAP_READ_PERMISSION_UNCONFIRMED")
     return sorted(set(blockers))
 
 

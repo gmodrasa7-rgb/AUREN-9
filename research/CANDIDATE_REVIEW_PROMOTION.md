@@ -33,6 +33,7 @@ For Stack Exchange candidates, inspect and preserve the exact per-post CC BY-SA 
 - A source marked \`RETRACTED\`, \`UNAVAILABLE\`, or \`SUPERSEDED\` cannot be silently reactivated by candidate acceptance.
 - Rejecting or marking duplicate a candidate that previously promoted a source marks that source \`CORRECTED\`, so it no longer contributes to active evidence tally.
 - Adjudication excludes candidate-backed sources unless the candidate remains \`ACCEPTED\` at the same revision hash and the source content hash matches that revision.
+- If multiple discovery candidates map to one canonical source URL, every mapped candidate must remain \`ACCEPTED\` at the same source revision; one pending, rejected, duplicate, or changed mapping makes the source ineligible for adjudication until resolved.
 - \`change_events\` is append-only. Candidate review, source refresh, and source status changes are auditable.
 - The \`check\` command includes candidate and promotion counts and validates database integrity.
 

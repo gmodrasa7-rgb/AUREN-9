@@ -205,13 +205,13 @@ class CandidateReviewTests(unittest.TestCase):
                     self.review()
                 with sqlite3.connect(self.db) as con:
                     self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 0)
-                    self.assertEqual(con.execute("SELECT review_status FROM source_candidates").fetchone()[0], "PENDING")
-                    raw["content_license"] = "CC BY-SA 4.0"
-                    with sqlite3.connect(self.db) as con:
-                        con.execute(
-                            "UPDATE source_candidates SET raw_json=? WHERE candidate_id='cand-1'",
-                            (json.dumps(raw),),
-                        )
+                    self.assertEqual(con.execute("SELECT review_status FROM source_candidates WHERE candidate_id='cand-1'").fetchone()[0], "PENDING")
+                raw["content_license"] = "CC BY-SA 4.0"
+                with sqlite3.connect(self.db) as con:
+                    con.execute(
+                        "UPDATE source_candidates SET raw_json=? WHERE candidate_id='cand-1'",
+                        (json.dumps(raw),),
+                    )
 
     def test_missing_full_body_hash_cannot_be_promoted(self):
         with sqlite3.connect(self.db) as con:

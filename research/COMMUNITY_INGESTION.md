@@ -194,3 +194,10 @@ This section is a connector-selection assessment, not authorization to access or
 - **NEXT CANDIDATE:** Stack Exchange read-only connector, after a separate schema/license/attribution review and fixture tests.
 - **HOLD:** Reddit API ingestion until explicit approval and deletion/retention compliance are solved.
 - **NOT APPROVED:** scraping forums or bypassing platform authentication/rate limits. Search-engine discovery can inform research, but it is not a blanket permission to persist platform content.
+
+
+### Stack Exchange content licensing and attribution requirements
+- Stack Exchange's public user contributions are distributed under CC BY-SA, with version determined by contribution date: CC BY-SA 2.5 before 2011-04-08, CC BY-SA 3.0 from 2011-04-08 through 2018-05-01, and CC BY-SA 4.0 from 2018-05-02 onward.
+- The API's question type exposes `content_license`; the license for each revision is available through the post timeline. Therefore a connector must not assign one blanket license to all historical content.
+- A durable AUREN record should preserve the post URL, title, author attribution, source site, exact license/version, relevant revision/timeline locator, and access timestamp. If it stores or republishes substantial excerpts, the attribution and ShareAlike obligations require a separate legal review; a source URL alone is not a complete attribution policy.
+- Sources: [Stack Overflow licensing help](https://stackoverflow.com/help/licensing), [Stack Exchange question API type](https://api.stackexchange.com/docs/types/question), [attribution requirements discussion](https://meta.stackexchange.com/questions/396345/i-want-to-use-content-from-a-stack-overflow-stack-exchange-question-and-answer).

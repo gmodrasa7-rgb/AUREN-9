@@ -11,13 +11,14 @@ Research motivation:
 ## Implemented rule-based proposal
 `python tools/auren_kb.py adjudicate --claim CLAIM_ID`
 
-The rule counts evidence linked to the claim whose source status is ACTIVE:
-- support only -> SUPPORTS
-- contradiction only -> CONTRADICTS
-- both -> MIXED
+The proposal counts **distinct active source records per direction**, not excerpt/evidence rows:
+- support-only source records -> SUPPORTS
+- contradiction-only source records -> CONTRADICTS
+- both directions represented -> MIXED
 - no active directional evidence -> INSUFFICIENT
+- QUALIFIES source records are counted separately and add a limitation warning.
 
-QUALIFIES is counted separately and adds a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. Fewer than two active records and missing locators are surfaced as limitations.
+The `evidence_count` column remains the number of active evidence records. The displayed directional counts are distinct source-record counts. Multiple excerpts from one source therefore cannot inflate the directional source count.
 
 ## Review workflow
 ```bash
@@ -27,6 +28,8 @@ python tools/auren_kb.py review-adjudication --id ADJ_ID --decision ACCEPTED --r
 
 ## Critical limits
 - This is a transparent count-based triage heuristic, not NLI, scientific quality assessment, source independence analysis, or a truth probability.
+- A source record is not necessarily a unique study. Multiple papers or reports may describe the same underlying study; study-level deduplication is not implemented.
+- Distinct source records do not prove independent corroboration. The CLI explicitly reports this limitation.
 - It does not automatically change the original claim's epistemic status.
 - It does not read full papers, validate excerpts, judge study design, or detect dependence between sources.
 - Acceptance records human review of the proposal only; a separate explicit claim update is required.

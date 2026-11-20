@@ -127,6 +127,32 @@ class GitHubSnapshotAdapterTests(unittest.TestCase):
         with self.assertRaises(GitHubSnapshotError):
             collect_github_snapshot(MANIFEST, get_json=truncated)
 
+    def test_main_runtime_manifest_does_not_require_a_pull_request(self):
+        manifest = dict(MANIFEST)
+        manifest.pop("current_pr_number")
+        manifest.pop("expected_base_sha")
+        manifest["expected_branch"] = "main"
+        manifest["required_pr_stack"] = []
+        def get(url, token):
+            path = urlsplit(url).path
+            if path == "/repos/owner/repo":
+                return {"default_branch": "main"}
+            if path.endswith("/branches/main"):
+                return {"commit": {"sha": "main-head"}}
+            if path.endswith("/contents/governance/policy.md"):
+                return {"sha": "blob-policy"}
+            if path.endswith("/commits/main-head/check-runs"):
+                return {"check_runs": [{
+                    "name": "unittest", "status": "completed", "conclusion": "success",
+                    "started_at": "2026-11-20T04:00:00Z"
+                }]}
+            raise AssertionError("unexpected request " + url)
+        snapshot = collect_github_snapshot(manifest, get_json=get)
+        self.assertEqual(snapshot["branch"], "main")
+        self.assertEqual(snapshot["base_sha"], "main-head")
+        self.assertEqual(snapshot["pull_requests"], [])
+        self.assertEqual(validate_bootstrap(manifest, snapshot), [])
+
     def test_invalid_manifest_fails_before_network(self):
         with self.assertRaises(ValueError):
             collect_github_snapshot({"repository": "bad"}, get_json=lambda *_: {})

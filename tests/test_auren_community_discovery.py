@@ -4,19 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auren_community_discovery import discover, list_candidates
-
-
-class FakeResponse:
-    status = 200
-    def __init__(self, payload):
-        self.payload = payload
-    def read(self):
-        return json.dumps(self.payload).encode("utf-8")
-    def __enter__(self):
-        return self
-    def __exit__(self, *args):
-        return False
+from tools.auren_community_discovery import discover, list_candidates
 
 
 class CommunityDiscoveryTests(unittest.TestCase):

@@ -149,6 +149,13 @@ class SessionLedgerTests(unittest.TestCase):
                 task_statuses={"T-1": "PERSISTED_AND_VERIFIED"}),
                 at="2026-11-20T04:02:00Z")
 
+    def test_every_recovered_open_task_must_be_classified(self):
+        self.ledger.start(session_id="S-1", manifest=self.manifest,
+                          snapshot=self.snapshot, at="2026-11-20T04:00:00Z")
+        with self.assertRaises(PermissionError):
+            self.ledger.close(session_id="S-1", closeout=closeout(task_statuses={}),
+                              at="2026-11-20T04:02:00Z")
+
     def test_verified_work_requires_independent_readback_and_tests(self):
         self.ledger.start(session_id="S-1", manifest=self.manifest,
                           snapshot=self.snapshot, at="2026-11-20T04:00:00Z")

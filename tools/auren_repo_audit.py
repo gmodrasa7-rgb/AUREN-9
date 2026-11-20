@@ -28,6 +28,8 @@ REQUIRED_FILES = (
 
 MARKDOWN_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 PYTHON_TOOL_COMMAND = re.compile(r"\bpython(?:3)?\s+(tools/[A-Za-z0-9_./-]+\.py)\b")
+ACTION_USE = re.compile(r"^\s*uses:\s*([^\s#]+)", re.MULTILINE)
+PINNED_ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
 MIGRATION = re.compile(
     r"INSERT\s+OR\s+IGNORE\s+INTO\s+schema_migrations\s*\(\s*version\s*,",
     re.I,
@@ -218,8 +220,11 @@ def audit_repository(root: str | Path) -> dict:
         else ""
     )
     required_ci = (
-        "python -m unittest discover -s tests -v",
         "python -m compileall -q tools tests",
+        "python -m compileall -q evaluation",
+        "python tools/auren_repo_audit.py",
+        "python -m unittest discover -s tests -v",
+        "python evaluation/run_community_retrieval_benchmark.py",
     )
     missing_ci = [command for command in required_ci if command not in workflow]
     checks.append({
@@ -231,6 +236,22 @@ def audit_repository(root: str | Path) -> dict:
     errors.extend(
         f"CI workflow missing required check: {command}"
         for command in missing_ci
+    )
+
+    action_refs = ACTION_USE.findall(workflow)
+    unpinned_actions = [
+        ref for ref in action_refs
+        if not ref.startswith("./") and not PINNED_ACTION.fullmatch(ref)
+    ]
+    checks.append({
+        "id": "action_pinning",
+        "status": "FAIL" if unpinned_actions else ("WARN" if not action_refs else "PASS"),
+        "actions": action_refs,
+        "unpinned": unpinned_actions,
+    })
+    errors.extend(
+        f"GitHub Action is not pinned to a full 40-character commit SHA: {ref}"
+        for ref in unpinned_actions
     )
 
     return {

@@ -32,6 +32,7 @@ For Stack Exchange candidates, inspect and preserve the exact per-post CC BY-SA 
 - Repeating acceptance for the same accepted revision is idempotent.
 - If an upstream revision changes, the discovery connector returns the candidate to \`PENDING\`; a new acceptance updates the existing source record and appends a before/after event.
 - A source marked \`RETRACTED\`, \`UNAVAILABLE\`, or \`SUPERSEDED\` cannot be silently reactivated by candidate acceptance.
+- A previously accepted candidate whose source became \`CORRECTED\` may be explicitly re-reviewed with a new `ACCEPTED` decision and rationale; this is not an idempotent no-op. Retracted, unavailable, and superseded sources remain blocked.
 - Rejecting or marking duplicate a candidate that previously promoted a source marks that source \`CORRECTED\`, so it no longer contributes to active evidence tally.
 - Adjudication excludes candidate-backed sources unless the candidate remains \`ACCEPTED\` at the same revision hash and the source content hash matches that revision.
 - If multiple discovery candidates map to one canonical source URL, every mapped candidate must remain \`ACCEPTED\` at the same source revision; one pending, rejected, duplicate, or changed mapping makes the source ineligible for adjudication until resolved.

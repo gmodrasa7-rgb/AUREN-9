@@ -19,7 +19,11 @@ jobs:
           python-version: "3.11"
       - name: Compile all repository Python
         run: python -m compileall -q tools tests
+      - name: Compile evaluation Python
+        run: python -m compileall -q evaluation
       - name: Run repository self-audit
         run: python tools/auren_repo_audit.py
       - name: Run full unit and integration suite
         run: python -m unittest discover -s tests -v
+      - name: Run offline community retrieval benchmark
+        run: python evaluation/run_community_retrieval_benchmark.py

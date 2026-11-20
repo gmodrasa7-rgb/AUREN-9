@@ -24,4 +24,4 @@ jobs:
           python tools/ag_mega_runner.py --validate-only
           python tools/ag_sip_analyzer.py --validate-only
       - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/ag_mega_runner.py tools/ag_sip_analyzer.py
+        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/ag_knowledge_adapter.py tools/ag_experience_extractor.py tools/ag_mega_runner.py tools/ag_sip_analyzer.py

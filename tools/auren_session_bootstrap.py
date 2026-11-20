@@ -125,7 +125,8 @@ class SessionLedger:
                     session_id TEXT PRIMARY KEY,
                     started_at TEXT NOT NULL,
                     manifest_digest TEXT NOT NULL,
-                    snapshot_digest TEXT NOT NULL
+                    snapshot_digest TEXT NOT NULL,
+                    snapshot_json TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS session_events(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -185,7 +186,8 @@ class SessionLedger:
                         "status": "BLOCKED" if blockers else "READY",
                         "blockers": blockers, "idempotent_replay": True,
                         "events": [dict(e) for e in events]}
-            con.execute("INSERT INTO sessions VALUES(?,?,?,?)", (session_id, at, md, sd))
+            con.execute("INSERT INTO sessions VALUES(?,?,?,?,?)",
+                        (session_id, at, md, sd, canonical_json(snapshot)))
             event = "BOOTSTRAP_BLOCKED" if blockers else "SESSION_STARTED"
             payload = {"blockers": blockers, "manifest_digest": md,
                        "snapshot_digest": sd, "state_version": snapshot.get("state_version")}
@@ -212,6 +214,8 @@ class SessionLedger:
                    ("preserved_failures", "unresolved", "verified_checks", "next_actions")):
             raise ValueError("closeout lists must be lists")
         checks = closeout["verified_checks"]
+        if not isinstance(closeout["permissions_used"], dict):
+            raise ValueError("permissions_used must be an object")
         for task, status in statuses.items():
             if status == "PERSISTED_AND_VERIFIED":
                 proof = [c for c in checks if isinstance(c, dict) and c.get("task_id") == task]
@@ -230,6 +234,13 @@ class SessionLedger:
             ).fetchall()
             if not events or events[0]["event_type"] != "SESSION_STARTED":
                 raise PermissionError("blocked or unstarted session cannot close")
+            snapshot = json.loads(session["snapshot_json"])
+            missing_failures = [failure for failure in snapshot.get("known_failures", [])
+                                if failure not in closeout["preserved_failures"]]
+            if missing_failures:
+                raise PermissionError("closeout omitted known failures")
+            if snapshot.get("open_tasks") and not closeout["next_actions"]:
+                raise PermissionError("open tasks require explicit next_actions")
             closed = [e for e in events if e["event_type"] == "SESSION_CLOSED"]
             if closed:
                 if closed[-1]["payload_digest"] != payload_digest:

@@ -46,13 +46,49 @@ def crossref(query,limit,timeout):
         title=(w.get('title') or ['Untitled'])[0]
         out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'raw':w})
     return out
-def run(a):
-    ensure_db(a.db); providers=['openalex','crossref'] if a.provider=='all' else [a.provider]; summary=[]
-    for provider in providers:
-        runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=0; error=''; status='RUNNING'
-        with connect(a.db) as con: con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
+def canonical_fingerprint(item):
+    doi=(item.get('doi') or '').strip().lower().replace('https://doi.org/','').replace('http://doi.org/','')
+    if doi:
+        canonical='doi:'+doi
+    else:
+        raw=(item.get('url') or '').strip()
         try:
-            items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout); fetched=len(items)
+            p=urllib.parse.urlsplit(raw)
+            host=(p.hostname or '').lower()
+            if host:
+                port=f':{p.port}' if p.port else ''
+                kept=[]
+                for part in p.query.split('&') if p.query else []:
+                    key=urllib.parse.unquote_plus(part.split('=',1)[0]).lower()
+                    if key.startswith('utm_') or key in {'fbclid','gclid'}: continue
+                    kept.append(part)
+                canonical=urllib.parse.urlunsplit((p.scheme.lower(),host+port,p.path or '/', '&'.join(kept),''))
+            else:
+                canonical=raw
+        except Exception:
+            canonical=raw
+    return hashlib.sha256(canonical.encode()).hexdigest() if canonical else ''
+
+def run(a):
+    ensure_db(a.db)
+    providers=['openalex','crossref'] if a.provider=='all' else [a.provider]
+    if bool(a.session) != bool(a.query_id):
+        raise SystemExit('--session and --query-id must be supplied together')
+    if a.session:
+        with connect(a.db) as con:
+            q=con.execute('SELECT session_id,provider,status FROM research_queries WHERE query_id=?',(a.query_id,)).fetchone()
+            if not q or q['session_id']!=a.session: raise SystemExit('query does not belong to session')
+            if q['status']!='PLANNED': raise SystemExit('query must be PLANNED')
+            if q['provider'] not in (a.provider,'all'):
+                raise SystemExit('query provider must match discovery --provider')
+    summary=[]; total_fetched=total_new=0
+    for provider in providers:
+        runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=research_inserted=0; error=''; status='RUNNING'
+        with connect(a.db) as con:
+            con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
+        try:
+            items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout)
+            fetched=len(items)
             with connect(a.db) as con:
                 for item in items:
                     if not item['url'] or not item['provider_id']: continue
@@ -60,14 +96,32 @@ def run(a):
                     cur=con.execute('INSERT OR IGNORE INTO source_candidates(candidate_id,provider,provider_id,doi,title,landing_url,published_at,authors,abstract,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?)',
                      (cid,provider,item['provider_id'],item['doi'],item['title'],item['url'],item['year'],item['authors'],item['abstract'],json.dumps(item['raw'],ensure_ascii=False)))
                     inserted+=cur.rowcount
+                    if a.session:
+                        fp=canonical_fingerprint(item)
+                        if fp:
+                            rid='res_'+uuid.uuid4().hex[:20]
+                            cur2=con.execute('INSERT OR IGNORE INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                             (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item['doi'] or '',item['title'],item['year'],fp))
+                            research_inserted+=cur2.rowcount
+                            result_row=con.execute('SELECT result_id FROM research_results WHERE session_id=? AND record_fingerprint=?',(a.session,fp)).fetchone()
+                            if result_row:
+                                con.execute('INSERT OR IGNORE INTO research_result_candidate_links(result_id,candidate_id,link_method) VALUES(?,?,?)',
+                                  (result_row['result_id'],cid,'PROVIDER_RECORD_ID'))
             status='SUCCEEDED'
         except Exception as exc:
             error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
-        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'error':error})
+        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error})
+        total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
-    print(json.dumps({'query':a.query,'limit_per_provider':a.limit,'runs':summary},ensure_ascii=False,indent=2))
+    if a.session:
+        final_status='FAILED' if all(x['status']=='FAILED' for x in summary) else ('PARTIAL' if any(x['status']=='FAILED' for x in summary) else 'EXECUTED')
+        errors='; '.join(x['provider']+': '+x['error'] for x in summary if x['error'])
+        with connect(a.db) as con:
+            con.execute('UPDATE research_queries SET status=?,result_count=?,new_result_count=?,error=?,executed_at=? WHERE query_id=? AND status="PLANNED"',
+             (final_status,total_fetched,total_new,errors,datetime.now(timezone.utc).isoformat(),a.query_id))
+    print(json.dumps({'query':a.query,'limit_per_provider':a.limit,'session_id':a.session or None,'query_id':a.query_id or None,'runs':summary,'session_totals':{'fetched':total_fetched,'new_results':total_new}},ensure_ascii=False,indent=2))
     if all(x['status']=='FAILED' for x in summary): raise SystemExit(1)
 def list_candidates(a):
     ensure_db(a.db)
@@ -79,17 +133,25 @@ def accept_candidate(a):
         row=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
         if not row: raise SystemExit('candidate not found')
         if row['review_status']!='PENDING': raise SystemExit('only PENDING candidates can be accepted')
+        existing=None
         if row['doi']:
             existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(row['doi'],)).fetchone()
-            if existing:
-                con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
-                print(json.dumps({'status':'DUPLICATE','existing_source_id':existing['source_id']},ensure_ascii=False)); return
-        url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
-        sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
-        con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
-         (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
-        con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
-    print(json.dumps({'status':'ACCEPTED','source_id':sid,'canonical_url':url},ensure_ascii=False))
+        if existing:
+            sid=existing['source_id']
+            con.execute('INSERT OR IGNORE INTO source_candidate_source_links(candidate_id,source_id,resolution_type) VALUES(?,?,?)',
+             (a.candidate_id,sid,'EXISTING_DOI'))
+            con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
+            result={'status':'DUPLICATE','existing_source_id':sid}
+        else:
+            url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
+            sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+            con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
+             (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
+            con.execute('INSERT INTO source_candidate_source_links(candidate_id,source_id,resolution_type) VALUES(?,?,?)',
+             (a.candidate_id,sid,'CREATED'))
+            con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
+            result={'status':'ACCEPTED','source_id':sid,'canonical_url':url}
+    print(json.dumps(result,ensure_ascii=False))
 def reject_candidate(a):
     ensure_db(a.db)
     with connect(a.db) as con:
@@ -98,7 +160,7 @@ def reject_candidate(a):
     print(json.dumps({'status':'REJECTED','candidate_id':a.candidate_id},ensure_ascii=False))
 def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(required=True)
-    q=s.add_parser('discover'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--query',required=True); q.add_argument('--provider',choices=['openalex','crossref','all'],default='all'); q.add_argument('--limit',type=int,default=10); q.add_argument('--timeout',type=int,default=20); q.set_defaults(func=run)
+    q=s.add_parser('discover'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--query',required=True); q.add_argument('--provider',choices=['openalex','crossref','all'],default='all'); q.add_argument('--limit',type=int,default=10); q.add_argument('--timeout',type=int,default=20); q.add_argument('--session'); q.add_argument('--query-id'); q.set_defaults(func=run)
     q=s.add_parser('list'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--status',choices=['PENDING','ACCEPTED','REJECTED','DUPLICATE'],default='PENDING'); q.add_argument('--limit',type=int,default=20); q.set_defaults(func=list_candidates)
     q=s.add_parser('accept'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--candidate-id',required=True); q.set_defaults(func=accept_candidate)
     q=s.add_parser('reject'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--candidate-id',required=True); q.set_defaults(func=reject_candidate)

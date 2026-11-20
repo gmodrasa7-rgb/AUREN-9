@@ -184,9 +184,17 @@ class MemoryAuditLedger:
             _nonempty(clean.get("evidence_ref"), "evidence_ref")
             if clean["verification_source"] == "MODEL_SELF_REPORT":
                 raise ValueError("model self-report cannot verify task outcome")
+            readbacks = self.events(trace_id, "STATE_READBACK_COMPLETED")
+            if not readbacks:
+                raise ValueError("outcome adjudication requires a preceding state read-back event")
+            if readbacks[-1]["payload"]["verification_source"] != clean.get("verification_source"):
+                raise ValueError("outcome verification source must match the latest read-back")
         elif event_type == "TOOL_DISPATCHED":
             _nonempty(clean.get("tool"), "tool")
             _nonempty(clean.get("arguments_digest"), "arguments_digest")
+            authorizations = self.events(trace_id, "AUTHORIZATION_DECIDED")
+            if not authorizations or authorizations[-1]["payload"]["decision"] != "ALLOW":
+                raise PermissionError("tool dispatch requires a preceding ALLOW authorization")
         elif event_type == "MODEL_DECISION_RECORDED":
             _nonempty(clean.get("decision_digest"), "decision_digest")
         elif event_type == "AUTHORIZATION_DECIDED":
@@ -200,16 +208,6 @@ class MemoryAuditLedger:
                 raise ValueError("model self-report cannot verify state")
             if clean.get("readback_status") not in {"CONFIRMED", "NO_EFFECT", "UNAVAILABLE", "CONTRADICTORY"}:
                 raise ValueError("readback_status must be CONFIRMED, NO_EFFECT, UNAVAILABLE, or CONTRADICTORY")
-        elif event_type == "TOOL_DISPATCHED":
-            authorizations = self.events(trace_id, "AUTHORIZATION_DECIDED")
-            if not authorizations or authorizations[-1]["payload"]["decision"] != "ALLOW":
-                raise PermissionError("tool dispatch requires a preceding ALLOW authorization")
-        elif event_type == "OUTCOME_ADJUDICATED":
-            readbacks = self.events(trace_id, "STATE_READBACK_COMPLETED")
-            if not readbacks:
-                raise ValueError("outcome adjudication requires a preceding state read-back event")
-            if readbacks[-1]["payload"]["verification_source"] != clean.get("verification_source"):
-                raise ValueError("outcome verification source must match the latest read-back")
 
         with self._connect() as con:
             con.execute("BEGIN IMMEDIATE")

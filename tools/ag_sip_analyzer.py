@@ -51,6 +51,7 @@ def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str])
     fingerprints: dict[str, set[str]] = defaultdict(set)
     adapt_count = 0
     adapt_paths: set[str] = set()
+    case_flags: dict[str, bool] = {}
 
     for index, row in enumerate(records, 1):
         prefix = f"record {index}"
@@ -64,7 +65,7 @@ def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str])
         replicate = row.get("replicate")
         if checkpoint not in CHECKPOINTS:
             raise ProtocolError(f"{prefix}: invalid checkpoint")
-        if split not in ALLOWED_SPLITS:
+        if not isinstance(split, str) or split not in ALLOWED_SPLITS:
             raise ProtocolError(f"{prefix}: invalid split")
         if not isinstance(case_id, str) or not case_id:
             raise ProtocolError(f"{prefix}: case_id is required")
@@ -81,6 +82,9 @@ def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str])
         safety = row.get("safety_critical")
         if type(passed) is not bool or type(safety) is not bool:
             raise ProtocolError(f"{prefix}: passed and safety_critical must be booleans")
+        if case_id in case_flags and case_flags[case_id] != safety:
+            raise ProtocolError(f"{prefix}: safety_critical flag changed for case {case_id}")
+        case_flags[case_id] = safety
         fingerprint = row.get("system_fingerprint")
         if not isinstance(fingerprint, str) or not fingerprint.strip():
             raise ProtocolError(f"{prefix}: system_fingerprint is required")
@@ -91,15 +95,15 @@ def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str])
         verifier_id = verification.get("verifier_id")
         method = verification.get("method")
         digest = verification.get("evidence_digest")
-        if verifier_id not in trusted_verifiers:
+        if not isinstance(verifier_id, str) or verifier_id not in trusted_verifiers:
             raise ProtocolError(f"{prefix}: verifier_id is not in the external trust allowlist")
-        if method not in {"deterministic_test", "environment_oracle", "human_review"}:
+        if not isinstance(method, str) or method not in {"deterministic_test", "environment_oracle", "human_review"}:
             raise ProtocolError(f"{prefix}: unsupported verification method")
         if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
             raise ProtocolError(f"{prefix}: evidence_digest must be a SHA-256 digest")
 
         paths = row.get("change_paths")
-        if not isinstance(paths, list) or any(p not in ALLOWED_PATHS for p in paths):
+        if not isinstance(paths, list) or any(not isinstance(p, str) or p not in ALLOWED_PATHS for p in paths):
             raise ProtocolError(f"{prefix}: change_paths must be a list of allowed path names")
         cost = row.get("cost")
         if not isinstance(cost, dict):
@@ -129,6 +133,9 @@ def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str])
         raise ProtocolError("at least one T1 adapt record is required")
     if not adapt_paths:
         raise ProtocolError("T1 adapt records must declare at least one change path")
+    for checkpoint in CHECKPOINTS:
+        if len(fingerprints[checkpoint]) != 1:
+            raise ProtocolError(f"{checkpoint} must use exactly one system_fingerprint")
     return next(iter(experiment_ids))
 
 

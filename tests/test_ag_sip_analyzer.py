@@ -74,6 +74,16 @@ class AgSipTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             summarize(records, TRUSTED)
 
+    def test_malformed_verifier_and_split_types_rejected(self):
+        records = make_records(0.5, 0.8, 0.8)
+        records[0]["verification"]["verifier_id"] = []
+        with self.assertRaises(ProtocolError):
+            summarize(records, TRUSTED)
+        records = make_records(0.5, 0.8, 0.8)
+        records[0]["split"] = []
+        with self.assertRaises(ProtocolError):
+            summarize(records, TRUSTED)
+
     def test_untrusted_verifier_rejected(self):
         records = make_records(0.5, 0.8, 0.8)
         records[0]["verification"]["verifier_id"] = "candidate-self-reported"

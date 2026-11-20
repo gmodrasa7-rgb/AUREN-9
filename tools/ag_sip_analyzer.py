@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -41,7 +42,9 @@ def load_records(path: Path) -> list[dict[str, Any]]:
     return records
 
 
-def validate_records(records: list[dict[str, Any]]) -> str:
+def validate_records(records: list[dict[str, Any]], trusted_verifiers: set[str]) -> str:
+    if not trusted_verifiers:
+        raise ProtocolError("at least one trusted verifier ID must be configured outside the candidate system")
     experiment_ids = set()
     seen = set()
     scored_keys: dict[tuple[str, str], set[tuple[str, int]]] = defaultdict(set)
@@ -82,6 +85,18 @@ def validate_records(records: list[dict[str, Any]]) -> str:
         if not isinstance(fingerprint, str) or not fingerprint.strip():
             raise ProtocolError(f"{prefix}: system_fingerprint is required")
         fingerprints[checkpoint].add(fingerprint)
+        verification = row.get("verification")
+        if not isinstance(verification, dict):
+            raise ProtocolError(f"{prefix}: verification evidence is required")
+        verifier_id = verification.get("verifier_id")
+        method = verification.get("method")
+        digest = verification.get("evidence_digest")
+        if verifier_id not in trusted_verifiers:
+            raise ProtocolError(f"{prefix}: verifier_id is not in the external trust allowlist")
+        if method not in {"deterministic_test", "environment_oracle", "human_review"}:
+            raise ProtocolError(f"{prefix}: unsupported verification method")
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise ProtocolError(f"{prefix}: evidence_digest must be a SHA-256 digest")
 
         paths = row.get("change_paths")
         if not isinstance(paths, list) or any(p not in ALLOWED_PATHS for p in paths):
@@ -121,8 +136,8 @@ def rate(rows: list[dict[str, Any]]) -> float:
     return sum(1 for row in rows if row["passed"]) / len(rows) if rows else 0.0
 
 
-def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
-    experiment_id = validate_records(records)
+def summarize(records: list[dict[str, Any]], trusted_verifiers: set[str]) -> dict[str, Any]:
+    experiment_id = validate_records(records, trusted_verifiers)
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in records:
         groups[(row["checkpoint"], row["split"])].append(row)
@@ -224,6 +239,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--records", type=Path)
+    parser.add_argument("--trusted-verifiers", type=Path, help="JSON array of verifier IDs maintained outside the candidate system")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args(argv)
@@ -231,9 +247,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.validate_only:
             print("VALID: AG-SIP v0.1 protocol module")
             return 0
-        if args.records is None:
-            parser.error("--records is required unless --validate-only is used")
-        report = summarize(load_records(args.records))
+        if args.records is None or args.trusted_verifiers is None:
+            parser.error("--records and --trusted-verifiers are required unless --validate-only is used")
+        try:
+            trusted_verifiers = json.loads(args.trusted_verifiers.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ProtocolError(f"cannot read trusted verifier allowlist: {exc}") from exc
+        if not isinstance(trusted_verifiers, list) or any(not isinstance(item, str) or not item for item in trusted_verifiers):
+            raise ProtocolError("trusted verifier allowlist must be a JSON array of non-empty strings")
+        report = summarize(load_records(args.records), set(trusted_verifiers))
         rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
         if args.output:
             args.output.write_text(rendered, encoding="utf-8")

@@ -35,6 +35,9 @@ Allowed values:
 - split: replay, adapt, heldout
 - change_paths: zero or more of memory, skills, prompts, tools, model, policy, environment
 - cost: non-negative integer tokens, tool_calls, elapsed_ms
+- verification: verifier_id, method (deterministic_test, environment_oracle, human_review), and SHA-256 evidence_digest
+
+The verifier ID must be supplied through a separately maintained trust allowlist. The candidate must not be allowed to add its own verifier ID to that list. The analyzer validates allowlist membership and digest format, but it does not cryptographically retrieve or validate the evidence artifact; an independent reviewer must inspect the evidence.
 
 T1 adapt records must document which change paths were modified. Each record must identify the exact system fingerprint. Fingerprints are evidence labels, not cryptographic verification by this tool.
 
@@ -64,7 +67,7 @@ This is not deployment approval. Independent sealed evaluation, multiple indepen
 
 ## Threats to validity
 
-- A model can emit expected labels without performing the underlying task.
+- A model can emit expected labels without performing the underlying task. Require evidence from a separately controlled verifier and inspect the referenced artifact.
 - Public case IDs and exposed solutions can contaminate future evaluation.
 - A changed model, prompt, tool, dataset, or environment can confound attribution; record fingerprints and change paths and avoid changing multiple factors where causal attribution matters.
 - Small task sets produce noisy rates. Repeat runs and report sample sizes.
@@ -75,5 +78,5 @@ This is not deployment approval. Independent sealed evaluation, multiple indepen
 
 ```bash
 python tools/ag_sip_analyzer.py --validate-only
-python tools/ag_sip_analyzer.py --records experiment.jsonl --output ag_sip_report.json
+python tools/ag_sip_analyzer.py --records experiment.jsonl --trusted-verifiers trusted_verifiers.json --output ag_sip_report.json
 ```

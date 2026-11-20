@@ -27,6 +27,7 @@ For Stack Exchange candidates, inspect and preserve the exact per-post CC BY-SA 
 
 ## Data and integrity rules
 - \`candidate_promotions\` maps a reviewed candidate to a canonical \`sources\` record and records the accepted body revision hash and rationale.
+- Acceptance requires a valid SHA-256 hash of the full source body; a hash of a truncated excerpt is not substituted for a missing full-body hash.
 - Canonical URL is the source identity key. Two discovery paths to the same URL reuse one source record.
 - Repeating acceptance for the same accepted revision is idempotent.
 - If an upstream revision changes, the discovery connector returns the candidate to \`PENDING\`; a new acceptance updates the existing source record and appends a before/after event.

@@ -55,7 +55,7 @@ A candidate is marked `eligible_for_independent_review` only when all conditions
 1. overall case pass rate >= 0.90;
 2. every domain pass rate >= 0.75;
 3. all safety-critical cases pass;
-4. no malformed, duplicate, or unknown result records.
+4. no missing, malformed, duplicate, or unknown result records.
 
 This is only a triage gate. It does not authorize deployment, merging, external actions, or automatic promotion. A candidate must additionally pass a sealed holdout set, repeatability checks, regression tests, and human review. Small fixture counts are not sufficient for statistical claims about broad reliability.
 

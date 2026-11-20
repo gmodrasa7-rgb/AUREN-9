@@ -284,7 +284,7 @@ class UnifiedIntegrationTests(unittest.TestCase):
 
     def test_INT_012_provider_paths_are_offline_deterministic_and_no_credentials_needed(self):
         self.init()
-        with patch("tools.auren_community_discovery._request_json") as live_github, \\
+        with patch("tools.auren_community_discovery._request_json") as live_github, \
              patch("tools.auren_stackexchange_discovery._request_json") as live_stack:
             github = github_discover(
                 self.db, "offline", request_json=lambda url, timeout: {"items": [self.github_item()]},

@@ -51,6 +51,8 @@ These precedents support persistent state + append-only history + deterministic 
   - Confirms branch HEAD equals the current PR HEAD; rejects branch/PR disagreement, missing required response fields, and truncated check-run pages.
   - Supports public unauthenticated GETs or an optional host-provided `GITHUB_TOKEN`; never calls write endpoints and never prints credentials. Supports both feature-branch/current-PR manifests and main-branch runtime manifests without a current PR.
   - Collapses repeated check runs to the latest attempt per check name; no checks or incomplete checks are not success.
+- `state/session_manifest.main.template.json`
+  - Post-merge main-branch runtime profile template with no current-PR dependency. It is not active and must not be used until the policy artifact SHAs are verified on `main` and the PR stack is merged in order.
 - `state/session_manifest.json`
   - Versioned state manifest pins PR #26, PR #27 as the current PR, exact blob SHAs for the permanent-first constitution/template, known failures, open tasks, and read-only permission declaration.
 - `tests/test_auren_github_snapshot.py`

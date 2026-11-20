@@ -68,8 +68,10 @@ def collect_github_snapshot(
     if not isinstance(branch, str) or not branch:
         raise ValueError("manifest.expected_branch is required")
     current_pr_number = manifest.get("current_pr_number")
-    if not isinstance(current_pr_number, int) or current_pr_number < 1:
-        raise ValueError("manifest.current_pr_number is required")
+    if current_pr_number is not None and (
+        not isinstance(current_pr_number, int) or current_pr_number < 1
+    ):
+        raise ValueError("manifest.current_pr_number must be a positive integer when set")
 
     request_json = get_json or _http_get
     effective_token = token if token is not None else os.environ.get("GITHUB_TOKEN")
@@ -86,12 +88,17 @@ def collect_github_snapshot(
     branch_info = get("/branches/" + quote(branch, safe=""))
     head_sha = _required(_required(branch_info, "branch", "commit"), "branch.commit", "sha")
 
-    current_pr = get(f"/pulls/{current_pr_number}")
-    if current_pr.get("head", {}).get("ref") != branch:
-        raise GitHubSnapshotError("current PR head branch does not match manifest")
-    if current_pr.get("head", {}).get("sha") != head_sha:
-        raise GitHubSnapshotError("branch head SHA and current PR head SHA disagree")
-    base_sha = _required(_required(current_pr, "pull_request", "base"), "pull_request.base", "sha")
+    current_pr = None
+    if current_pr_number is not None:
+        current_pr = get(f"/pulls/{current_pr_number}")
+        if current_pr.get("head", {}).get("ref") != branch:
+            raise GitHubSnapshotError("current PR head branch does not match manifest")
+        if current_pr.get("head", {}).get("sha") != head_sha:
+            raise GitHubSnapshotError("branch head SHA and current PR head SHA disagree")
+        base_sha = _required(_required(current_pr, "pull_request", "base"), "pull_request.base", "sha")
+    else:
+        # A main-branch runtime has no current feature PR; its base is itself.
+        base_sha = manifest.get("expected_base_sha") or head_sha
 
     prs = []
     for expected in manifest.get("required_pr_stack", []):
@@ -107,14 +114,15 @@ def collect_github_snapshot(
             "draft": pr.get("draft"),
             "merged": pr.get("merged"),
         })
-    prs.append({
-        "number": current_pr_number,
-        "head_sha": head_sha,
-        "base_sha": base_sha,
-        "state": current_pr.get("state"),
-        "draft": current_pr.get("draft"),
-        "merged": current_pr.get("merged"),
-    })
+    if current_pr is not None:
+        prs.append({
+            "number": current_pr_number,
+            "head_sha": head_sha,
+            "base_sha": base_sha,
+            "state": current_pr.get("state"),
+            "draft": current_pr.get("draft"),
+            "merged": current_pr.get("merged"),
+        })
 
     files = {}
     for artifact in manifest.get("required_artifacts", []):

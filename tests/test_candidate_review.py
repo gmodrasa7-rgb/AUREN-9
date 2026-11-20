@@ -36,12 +36,14 @@ class CandidateReviewTests(unittest.TestCase):
             "body_sha256": hashlib.sha256(body.encode()).hexdigest(),
             "last_activity_at": "2026-11-20T10:00:00+00:00",
         }
+        provider = "stackexchange" if candidate_id == "cand-1" else "github"
+        provider_id = "stackoverflow:question:17" if provider == "stackexchange" else "owner/repo#17"
         with sqlite3.connect(self.db) as con:
             con.execute(
                 """INSERT INTO source_candidates
                 (candidate_id,provider,provider_id,title,landing_url,published_at,authors,abstract,raw_json)
                 VALUES(?,?,?,?,?,?,?,?,?)""",
-                (candidate_id, "stackexchange", "stackoverflow:question:17", "Checkpoint recovery",
+                (candidate_id, provider, provider_id, "Checkpoint recovery",
                  url, "2026-11-19T10:00:00+00:00", "Example Author", body,
                  json.dumps(raw)),
             )
@@ -169,10 +171,6 @@ class CandidateReviewTests(unittest.TestCase):
             candidate_id="cand-2",
             url="https://stackoverflow.com/questions/17/checkpoint",
         )
-        with sqlite3.connect(self.db) as con:
-            con.execute(
-                "UPDATE source_candidates SET provider_id='stackoverflow:question:17-copy' WHERE candidate_id='cand-2'"
-            )
         second = self.review(candidate_id="cand-2")
         with sqlite3.connect(self.db) as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 1)

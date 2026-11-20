@@ -15,7 +15,7 @@ class DiscoveryRetryTests(unittest.TestCase):
         headers = Message()
         if retry_after is not None:
             headers["Retry-After"] = str(retry_after)
-        return HTTPError("https://provider.example/api", code, "test", headers, None)
+        return HTTPError("https://provider.example/api", code, "test", headers, io.BytesIO(b""))
 
     @patch("tools.auren_discovery.time.sleep")
     @patch("tools.auren_discovery.urllib.request.urlopen")

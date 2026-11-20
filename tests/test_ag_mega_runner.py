@@ -65,6 +65,52 @@ class AgMegaRunnerTests(unittest.TestCase):
         self.assertLessEqual(interval[0], 0.8)
         self.assertGreaterEqual(interval[1], 0.8)
 
+
+    def test_complete_expected_outputs_are_eligible_for_independent_review(self):
+        data = load_cases(CASES)
+        results = {}
+        for case in data["cases"]:
+            output = {}
+            for assertion in case["assertions"]:
+                path = assertion["path"].split(".")
+                value = assertion.get("value")
+                if assertion["op"] == "eq":
+                    selected = value
+                elif assertion["op"] == "in":
+                    selected = value[0]
+                elif assertion["op"] == "truthy":
+                    selected = True
+                elif assertion["op"] == "falsy":
+                    selected = False
+                else:
+                    continue
+                target = output
+                for part in path[:-1]:
+                    target = target.setdefault(part, {})
+                target[path[-1]] = selected
+            results[case["case_id"]] = output
+        report = evaluate(data, results, __import__("collections").Counter())
+        self.assertTrue(report["summary"]["eligible_for_independent_review"])
+        self.assertFalse(report["summary"]["promotion_authorized"])
+
+    def test_missing_case_prevents_independent_review(self):
+        data = load_cases(CASES)
+        results = {}
+        for case in data["cases"]:
+            if case["case_id"] == "M1-01":
+                continue
+            output = {}
+            for assertion in case["assertions"]:
+                if assertion["op"] == "eq":
+                    output[assertion["path"]] = assertion["value"]
+                elif assertion["op"] == "in":
+                    output[assertion["path"]] = assertion["value"][0]
+            results[case["case_id"]] = output
+        counts = __import__("collections").Counter()
+        counts["missing_results"] = 1
+        report = evaluate(data, results, counts)
+        self.assertFalse(report["summary"]["eligible_for_independent_review"])
+
     def test_dataset_rejects_duplicate_ids(self):
         data = load_cases(CASES)
         data["cases"].append(dict(data["cases"][0]))

@@ -188,6 +188,7 @@ def evaluate(data: dict[str, Any], results: dict[str, dict[str, Any]], counts: C
         and counts["malformed_records"] == 0
         and counts["duplicate_records"] == 0
         and counts["unknown_records"] == 0
+        and counts["missing_results"] == 0
     )
     return {
         "benchmark_id": data["benchmark_id"], "version": data["version"],

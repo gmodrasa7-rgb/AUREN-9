@@ -361,6 +361,16 @@ class ProspectiveIntentRegistry:
                         )
                 elif status in {"FIRED", "EXHAUSTED"}:
                     reason = status
+                    if status == "EXHAUSTED" and not con.execute(
+                        "SELECT 1 FROM intent_events WHERE intent_id=? AND event_type='EXHAUSTED'",
+                        (identifier,),
+                    ).fetchone():
+                        con.execute(
+                            """INSERT INTO intent_events(event_id,intent_id,event_type,actor,reason,occurred_at)
+                               VALUES(?,?,?,?,?,?)""",
+                            ("evt_" + uuid.uuid4().hex, identifier, "EXHAUSTED", "SYSTEM",
+                             "MAX_FIRES_REACHED", current),
+                        )
                 else:
                     matched = False
                     if row["trigger_type"] == "TIME":
@@ -408,6 +418,16 @@ class ProspectiveIntentRegistry:
                            VALUES(?,?,?,?,?,?,?)""",
                         ("evt_" + uuid.uuid4().hex, identifier, "FIRED", "SYSTEM", "TRIGGER_MATCHED", current, evaluation),
                     )
+                    fire_count = con.execute(
+                        "SELECT COUNT(*) AS n FROM intent_fires WHERE intent_id=?", (identifier,)
+                    ).fetchone()["n"]
+                    if row["max_fires"] > 1 and fire_count >= row["max_fires"]:
+                        con.execute(
+                            """INSERT INTO intent_events(event_id,intent_id,event_type,actor,reason,occurred_at,evaluation_id)
+                               VALUES(?,?,?,?,?,?,?)""",
+                            ("evt_" + uuid.uuid4().hex, identifier, "EXHAUSTED", "SYSTEM",
+                             "MAX_FIRES_REACHED", current, evaluation),
+                        )
                     fired.append({
                         "fire_id": fire_id, "intent_id": identifier,
                         "evaluation_id": evaluation, "fired_at": current,

@@ -26,6 +26,12 @@ python tools/auren_kb.py adjudications --state PROPOSED
 python tools/auren_kb.py review-adjudication --id ADJ_ID --decision ACCEPTED --reason "Reviewed evidence and scope"
 ```
 
+
+### Backward compatibility
+
+- Existing adjudication rows are not rewritten. Rows created before this change used evidence-record counts; new rows use distinct source-record counts in the directional count fields. Use each row's `rationale` and creation time to interpret the counting unit.
+- The total `evidence_count` remains the active evidence-record count for newly generated proposals.
+
 ## Critical limits
 - This is a transparent count-based triage heuristic, not NLI, scientific quality assessment, source independence analysis, or a truth probability.
 - A source record is not necessarily a unique study. Multiple papers or reports may describe the same underlying study; study-level deduplication is not implemented.

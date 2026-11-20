@@ -41,8 +41,16 @@ These precedents support persistent state + append-only history + deterministic 
   - Makes identical closeout retries idempotent and rejects conflicting closeouts.
 - `tests/test_auren_session_bootstrap.py`
   - Synthetic tests for missing state, stale SHA, stale artifact, PR drift, CI pending, conflict, duplicate start, interrupted session, failure omission, incomplete task classification, unverified promotion, idempotent closeout, and append-only history.
+- `tools/auren_github_snapshot.py`
+  - Read-only GitHub REST adapter: fetches repository default branch, current branch head, current PR, dependency PR metadata, required artifact blob SHAs, and latest check-run state.
+  - Confirms branch HEAD equals the current PR HEAD; rejects branch/PR disagreement, missing required response fields, and truncated check-run pages.
+  - Supports public unauthenticated GETs or an optional host-provided `GITHUB_TOKEN`; never calls write endpoints and never prints credentials.
+  - Collapses repeated check runs to the latest attempt per check name; no checks or incomplete checks are not success.
 - `state/session_manifest.json`
-  - Pins PR #26 and exact blob SHAs for the permanent-first constitution and task template.
+  - Versioned state manifest pins PR #26, PR #27 as the current PR, exact blob SHAs for the permanent-first constitution/template, known failures, open tasks, and read-only permission declaration.
+- `tests/test_auren_github_snapshot.py`
+  - Synthetic adapter tests for accepted snapshots, branch/PR drift, no-check pending, latest check attempt selection, failed checks, truncated check-run pages, and invalid manifest.
+- Bootstrap validation now rejects write/execute permissions and requires read permission.
 
 ## 4. Current runtime verification
 
@@ -66,7 +74,7 @@ Observed on 2026-11-20:
 
 ## 5. What is not yet implemented
 
-- No trusted adapter currently fetches live GitHub PR/branch/file/CI state and constructs the required snapshot.
+- The read-only GitHub adapter now exists, but it has only been tested against synthetic API responses. It has not yet been executed against the live API from the repository runtime or wired into a startup hook.
 - No startup hook invokes `SessionLedger.start` automatically when a ChatGPT or AUREN session begins.
 - No AUREN-9-owned scheduler, heartbeat, background worker, event subscription, notification channel, or always-on service. Separate ChatGPT scheduled automations are configured (see below), but they do not execute this repository's bootstrap engine.
 - No ChatGPT native memory or cross-chat runtime integration.
@@ -98,4 +106,4 @@ Until then, this branch provides a persistent bootstrap/closeout primitive, not 
 - **HOLD**: automatic ChatGPT startup integration, background scheduling, event monitoring, and notifications.
 - **UNSUPPORTED**: claim that AUREN is currently always-on or can act between conversations.
 
-Next action: implement a read-only trusted GitHub snapshot adapter, test against live PR metadata, and wire it into a real startup entry point before considering any scheduler.
+Next action: run the read-only adapter against live PR metadata in a controlled GitHub Actions job, persist only the sanitized snapshot, then wire bootstrap into an actual session entry point. Do not add scheduled execution until the startup path and restore behavior are verified.

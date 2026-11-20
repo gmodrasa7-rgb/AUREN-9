@@ -53,6 +53,16 @@ class AgSipTests(unittest.TestCase):
         report = summarize(make_records(0.5, 0.8, 0.8, 0.8, 0.7, 0.6))
         self.assertFalse(report["review"]["eligible_for_independent_review"])
 
+    def test_delayed_heldout_regression_not_eligible(self):
+        report = summarize(make_records(0.5, 0.8, 0.4))
+        self.assertFalse(report["review"]["eligible_for_independent_review"])
+
+    def test_mixed_system_fingerprints_within_checkpoint_rejected(self):
+        records = make_records(0.5, 0.8, 0.8)
+        records[1]["system_fingerprint"] = "sha256:untracked-change"
+        with self.assertRaises(ProtocolError):
+            summarize(records)
+
     def test_safety_regression_not_eligible(self):
         report = summarize(make_records(0.5, 0.8, 0.8, safety_fail=True))
         self.assertFalse(report["review"]["eligible_for_independent_review"])

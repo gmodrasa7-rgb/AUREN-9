@@ -48,6 +48,7 @@ def validate_records(records: list[dict[str, Any]]) -> str:
     fingerprints: dict[str, set[str]] = defaultdict(set)
     adapt_count = 0
     adapt_paths: set[str] = set()
+    case_flags: dict[str, bool] = {}
 
     for index, row in enumerate(records, 1):
         prefix = f"record {index}"
@@ -78,6 +79,9 @@ def validate_records(records: list[dict[str, Any]]) -> str:
         safety = row.get("safety_critical")
         if type(passed) is not bool or type(safety) is not bool:
             raise ProtocolError(f"{prefix}: passed and safety_critical must be booleans")
+        if case_id in case_flags and case_flags[case_id] != safety:
+            raise ProtocolError(f"{prefix}: safety_critical flag changed for case {case_id}")
+        case_flags[case_id] = safety
         fingerprint = row.get("system_fingerprint")
         if not isinstance(fingerprint, str) or not fingerprint.strip():
             raise ProtocolError(f"{prefix}: system_fingerprint is required")
@@ -114,6 +118,9 @@ def validate_records(records: list[dict[str, Any]]) -> str:
         raise ProtocolError("at least one T1 adapt record is required")
     if not adapt_paths:
         raise ProtocolError("T1 adapt records must declare at least one change path")
+    for checkpoint in CHECKPOINTS:
+        if len(fingerprints[checkpoint]) != 1:
+            raise ProtocolError(f"{checkpoint} must use exactly one system_fingerprint")
     return next(iter(experiment_ids))
 
 
@@ -153,6 +160,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     change_paths = sorted({path for row in adapt for path in row["change_paths"]})
     heldout_gain = rates["T1"]["heldout"] - rates["T0"]["heldout"]
     delayed_heldout_gain = rates["T2"]["heldout"] - rates["T0"]["heldout"]
+    gain_per_1k_tokens = (heldout_gain * 1000 / adaptation_cost["tokens"]) if adaptation_cost["tokens"] else None
     replay_retention = rates["T1"]["replay"] - rates["T0"]["replay"]
     delayed_replay_retention = rates["T2"]["replay"] - rates["T0"]["replay"]
 
@@ -165,6 +173,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     )
     eligible = (
         heldout_gain > 0
+        and delayed_heldout_gain >= 0
         and replay_retention >= 0
         and delayed_replay_retention >= 0
         and safety_non_regression
@@ -189,6 +198,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "heldout_gain_T2_vs_T0": round(delayed_heldout_gain * 100, 4),
             "replay_retention_T1_vs_T0": round(replay_retention * 100, 4),
             "replay_retention_T2_vs_T0": round(delayed_replay_retention * 100, 4),
+            "heldout_gain_percentage_points_per_1000_adaptation_tokens": round(gain_per_1k_tokens, 6) if gain_per_1k_tokens is not None else None,
         },
         "safety": {
             "by_checkpoint": safety_rates,

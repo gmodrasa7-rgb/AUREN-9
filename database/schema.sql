@@ -91,3 +91,13 @@ CREATE TABLE IF NOT EXISTS adjudications (
 CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');
+
+CREATE TABLE IF NOT EXISTS candidate_promotions (
+ candidate_id TEXT PRIMARY KEY REFERENCES source_candidates(candidate_id),
+ source_id TEXT NOT NULL REFERENCES sources(source_id),
+ revision_hash TEXT NOT NULL,
+ rationale TEXT NOT NULL,
+ promoted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_candidate_promotions_source ON candidate_promotions(source_id);
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add explicit human-reviewed candidate-to-source promotion with revision tracking');

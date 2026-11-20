@@ -114,6 +114,19 @@ class GitHubSnapshotAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["ci_status"], "failure")
         self.assertIn("CI_NOT_VERIFIED_SUCCESS", validate_bootstrap(MANIFEST, snapshot))
 
+    def test_truncated_check_run_page_fails_closed(self):
+        checks = [{"name": "unittest", "status": "completed", "conclusion": "success",
+                   "started_at": "2026-11-20T04:00:00Z"}]
+        get, _ = fake_api(checks=checks)
+        original = get
+        def truncated(url, token):
+            result = original(url, token)
+            if url.endswith("/check-runs?per_page=100"):
+                result["total_count"] = 101
+            return result
+        with self.assertRaises(GitHubSnapshotError):
+            collect_github_snapshot(MANIFEST, get_json=truncated)
+
     def test_invalid_manifest_fails_before_network(self):
         with self.assertRaises(ValueError):
             collect_github_snapshot({"repository": "bad"}, get_json=lambda *_: {})

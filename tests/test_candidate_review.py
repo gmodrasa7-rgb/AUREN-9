@@ -189,6 +189,25 @@ class CandidateReviewTests(unittest.TestCase):
             "https://stackoverflow.com/questions/17/checkpoint".encode()
         ).hexdigest()[:20])
 
+    def test_stackexchange_license_is_revalidated_at_promotion(self):
+        for license_value in (None, "CC BY-NC-SA 4.0", "unknown"):
+            with self.subTest(license_value=license_value):
+                with sqlite3.connect(self.db) as con:
+                    raw = json.loads(con.execute(
+                        "SELECT raw_json FROM source_candidates WHERE candidate_id='cand-1'"
+                    ).fetchone()[0])
+                    raw["content_license"] = license_value
+                    con.execute(
+                        "UPDATE source_candidates SET raw_json=? WHERE candidate_id='cand-1'",
+                        (json.dumps(raw),),
+                    )
+                with self.assertRaises(SystemExit):
+                    self.review()
+                with sqlite3.connect(self.db) as con:
+                    self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 0)
+                    self.assertEqual(con.execute("SELECT review_status FROM source_candidates").fetchone()[0], "PENDING")
+                self.insert_candidate()
+                
     def test_missing_full_body_hash_cannot_be_promoted(self):
         with sqlite3.connect(self.db) as con:
             con.execute("UPDATE source_candidates SET raw_json='{}' WHERE candidate_id='cand-1'")

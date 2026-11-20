@@ -29,8 +29,13 @@ class RepositoryAuditTests(unittest.TestCase):
             "tools/auren_discovery.py": "print('ok')\n",
             "tests/test_sample.py": "def test():\n    return True\n",
             ".github/workflows/tests.yml": (
-                "python -m unittest discover -s tests -v\n"
+                "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+                "uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0\n"
                 "python -m compileall -q tools tests\n"
+                "python -m compileall -q evaluation\n"
+                "python tools/auren_repo_audit.py\n"
+                "python -m unittest discover -s tests -v\n"
+                "python evaluation/run_community_retrieval_benchmark.py\n"
             ),
         }
         for name, content in files.items():
@@ -73,6 +78,46 @@ class RepositoryAuditTests(unittest.TestCase):
             self.assertEqual(result["status"], "FAIL")
             self.assertTrue(any("python syntax error" in error for error in result["errors"]))
             self.assertTrue(any("CI workflow missing" in error for error in result["errors"]))
+
+    def test_each_required_ci_command_is_individually_enforced(self):
+        required = (
+            "python -m compileall -q tools tests",
+            "python -m compileall -q evaluation",
+            "python tools/auren_repo_audit.py",
+            "python -m unittest discover -s tests -v",
+            "python evaluation/run_community_retrieval_benchmark.py",
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root)
+            workflow = root / ".github/workflows/tests.yml"
+            original = workflow.read_text(encoding="utf-8")
+            for missing in required:
+                with self.subTest(missing=missing):
+                    workflow.write_text(
+                        "\\n".join(line for line in original.splitlines() if line != missing) + "\\n",
+                        encoding="utf-8",
+                    )
+                    result = audit_repository(root)
+                    self.assertEqual(result["status"], "FAIL")
+                    ci_check = next(item for item in result["checks"] if item["id"] == "ci_coverage")
+                    self.assertIn(missing, ci_check["missing"])
+            workflow.write_text(original, encoding="utf-8")
+
+    def test_unpinned_github_action_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root)
+            workflow = root / ".github/workflows/tests.yml"
+            content = workflow.read_text(encoding="utf-8").replace(
+                "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+                "actions/checkout@v4",
+            )
+            workflow.write_text(content, encoding="utf-8")
+            result = audit_repository(root)
+            self.assertEqual(result["status"], "FAIL")
+            action_check = next(item for item in result["checks"] if item["id"] == "action_pinning")
+            self.assertIn("actions/checkout@v4", action_check["unpinned"])
 
     def test_non_contiguous_migrations_fail(self):
         with tempfile.TemporaryDirectory() as temp:

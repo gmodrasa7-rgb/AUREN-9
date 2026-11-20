@@ -128,6 +128,9 @@ def collect_github_snapshot(
     runs = checks.get("check_runs")
     if not isinstance(runs, list):
         raise GitHubSnapshotError("check-runs response missing check_runs list")
+    total_count = checks.get("total_count")
+    if isinstance(total_count, int) and total_count > len(runs):
+        raise GitHubSnapshotError("check-runs response is truncated; refusing incomplete CI state")
     latest_by_name = {}
     for run in runs:
         if not isinstance(run, dict) or not isinstance(run.get("name"), str):

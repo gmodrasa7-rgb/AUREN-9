@@ -135,9 +135,13 @@ def discover(db, query, limit=5, timeout=15, request_json=None):
     status, error = "FAILED", ""
     try:
         payload = request_json(url, timeout)
+        if not isinstance(payload, dict):
+            raise ValueError("GitHub response must be a JSON object")
         items = payload.get("items")
         if not isinstance(items, list):
             raise ValueError("GitHub response did not contain an items array")
+        if len(items) > limit:
+            raise ValueError("GitHub response exceeded the requested result limit")
         fetched = len(items)
         with connect(db) as con:
             for item in items:

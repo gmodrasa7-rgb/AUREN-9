@@ -202,6 +202,35 @@ def discover(db, query, limit=5, timeout=15, request_json=None):
                          json.dumps(after, ensure_ascii=False, separators=(",", ":")),
                          "Upstream issue changed; prior review invalidated and candidate returned to PENDING."),
                     )
+                    # If this candidate had already promoted a source, invalidate that source immediately.
+                    promotions_table = con.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='candidate_promotions'"
+                    ).fetchone()
+                    if promotions_table:
+                        promotions = con.execute(
+                            "SELECT source_id FROM candidate_promotions WHERE candidate_id=?",
+                            (existing["candidate_id"],),
+                        ).fetchall()
+                        for promotion in promotions:
+                            source = con.execute(
+                                "SELECT status FROM sources WHERE source_id=?",
+                                (promotion["source_id"],),
+                            ).fetchone()
+                            if source and source["status"] == "ACTIVE":
+                                con.execute(
+                                    "UPDATE sources SET status='CORRECTED',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE source_id=?",
+                                    (promotion["source_id"],),
+                                )
+                                con.execute(
+                                    """INSERT INTO change_events
+                                    (event_id,entity_type,entity_id,action,before_json,after_json,reason)
+                                    VALUES(?,?,?,?,?,?,?)""",
+                                    ("evt_" + uuid.uuid4().hex[:20], "source",
+                                     promotion["source_id"], "SOURCE_MARKED_CORRECTED",
+                                     json.dumps({"status": "ACTIVE"}),
+                                     json.dumps({"status": "CORRECTED"}),
+                                     "Upstream GitHub issue changed; previously promoted source is no longer current."),
+                                )
                     refreshed += 1
         status = "SUCCEEDED"
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError, RuntimeError, OSError) as exc:

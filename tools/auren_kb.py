@@ -46,12 +46,14 @@ def adjudicate(a):
     with connect(a.db) as con:
         claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
-        rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
-        # Only active sources contribute to the proposed directional tally. Non-active evidence remains visible as a limitation.
+        rows=con.execute('SELECT e.source_id,e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
+        # Count distinct source records, not evidence excerpts. This still does NOT establish independent studies.
         active=[r for r in rows if r['source_status']=='ACTIVE']
-        s=sum(r['direction']=='SUPPORTS' for r in active)
-        c=sum(r['direction']=='CONTRADICTS' for r in active)
-        q=sum(r['direction']=='QUALIFIES' for r in active)
+        support_sources={r['source_id'] for r in active if r['direction']=='SUPPORTS'}
+        contradict_sources={r['source_id'] for r in active if r['direction']=='CONTRADICTS'}
+        qualifies_sources={r['source_id'] for r in active if r['direction']=='QUALIFIES'}
+        s=len(support_sources); c=len(contradict_sources); q=len(qualifies_sources)
+        active_source_count=len({r['source_id'] for r in active})
         if not active: verdict='INSUFFICIENT'
         elif s and c: verdict='MIXED'
         elif c and not s: verdict='CONTRADICTS'
@@ -60,18 +62,19 @@ def adjudicate(a):
         limitations=[]
         if any(r['source_status']!='ACTIVE' for r in rows): limitations.append('Some linked sources are not ACTIVE and were excluded from the directional tally.')
         if q: limitations.append('QUALIFIES evidence exists; inspect scope and boundary conditions.')
-        if len(active)<2: limitations.append('Fewer than two active evidence records; independent corroboration is not established.')
+        if active_source_count<2: limitations.append('Fewer than two distinct active source records; independent study corroboration is NOT established.')
         if any(not r['locator'] for r in active): limitations.append('At least one active evidence record has no precise locator.')
-        rationale=f"Rule-based proposal only: {s} SUPPORTS, {c} CONTRADICTS, {q} QUALIFIES across {len(active)} active evidence records. This is not a truth probability or an assessment of study quality."
+        limitations.append('Distinct source records are not necessarily distinct or independent studies; study-level deduplication is not implemented.')
+        rationale=f"Rule-based proposal only: {s} distinct source records SUPPORT, {c} CONTRADICT, {q} QUALIFY across {active_source_count} active source records and {len(active)} active evidence records. This is not a truth probability, source-quality score, or assessment of study independence."
         with connect(a.db) as con:
             con.execute('INSERT INTO adjudications(adjudication_id,claim_id,verdict,review_state,support_count,contradict_count,qualifies_count,evidence_count,rationale,limitations) VALUES(?,?,?,?,?,?,?,?,?,?)',
              (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
             con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
-             ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q},ensure_ascii=False),'Rule-based evidence tally; human review required'))
-    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
+             ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support_sources':s,'contradict_sources':c,'qualifies_sources':q,'active_sources':active_source_count,'active_evidence_records':len(active)},ensure_ascii=False),'Distinct-source rule-based proposal; human review required'))
+    print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'source_count':active_source_count,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
-        rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?="ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()
+        rows=con.execute('SELECT a.*,c.claim_text FROM adjudications a JOIN claims c ON c.claim_id=a.claim_id WHERE (?"ALL" OR a.review_state=?) ORDER BY a.created_at DESC LIMIT ?',(a.state,a.state,a.limit)).fetchall()
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 def review_adjudication(a):
     with connect(a.db) as con:

@@ -1,7 +1,7 @@
 {
   "suite": "AG Unified Integration Gate",
   "version": "0.1",
-  "status": "IMPLEMENTED_NOT_RUN",
+  "status": "CI_PASSED",
   "baseline": {
     "branch": "main",
     "commit": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd"
@@ -115,9 +115,23 @@
     "live_connector_success": "successful bounded live smoke tests / authorized smoke tests"
   },
   "notes": [
-    "The 12 integration cases are implemented as executable offline unittest cases in tests/test_ag_unified_integration.py.",
-    "The suite has not yet been verified by a completed GitHub Actions run on the current head.",
-    "Individual PR CI success does not prove combined integration.",
+    "The 12 integration cases are executable offline unittest cases in tests/test_ag_unified_integration.py.",
+    "GitHub Actions run 44822461835 passed on commit 41fecfb22364e31a31f6a15db0cc66b1ddeebeae, including the full unittest discovery step; this confirms the integration cases passed within that run.",
+    "The preceding run 44822003645 failed at the first Python compilation step; the cause was a doubled line-continuation backslash in INT-012 and was corrected in the validation commit.",
+    "Individual PR CI success does not prove combined integration outside the tested repository state.",
     "No PR was merged and no production deployment or live database migration was performed."
-  ]
+  ],
+  "validation": {
+    "commit": "41fecfb22364e31a31f6a15db0cc66b1ddeebeae",
+    "workflow_run_id": 44822461835,
+    "workflow_conclusion": "success",
+    "verified_steps": [
+      "python -m compileall -q tools tests",
+      "python -m compileall -q evaluation",
+      "python tools/auren_repo_audit.py",
+      "python -m unittest discover -s tests -v",
+      "python evaluation/run_community_retrieval_benchmark.py"
+    ],
+    "note": "The prior run 44822003645 failed at repository Python compilation because INT-012 contained a doubled line-continuation backslash. The line was corrected in the validation commit; all five gates then passed."
+  }
 }

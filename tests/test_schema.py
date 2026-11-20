@@ -59,7 +59,7 @@ class SchemaTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as temp:
    path=Path(temp)/'v3.sqlite'
    schema=(ROOT/'database/schema.sql').read_text(encoding='utf-8')
-   marker='\\nCREATE TABLE IF NOT EXISTS candidate_promotions'
+   marker='\nCREATE TABLE IF NOT EXISTS candidate_promotions'
    self.assertIn(marker,schema)
    c=sqlite3.connect(path)
    c.executescript(schema.split(marker,1)[0])

@@ -79,6 +79,21 @@ class StackExchangeDiscoveryTests(unittest.TestCase):
             return {"items": [item]}
         discover(self.db, "LangGraph", request_json=fake)
         with sqlite3.connect(self.db) as con:
+            row = con.execute(
+                "SELECT candidate_id,landing_url,title,raw_json FROM source_candidates"
+            ).fetchone()
+            raw = json.loads(row[3])
+            con.execute("""CREATE TABLE candidate_promotions(
+                candidate_id TEXT PRIMARY KEY,source_id TEXT,revision_hash TEXT,rationale TEXT,
+                promoted_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+            con.execute(
+                "INSERT INTO sources(source_id,canonical_url,title,content_hash,status) VALUES(?,?,?,?, 'ACTIVE')",
+                ("src1", row[1], row[2], raw["body_sha256"]),
+            )
+            con.execute(
+                "INSERT INTO candidate_promotions(candidate_id,source_id,revision_hash,rationale) VALUES(?,?,?,?)",
+                (row[0], "src1", raw["body_sha256"], "accepted original version"),
+            )
             con.execute("UPDATE source_candidates SET review_status='ACCEPTED'")
         version["body"] = "Corrected report with new reproduction"
         version["last_activity_date"] += 60
@@ -92,6 +107,13 @@ class StackExchangeDiscoveryTests(unittest.TestCase):
         self.assertEqual(event[0], "SOURCE_REVISION_REFRESHED")
         self.assertIn("Original report", event[1])
         self.assertIn("Corrected report", event[2])
+        with sqlite3.connect(self.db) as con:
+            source_status = con.execute("SELECT status FROM sources WHERE source_id='src1'").fetchone()[0]
+            source_event = con.execute(
+                "SELECT action FROM change_events WHERE entity_type='source' AND entity_id='src1'"
+            ).fetchone()[0]
+        self.assertEqual(source_status, "CORRECTED")
+        self.assertEqual(source_event, "SOURCE_MARKED_CORRECTED")
 
     def test_unchanged_question_does_not_create_revision_event(self):
         def fake(url, timeout):

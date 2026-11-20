@@ -72,3 +72,36 @@ These findings materially broaden AG beyond conversational memory: robust commun
 ## Revision lifecycle and review invalidation
 
 A duplicate repository/issue key is not assumed to mean immutable content. On an unchanged record, the collector performs no write. If title, body excerpt/hash, labels, timestamps, URL, author, or other captured metadata changes, it updates the candidate in place, appends a before/after `change_events` record, and resets `review_status` to `PENDING`. This intentionally invalidates prior ACCEPTED/REJECTED/DUPLICATE review because that review applied to an earlier upstream revision. The audit event preserves the prior review state and captured representation. This is a conservative review policy, not proof that the upstream author changed the technical truth.
+
+
+## Community learning update (2026-11-20): recovery consistency and stale dependent results
+
+### 5. Upstream retry can reuse a stale downstream task result
+- [LangGraph #9546 — crash recovery can replay stale downstream result after upstream task retry](https://github.com/langchain-ai/langgraph/issues/9546), opened 2026-11-02, updated 2026-11-17, open.
+- The reporter supplies a public GitHub Actions reproducer and states that the mismatch was reproduced on LangGraph 1.2.18 and 1.2.19 with SQLite-backed persistence. After a transient upstream task failure, a dependent task result generated from the old upstream value can remain persisted; after process restart, the upstream task returns a fresh value while the old dependent result is reused.
+- Reported output: current upstream status `up` paired with a dependent alert generated from stale status `down`.
+- Evidence status: issue text and linked CI artifacts are publicly available; AUREN has not independently downloaded, inspected, or executed the artifacts. Treat the root-cause interpretation as REPORTED, not independently confirmed. A green diagnostic harness in the reporter's own workflow is not a pass for the consistency assertion.
+
+### 6. Official checkpoint semantics and sibling-write recovery
+- [LangGraph checkpoint README](https://github.com/langchain-ai/langgraph/blob/main/libs/checkpoint/README.md) describes checkpoints as state snapshots associated with metadata and pending writes. It states that successful sibling writes are retained when a node fails mid-superstep so completed nodes need not rerun on resume.
+- [LangGraph #9487 — update_state drops finished sibling writes](https://github.com/langchain-ai/langgraph/issues/9487), opened 2026-10-30, updated 2026-11-17, open. The reporter describes a different path: recovery via `update_state()` on the failed run's head can omit a completed sibling's durable pending write, even though a plain resume preserves it. The report includes sync/async and in-memory/SQLite reproductions.
+- Evidence status: official README establishes the documented intended pending-write behavior; issue #9487 is a detailed but still unmaintainer-confirmed bug report. The two must not be collapsed into one failure mode.
+
+### Cross-case synthesis: recovery needs dependency-aware validity, not only durable writes
+
+| Failure mode | Evidence | Required invariant to test |
+|---|---|---|
+| Completed sibling write lost during state repair | #9487 (reported) | Repairing the failed head must not silently discard successful sibling writes; historical checkpoint forks must not replay superseded writes |
+| Stale downstream output reused after upstream retry | #9546 (reported with public CI evidence) | A downstream result must be bound to the exact upstream input/version that produced it; if that input changes, the result must be invalidated or recomputed |
+| Checkpoint and pending-write persistence ordering | #8039 (open report); #8234 (closed duplicate report referencing merged PRs #8050/#8055) | Recovery must distinguish durable writes, committed checkpoints, and partial persistence; closure or merged PR references do not by themselves prove all related crash states are fixed |
+
+### AUREN design candidates (not implemented; require a separate design/test review)
+
+1. Record each task execution's input fingerprint, dependency execution IDs/fingerprints, output fingerprint, attempt ID, and checkpoint/version.
+2. On upstream retry, compare the new upstream output fingerprint with the fingerprint consumed by each dependent task. Mark affected descendant outputs STALE before reuse; recompute only where the dependency contract requires it.
+3. Preserve completed sibling writes on failed-head recovery, but do not replay pending writes from a superseded historical checkpoint.
+4. Make external side effects idempotent using stable operation keys; where true idempotency is impossible, record compensation/reconciliation state. A checkpoint alone cannot guarantee exactly-once effects across a crash.
+5. Test crash/restart, caught and uncaught exceptions, partial parallel completion, head repair vs historical fork, changed upstream result, unchanged upstream result, repeated resume, and duplicate side-effect prevention.
+6. Keep the outcome states separate: REPORTED, REPRODUCED_BY_AUREN, MAINTAINER_CONFIRMED, FIX_MERGED, RELEASED, and VERIFIED_IN_TARGET_VERSION. Do not infer one state from another.
+
+These cases extend the original learning matrix. They do not establish how frequently these failures occur across agent frameworks, nor do they prove that AUREN currently exhibits them.

@@ -54,6 +54,49 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(second["new_candidates"], 0)
         self.assertEqual(len(list_candidates(self.db)), 1)
 
+    def test_changed_issue_invalidates_previous_review_and_records_history(self):
+        version = {"body": "Original report", "updated_at": "2026-11-20T01:00:00Z"}
+        def fake(url, timeout):
+            item = self.sample(body=version["body"])
+            item["updated_at"] = version["updated_at"]
+            return {"items": [item]}
+        discover(self.db, "agent memory", request_json=fake)
+        with sqlite3.connect(self.db) as con:
+            con.execute("UPDATE source_candidates SET review_status='ACCEPTED'")
+        version["body"] = "Corrected report with new reproduction"
+        version["updated_at"] = "2026-11-20T02:00:00Z"
+        result = discover(self.db, "agent memory", request_json=fake)
+        self.assertEqual(result["new_candidates"], 0)
+        self.assertEqual(result["refreshed_candidates"], 1)
+        rows = list_candidates(self.db)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["review_status"], "PENDING")
+        with sqlite3.connect(self.db) as con:
+            event = con.execute(
+                "SELECT action,before_json,after_json FROM change_events WHERE entity_type='source_candidate'"
+            ).fetchone()
+        self.assertEqual(event[0], "SOURCE_REVISION_REFRESHED")
+        self.assertIn("Original report", event[1])
+        self.assertIn("Corrected report", event[2])
+
+    def test_unchanged_issue_does_not_create_revision_event(self):
+        def fake(url, timeout):
+            return {"items": [self.sample()]}
+        discover(self.db, "agent memory", request_json=fake)
+        result = discover(self.db, "agent memory", request_json=fake)
+        self.assertEqual(result["refreshed_candidates"], 0)
+        with sqlite3.connect(self.db) as con:
+            count = con.execute("SELECT COUNT(*) FROM change_events WHERE entity_type='source_candidate'").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_malformed_issue_item_is_skipped(self):
+        def fake(url, timeout):
+            return {"items": [{"number": True, "repository_url": "bad", "html_url": "bad", "title": "x"}]}
+        result = discover(self.db, "agent memory", request_json=fake)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertEqual(result["skipped_items"], 1)
+        self.assertEqual(result["new_candidates"], 0)
+
     def test_truncates_body_and_does_not_store_full_body(self):
         long_body = "x" * 2000
         def fake(url, timeout):

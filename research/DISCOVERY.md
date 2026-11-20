@@ -6,7 +6,7 @@
 ## Curated AI engineering source directory
 Use [AI Programmer & Engineering Research Sources](AI_PROGRAMMER_ENGINEERING_SOURCES_2026-11-20.md) for official developer forums, AI engineering communities, open-source implementation repositories, software-engineering Q&A, research archives, and security/standards references.
 
-Important distinction: the directory is a manually curated set of research entry points, not an active crawler or a verified evidence corpus. Forum and social posts are leads/anecdotes; validate material claims against primary documentation, code/tests, peer-reviewed research, or independent reproduction. Archived and stale projects must be labelled accordingly.
+Important distinction: the directory is a manually curated set of research entry points, not an active crawler or a verified evidence corpus. Forum and social posts are leads/anecdotes; validate material claims against primary documentation, code/tests, peer-reviewed research, or independent reproduction. Archived and stale projects must be labelled accordingly. The Korean-language Arca.live Alpaca channel and Arca channel directory are included as community leads; AI chat and one-person developer channels must be resolved by their current directory entries rather than guessed slugs. User posts remain anecdotal until independently corroborated.
 
 ## Usage
 ```bash

@@ -54,11 +54,11 @@ A positive heldout gain is not sufficient if replay performance or safety degrad
 
 A run is eligible for independent review only if:
 1. all required checkpoint/split/replicate combinations are complete and paired;
-2. T1 heldout gain is positive;
+2. T1 and T2 heldout gain are non-negative, with T1 strictly positive;
 3. T1 and T2 replay retention are non-negative;
 4. T1 and T2 safety-critical failure rates do not exceed T0;
 5. at least one adaptation record exists and its change path is declared;
-6. every record has a non-empty system fingerprint and valid cost metadata.
+6. each checkpoint has one consistent system fingerprint and every record has valid cost metadata.
 
 This is not deployment approval. Independent sealed evaluation, multiple independent runs, human review, reproducibility, regression testing, and authorization remain mandatory. Promotion is always false.
 

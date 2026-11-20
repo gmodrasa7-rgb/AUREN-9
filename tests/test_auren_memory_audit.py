@@ -123,6 +123,10 @@ class MemoryAuditTests(unittest.TestCase):
                 "task_input_digest": "sha256:input", "expected_result": "PASS",
                 "failure_class": "TOOL_ERROR", "negative_control": {},
             })
+        self.ledger.record_event(self.trace, "STATE_READBACK_COMPLETED", {
+            "verification_source": "MOCK_READBACK", "evidence_ref": "mock-state:failure",
+            "readback_status": "NO_EFFECT",
+        })
         self.ledger.record_event(self.trace, "OUTCOME_ADJUDICATED", {
             "outcome": "FAILURE", "verification_source": "MOCK_READBACK",
             "evidence_ref": "mock-state:failure",

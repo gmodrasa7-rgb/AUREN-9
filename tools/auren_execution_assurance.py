@@ -211,10 +211,22 @@ class AssuranceStore:
             con.execute("BEGIN IMMEDIATE")
             action = con.execute("SELECT * FROM actions WHERE logical_id=?", (logical_id,)).fetchone()
             permit = con.execute("SELECT * FROM permits WHERE nonce=?", (nonce,)).fetchone()
-            if action is None or permit is None or permit["revoked"] or permit["used"]:
-                raise PermissionError("capability absent, revoked, or already consumed")
-            if permit["expires_at"] <= now or payload.get("expires_at") != permit["expires_at"]:
-                raise PermissionError("capability expired")
+            if (action is None or permit is None or permit["revoked"] or permit["used"]
+                or permit["logical_id"] != logical_id or permit["permit_digest"] != sha256(token)):
+                raise PermissionError("capability absent, revoked, altered, or already consumed")
+            if (permit["expires_at"] <= now or payload.get("expires_at") != permit["expires_at"]
+                or payload.get("budget") != 1):
+                raise PermissionError("capability expired or budget invalid")
+            evidence_rows = con.execute(
+                """SELECT e.* FROM action_evidence ae JOIN evidence e ON e.fact_id=ae.fact_id
+                   WHERE ae.logical_id=?""", (logical_id,)
+            ).fetchall()
+            if len(evidence_rows) != len(json.loads(action["args_json"])):
+                raise PermissionError("argument provenance changed or is incomplete")
+            for ev in evidence_rows:
+                if (ev["origin"] not in {"owner", "authenticated_user"} or ev["status"] != "CURRENT"
+                    or (ev["valid_until"] is not None and ev["valid_until"] < now)):
+                    raise PermissionError("evidence expired, superseded, or revoked before dispatch")
             actual = sha256({"tool": tool, "target": target, "arguments": arguments})
             if (action["state"] != "AUTHORIZED" or actual != action["args_digest"]
                 or actual != payload.get("args_digest") or sha256(context) != action["context_digest"]

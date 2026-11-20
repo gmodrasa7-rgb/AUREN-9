@@ -213,7 +213,14 @@ Observed output:
   can exist before durable receipt.
 
 This confirms exact stored-file execution for this bounded Python model only.
-It does not establish production behavior or CI success. No CI run is claimed.
+It does not establish production behavior.
+
+A GitHub Actions run associated with the latest PR head completed successfully:
+run ID 44745714679 (workflow “AUREN-9 tests”), job ID 136320358310 (“test”).
+The visible completed steps include “Run unit tests” and “Compile Python tools”.
+The job summary does not show an explicit invocation of this research-only model
+file. Therefore this is repository unit-test/tool-compile CI success, not CI
+validation of the distributed failure model.
 
 ## 9. Decision
 

@@ -19,5 +19,13 @@ jobs:
           python-version: "3.11"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Run dedicated capability-retention adversarial tests
+        run: python -m unittest discover -s tests -p 'test_capability_evaluation.py' -v
+      - name: Run dedicated repeated-run evidence tests
+        run: python -m unittest discover -s tests -p 'test_benchmark_evidence.py' -v
+      - name: Run dedicated memory-to-action evaluator tests
+        run: python -m unittest discover -s tests -p 'test_memory_action_eval.py' -v
+      - name: Run dedicated isolated execution harness tests
+        run: python -m unittest discover -s tests -p 'test_auren_execution_harness.py' -v
       - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py
+        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_identity.py tools/auren_capability_eval.py tools/auren_benchmark_evidence.py tools/auren_memory_action_eval.py tools/auren_execution_harness.py

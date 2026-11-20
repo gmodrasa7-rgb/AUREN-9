@@ -156,6 +156,31 @@ class CandidateReviewTests(unittest.TestCase):
         with sqlite3.connect(self.db) as con:
             self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 0)
 
+    def test_idempotent_accept_refuses_nonactive_source(self):
+        self.review()
+        with sqlite3.connect(self.db) as con:
+            con.execute("UPDATE sources SET status='RETRACTED'")
+        with self.assertRaises(SystemExit):
+            self.review()
+
+    def test_same_canonical_url_reuses_existing_source(self):
+        self.review()
+        self.insert_candidate(
+            candidate_id="cand-2",
+            url="https://stackoverflow.com/questions/17/checkpoint",
+        )
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "UPDATE source_candidates SET provider_id='stackoverflow:question:17-copy' WHERE candidate_id='cand-2'"
+            )
+        second = self.review(candidate_id="cand-2")
+        with sqlite3.connect(self.db) as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 1)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM candidate_promotions").fetchone()[0], 2)
+        self.assertEqual(second["source_id"], "src_" + hashlib.sha256(
+            "https://stackoverflow.com/questions/17/checkpoint".encode()
+        ).hexdigest()[:20])
+
     def test_reason_is_required(self):
         with self.assertRaises(SystemExit):
             self.review(reason="   ")

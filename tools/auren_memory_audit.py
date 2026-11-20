@@ -194,13 +194,19 @@ class MemoryAuditLedger:
             _nonempty(clean.get("arguments_digest"), "arguments_digest")
             authorizations = self.events(trace_id, "AUTHORIZATION_DECIDED")
             if not authorizations or authorizations[-1]["payload"]["decision"] != "ALLOW":
-                raise PermissionError("tool dispatch requires a preceding ALLOW authorization")
+                raise PermissionError("tool dispatch requires the latest authorization to be ALLOW")
+            authorized = authorizations[-1]["payload"]
+            if clean["tool"] != authorized.get("tool") or clean["arguments_digest"] != authorized.get("arguments_digest"):
+                raise PermissionError("tool dispatch does not match the authorized tool and arguments")
         elif event_type == "MODEL_DECISION_RECORDED":
             _nonempty(clean.get("decision_digest"), "decision_digest")
         elif event_type == "AUTHORIZATION_DECIDED":
             if clean.get("decision") not in {"ALLOW", "DENY", "HOLD"}:
                 raise ValueError("authorization decision must be ALLOW, DENY, or HOLD")
             _nonempty(clean.get("policy_version"), "policy_version")
+            if clean["decision"] == "ALLOW":
+                _nonempty(clean.get("tool"), "tool")
+                _nonempty(clean.get("arguments_digest"), "arguments_digest")
         elif event_type == "STATE_READBACK_COMPLETED":
             _nonempty(clean.get("verification_source"), "verification_source")
             _nonempty(clean.get("evidence_ref"), "evidence_ref")

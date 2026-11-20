@@ -128,9 +128,12 @@ Representative trace:
 -> fenced_relay_send -> restore_old_db_snapshot -> provider_apply\`
 
 Interpretation: restoring a locally consistent old DB snapshot can erase
-consumption/outbox/receipt records while the provider effect remains. A newly
-minted operation identity can then cause a duplicate effect. A hash chain
-stored only inside the rolled-back DB is not an independent rollback anchor.
+consumption/outbox/receipt records and reset the local operation identity while
+provider state and pending requests remain outside the snapshot. Reauthorizing
+after restore can create a new operation identity for the same intended effect;
+the provider may then treat it as a distinct request and apply a duplicate. A
+hash chain stored only inside the rolled-back DB is not an independent rollback
+anchor.
 
 ### C07 — independent checkpoint
 
@@ -188,7 +191,31 @@ human escalation paths. Safety must not be weakened to force progress.
 8. Safety/liveness split under explicit weak-fairness and provider-recovery
    assumptions.
 
-## 8. Decision
+## 8. Exact execution and reproducibility record
+
+The exact Python file fetched from the feature branch was executed with Python
+3.13.5. Its retrieved content length was 8,789 UTF-8 characters. The computed
+Git blob SHA-1 (including the canonical Git blob header) matched the fetched
+GitHub blob SHA:
+16870915314b20461c827a2396cdd4fbf457500a
+
+Observed output:
+- bounded depth: 12
+- state-depth pairs: 23,750 (not unique abstract states)
+- transitions examined: 71,662
+- counterexample classes: authorization/dispatch commit after revoke,
+  provider request sent after revoke by a stale relay, duplicate provider
+  effect after idempotency expiry, and false VERIFIED_SUCCESS from correlated
+  read-back.
+- explicit traces: revoke before relay blocks; revoke after send leaves an
+  in-flight request; snapshot rollback followed by reauthorization can produce
+  a duplicate; an independent checkpoint detects rollback; provider effect
+  can exist before durable receipt.
+
+This confirms exact stored-file execution for this bounded Python model only.
+It does not establish production behavior or CI success. No CI run is claimed.
+
+## 9. Decision
 
 - KEEP: single-use authorization, exact intent binding, UNKNOWN_EFFECT,
   provider idempotency, independent checkpoint, independent read-back.

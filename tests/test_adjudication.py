@@ -1,7 +1,32 @@
-import json,sqlite3,subprocess,sys,tempfile,unittest
+import contextlib,io,json,sqlite3,subprocess,sys,tempfile,unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from tools.auren_kb import adjudicate
 ROOT=Path(__file__).resolve().parents[1]
 class AdjudicationTests(unittest.TestCase):
+ def test_adjudication_reads_and_writes_with_one_immediate_transaction(self):
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
+   c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
+   c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Test claim','HYPOTHESIS')")
+   c.execute("INSERT INTO sources(source_id,canonical_url,title,status) VALUES('s1','https://a.example','A','ACTIVE')")
+   c.execute("INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary) VALUES('e1','c1','s1','SUPPORTS','p.1','supports')")
+   c.commit(); c.close()
+   statements=[]
+   def traced_connect(path):
+    con=sqlite3.connect(path); con.row_factory=sqlite3.Row
+    con.execute('PRAGMA foreign_keys=ON'); con.set_trace_callback(statements.append)
+    return con
+   with patch('tools.auren_kb.connect',side_effect=traced_connect) as factory:
+    with contextlib.redirect_stdout(io.StringIO()):
+     adjudicate(SimpleNamespace(db=str(db),claim='c1'))
+   self.assertEqual(factory.call_count,1)
+   begin=next(i for i,s in enumerate(statements) if s.strip().upper()=='BEGIN IMMEDIATE')
+   first_read=next(i for i,s in enumerate(statements) if s.lstrip().upper().startswith('SELECT'))
+   self.assertLess(begin,first_read)
+   self.assertTrue(any(s.lstrip().upper().startswith('INSERT INTO ADJUDICATIONS') for s in statements))
+   self.assertTrue(any(s.lstrip().upper().startswith('INSERT INTO CHANGE_EVENTS') for s in statements))
  def test_mixed_evidence_creates_proposal_without_changing_claim(self):
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')

@@ -75,6 +75,16 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(row[0], "FAILED")
         self.assertIn("TimeoutError", row[1])
 
+    def test_pull_request_items_are_excluded(self):
+        item = self.sample()
+        item["pull_request"] = {"url": "https://api.github.com/repos/example/project/pulls/17"}
+        def fake(url, timeout):
+            return {"items": [item]}
+        result = discover(self.db, "agent memory", request_json=fake)
+        self.assertEqual(result["fetched"], 1)
+        self.assertEqual(result["new_candidates"], 0)
+        self.assertEqual(list_candidates(self.db), [])
+
     def test_invalid_limits_are_rejected(self):
         with self.assertRaises(ValueError):
             discover(self.db, "agent memory", limit=11)

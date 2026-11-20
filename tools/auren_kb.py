@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
+from urllib.parse import urlsplit
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
@@ -20,6 +21,122 @@ def add_source(a):
         con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
         row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
     print(json.dumps(dict(row),ensure_ascii=False))
+def review_candidate(a):
+    decision=a.decision
+    reason=a.reason.strip()
+    if not reason or len(reason)>1000: raise SystemExit('reason must contain 1–1000 characters')
+    if decision not in ('ACCEPTED','REJECTED','DUPLICATE'): raise SystemExit('invalid decision')
+    result=None
+    with connect(a.db) as con:
+        candidate=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.id,)).fetchone()
+        if not candidate: raise SystemExit('candidate not found')
+        promotion=con.execute('SELECT * FROM candidate_promotions WHERE candidate_id=?',(a.id,)).fetchone()
+        if candidate['review_status']==decision:
+            if decision!='ACCEPTED' or (promotion and promotion['revision_hash']==_candidate_revision_hash(candidate)):
+                result={'candidate_id':a.id,'decision':decision,'idempotent':True}
+                print(json.dumps(result,ensure_ascii=False,indent=2))
+                return result
+        if candidate['review_status']!='PENDING':
+            raise SystemExit('candidate is not PENDING; changed or rejected candidates require a fresh ingestion/review cycle')
+
+        if decision=='ACCEPTED':
+            try:
+                raw=json.loads(candidate['raw_json'])
+            except (TypeError,ValueError) as exc:
+                raise SystemExit(f'candidate raw_json is invalid: {exc}')
+            if not isinstance(raw,dict): raise SystemExit('candidate raw_json must be an object')
+            url=candidate['landing_url']
+            parsed=urlsplit(url)
+            if parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password:
+                raise SystemExit('candidate URL must be a canonical HTTPS URL')
+            revision_hash=_candidate_revision_hash(candidate)
+            source_id='src_'+hashlib.sha256(url.encode('utf-8')).hexdigest()[:20]
+            existing=con.execute('SELECT * FROM sources WHERE canonical_url=?',(url,)).fetchone()
+            publisher=candidate['provider']
+            if candidate['provider']=='stackexchange':
+                site=raw.get('site')
+                publisher=f"Stack Exchange ({site})" if isinstance(site,str) and site else 'Stack Exchange'
+            elif candidate['provider'] in ('github','github_issues'):
+                publisher='GitHub Issues'
+            license_value=raw.get('content_license')
+            if not isinstance(license_value,str) or not license_value.strip(): license_value=None
+            content_hash=raw.get('body_sha256')
+            if not isinstance(content_hash,str) or len(content_hash)!=64 or any(ch not in '0123456789abcdef' for ch in content_hash.lower()):
+                content_hash=hashlib.sha256((candidate['abstract'] or '').encode('utf-8')).hexdigest()
+            version_label=raw.get('last_activity_at') or raw.get('updated_at') or raw.get('last_edit_at')
+            if existing:
+                source_id=existing['source_id']
+                if existing['status'] in ('RETRACTED','UNAVAILABLE','SUPERSEDED'):
+                    raise SystemExit(f"source is {existing['status']}; explicit source recovery is required")
+                before={k:existing[k] for k in ('title','authors','publisher','published_at','source_type','version_label','license','content_hash','abstract_or_summary','status')}
+                after={
+                    'title':candidate['title'],'authors':candidate['authors'],'publisher':publisher,
+                    'published_at':candidate['published_at'],'source_type':'community',
+                    'version_label':version_label,'license':license_value,'content_hash':content_hash,
+                    'abstract_or_summary':candidate['abstract'],'status':'ACTIVE'
+                }
+                if before!=after:
+                    con.execute('''UPDATE sources SET title=?,authors=?,publisher=?,published_at=?,source_type='community',
+                        version_label=?,license=?,content_hash=?,abstract_or_summary=?,status='ACTIVE',
+                        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE source_id=?''',
+                        (candidate['title'],candidate['authors'],publisher,candidate['published_at'],version_label,
+                         license_value,content_hash,candidate['abstract'],source_id))
+                    con.execute('''INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+                        VALUES(?,?,?,?,?,?,?)''',
+                        ('evt_'+uuid.uuid4().hex[:20],'source',source_id,'SOURCE_REVISION_ACCEPTED',
+                         json.dumps(before,ensure_ascii=False),json.dumps(after,ensure_ascii=False),reason))
+            else:
+                con.execute('''INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,
+                    source_type,version_label,license,content_hash,status,abstract_or_summary)
+                    VALUES(?,?,?,?,?,?,?,'community',?,?,?,'ACTIVE',?)''',
+                    (source_id,url,candidate['doi'],candidate['title'],candidate['authors'],publisher,
+                     candidate['published_at'],version_label,license_value,content_hash,candidate['abstract']))
+            if promotion:
+                before_promotion={k:promotion[k] for k in ('source_id','revision_hash','rationale')}
+                con.execute('''UPDATE candidate_promotions SET source_id=?,revision_hash=?,rationale=?,
+                    promoted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE candidate_id=?''',
+                    (source_id,revision_hash,reason,a.id))
+            else:
+                before_promotion=None
+                con.execute('INSERT INTO candidate_promotions(candidate_id,source_id,revision_hash,rationale) VALUES(?,?,?,?)',
+                    (a.id,source_id,revision_hash,reason))
+            con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.id,))
+            con.execute('''INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+                VALUES(?,?,?,?,?,?,?)''',
+                ('evt_'+uuid.uuid4().hex[:20],'source_candidate',a.id,'CANDIDATE_ACCEPTED',
+                 json.dumps({'review_status':'PENDING','promotion':before_promotion},ensure_ascii=False),
+                 json.dumps({'review_status':'ACCEPTED','source_id':source_id,'revision_hash':revision_hash},ensure_ascii=False),reason))
+            result={'candidate_id':a.id,'decision':decision,'source_id':source_id,'revision_hash':revision_hash,'idempotent':False}
+        else:
+            if promotion:
+                source=con.execute('SELECT source_id,status FROM sources WHERE source_id=?',(promotion['source_id'],)).fetchone()
+                if source and source['status']=='ACTIVE':
+                    con.execute("UPDATE sources SET status='CORRECTED',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE source_id=?",(source['source_id'],))
+                    con.execute('''INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+                        VALUES(?,?,?,?,?,?,?)''',
+                        ('evt_'+uuid.uuid4().hex[:20],'source',source['source_id'],'SOURCE_MARKED_CORRECTED',
+                         json.dumps({'status':'ACTIVE'}),json.dumps({'status':'CORRECTED'}),reason))
+            con.execute('UPDATE source_candidates SET review_status=? WHERE candidate_id=?',(decision,a.id))
+            con.execute('''INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+                VALUES(?,?,?,?,?,?,?)''',
+                ('evt_'+uuid.uuid4().hex[:20],'source_candidate',a.id,'CANDIDATE_'+decision,
+                 json.dumps({'review_status':'PENDING'}),json.dumps({'review_status':decision}),reason))
+            result={'candidate_id':a.id,'decision':decision,'source_id':promotion['source_id'] if promotion else None,'idempotent':False}
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    return result
+
+
+def _candidate_revision_hash(candidate):
+    try:
+        raw=json.loads(candidate['raw_json'])
+    except (TypeError,ValueError):
+        raw={}
+    value=raw.get('body_sha256') if isinstance(raw,dict) else None
+    if isinstance(value,str) and len(value)==64 and all(ch in '0123456789abcdef' for ch in value.lower()):
+        return value.lower()
+    return hashlib.sha256((candidate['abstract'] or '').encode('utf-8')).hexdigest()
+
+
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con: con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
@@ -36,7 +153,7 @@ def search(a):
 def check(a):
     with connect(a.db) as con:
         integrity=con.execute('PRAGMA integrity_check').fetchone()[0]; fk=[dict(r) for r in con.execute('PRAGMA foreign_key_check')]
-        tables=['sources','claims','evidence','memory_items','decisions','tasks','evaluations','change_events']
+        tables=['sources','claims','evidence','memory_items','decisions','tasks','evaluations','change_events','source_candidates','candidate_promotions','ingestion_runs']
         counts={t:con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tables}
     print(json.dumps({'integrity_check':integrity,'foreign_key_violations':fk,'counts':counts},ensure_ascii=False,indent=2))
     if integrity!='ok' or fk: raise SystemExit(1)
@@ -85,6 +202,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(required=True)
     q=s.add_parser('init'); q.add_argument('--db',default='data/auren.sqlite'); q.set_defaults(func=init_db)
     q=s.add_parser('add-source'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--url',required=True); q.add_argument('--title',required=True); q.add_argument('--doi'); q.add_argument('--type',default='web'); q.add_argument('--license'); q.add_argument('--summary',default=''); q.set_defaults(func=add_source)
+    q=s.add_parser('review-candidate'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--id',required=True); q.add_argument('--decision',choices=['ACCEPTED','REJECTED','DUPLICATE'],required=True); q.add_argument('--reason',required=True); q.set_defaults(func=review_candidate)
     q=s.add_parser('add-claim'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--text',required=True); q.add_argument('--scope',default=''); q.add_argument('--status',choices=['OBSERVED','CONFIRMED','INFERRED','HYPOTHESIS','UNVERIFIED','REFUTED','SUPERSEDED'],default='UNVERIFIED'); q.add_argument('--confidence',type=float); q.set_defaults(func=add_claim)
     q=s.add_parser('add-evidence'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--claim',required=True); q.add_argument('--source',required=True); q.add_argument('--direction',choices=['SUPPORTS','CONTRADICTS','QUALIFIES'],required=True); q.add_argument('--locator',default=''); q.add_argument('--summary',required=True); q.add_argument('--method',default=''); q.add_argument('--limitations',default=''); q.set_defaults(func=add_evidence)
     q=s.add_parser('search'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--query',required=True); q.add_argument('--limit',type=int,default=10); q.set_defaults(func=search)

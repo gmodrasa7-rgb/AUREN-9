@@ -207,3 +207,22 @@ The sealed manifest must be recomputed and independently checked against those e
 
 Disposition: HOLD on importing PR #9 adjudication snapshots/seals until the combined algorithm contract and adversarial tests are written. Preserve both prior algorithms as versioned historical semantics; do not reinterpret old adjudication rows.
 
+
+
+## 3.7 Regression-test lineage gap: a critical PR #6 adversarial test is absent from PR #9
+
+The exact PR #6 head `630edd9ba70764d80b611006abcd39cf45440a21` contains:
+`test_check_recomputes_tally_even_when_manifest_hash_is_resealed` in `tests/test_adjudication_lineage.py`.
+
+The test performs coordinated privileged tampering: it changes the stored adjudication result, changes the sealed manifest to match the forged result, recomputes the SHA-256 digest, and then requires the checker to detect a tally mismatch. This proves more than a simple hash-mismatch test: it tests whether verification recomputes the result from the frozen evidence inputs rather than trusting a self-consistent forged manifest.
+
+A recursive tree inspection of the exact PR #9 head found six Python test files under `tests/`; none contains this test name or a matching resealed-manifest/tally-recomputation test. PR #9's `tests/test_adjudication_lineage.py` includes other snapshot and seal tests, but the specific adversarial regression is absent. Its 17 dedicated sync tests are present in `tests/test_auren_sync.py`.
+
+Required action before any PR #9 integration:
+- restore the PR #6 resealed-manifest adversarial test;
+- adapt its expected tally to PR #43's distinct-source semantics;
+- add candidate-promotion revision tampering and unreviewed-candidate exclusion cases;
+- require the checker to recompute eligibility and tally from frozen inputs, not merely compare a stored digest;
+- retain the original PR #6 test as historical baseline and preserve its prior pass/fail record.
+
+Disposition: HOLD. The PR #9 branch's passing tests cannot substitute for this missing adversarial case.

@@ -17,6 +17,10 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:
+    from auren_db import preflight_schema_history
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
 API = "https://api.stackexchange.com/2.3/search/advanced"
@@ -42,6 +46,7 @@ def connect(path):
 
 
 def ensure_db(path):
+    preflight_schema_history(path)
     if not SCHEMA.exists():
         raise FileNotFoundError(f"database schema not found: {SCHEMA}")
     Path(path).parent.mkdir(parents=True, exist_ok=True)

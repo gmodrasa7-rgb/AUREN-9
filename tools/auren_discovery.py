@@ -5,12 +5,17 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from pathlib import Path
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:
+    from auren_db import preflight_schema_history
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
 def ensure_db(path):
+    preflight_schema_history(path)
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
 def _retry_after_seconds(value,attempt):

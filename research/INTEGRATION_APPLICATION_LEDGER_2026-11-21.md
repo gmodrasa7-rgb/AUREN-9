@@ -77,3 +77,35 @@ No merge to `main` until:
 - reviewer confirms that all existing PRs and historical failures remain preserved.
 
 No live provider smoke test, production database mutation, credential change, scheduled polling, deployment, or automatic claim-truth promotion is authorized by this ledger.
+
+
+## Superseding correction — exact branch lineage and migration transaction safety (2026-11-21)
+
+This section supersedes the earlier proposed numbering above where they conflict. The prior proposal is retained as historical record.
+
+### Exact source heads rechecked
+- PR #43 current integration head: `96e5af2b071b06daff024ffc842d89052920e28b`; its actual `database/schema.sql` records candidate promotion as v4.
+- PR #9 head: `e76c66ec2390be168e9681342cc6e1821805648a`; its schema uses v4–v10 for adaptive research, failure resolution, source lineage, adjudication snapshots/seal, and sync tables.
+- PR #16 head: `609a20ca071391981176ff0530445b52e809d3ec`; its schema uses v4 for metadata-only audit triggers.
+
+### Corrected provisional canonical map
+- v1–v3: existing base.
+- v4: PR #43 candidate promotion (already present in the integration branch).
+- v5–v11: PR #9 original v4–v10, shifted forward by one.
+- v12: PR #16 original v4 audit-trigger feature.
+
+This is still a design proposal. It is not an applied migration and does not authorize importing PR #9 or PR #16. Exact SQL dependencies and behavior still require statement-level review.
+
+### Additional transaction finding
+The current PR #43 initializer calls Python `sqlite3.Connection.executescript()` on the full schema snapshot without an explicit transaction boundary in the script. Python 3.11's official documentation states that `executescript()` commits a pending transaction first and performs no other implicit transaction control; the script must provide its own transaction control. The current initializer is therefore not proven atomic. A local Python 3.13.5 failure-injection reproduction showed that earlier table and row changes remained after a later invalid statement when no explicit transaction was included. See `research/SEQUENTIAL_MIGRATION_ENGINE_DESIGN_2026-11-21.md` for exact scope, sources, design requirements and limitations.
+
+### Current exact-head CI
+- PR #43 head `96e5af2b071b06daff024ffc842d89052920e28b` has associated GitHub Actions run `44897779879` (run #276), conclusion SUCCESS.
+- This validates the repository's configured CI suite at that exact head. It does not validate any migration/backup/restore operation or prove production recoverability.
+
+### Revised disposition
+- Keep the read-only schema-history preflight guard.
+- Correct this ledger's version map as above.
+- Sequential migration engine: APPLY_AFTER_TEST, design and disposable fixtures only until the complete SQL/object diff is accepted.
+- Any user/production DB migration: HOLD.
+- Preserve all historical failures and previous proposals; do not silently rewrite the decision history.

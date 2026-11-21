@@ -1,7 +1,7 @@
 name: AUREN-9 tests
 on:
   push:
-    branches: [main, integration/auren-verified-consolidation-20261121]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

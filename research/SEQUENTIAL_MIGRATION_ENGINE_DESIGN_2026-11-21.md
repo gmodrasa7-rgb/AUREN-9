@@ -183,3 +183,27 @@ Not confirmed:
 - That the proposed canonical sequence is the final dependency-correct order.
 
 Next safe step: produce a statement-level DDL/object/dependency diff for the three exact source heads, then build isolated legacy fixtures. Do not write the migration engine or change production data before that review passes.
+
+
+## 3.6 Behavioral conflict: PR #9 adjudication snapshots are not drop-in compatible with PR #43
+
+A focused comparison of the exact `tools/auren_kb.py` implementations found a second integration blocker beyond the DDL/version collision:
+
+- PR #9's `adjudicate()` counts active evidence rows: each SUPPORTS or CONTRADICTS evidence record contributes to the tally.
+- PR #43's `adjudicate()` counts distinct active source IDs once per direction, while retaining the number of evidence records separately.
+- PR #9's active filter checks `sources.status == 'ACTIVE'`.
+- PR #43 additionally joins `candidate_promotions` to `source_candidates` and requires accepted review state, exact candidate revision hash, matching source content hash, and ACTIVE source state before candidate-backed evidence is eligible.
+- The inspected PR #9 adjudication snapshot/manifest stores evidence and source-state inputs, but its current implementation does not include PR #43's candidate-promotion/revision eligibility decision in the tally inputs.
+
+Therefore importing PR #9's snapshot/seal writer without redesign would silently change the meaning of adjudication and could include candidate-backed evidence that PR #43 would exclude. The manifest must explicitly snapshot:
+1. every evidence record and its direction/locator;
+2. source identity and source status at adjudication;
+3. whether the source is manually curated or candidate-backed;
+4. candidate review state and exact accepted revision hash for candidate-backed sources;
+5. the eligibility decision and reason for every evidence record;
+6. the algorithm/version for distinct-source counting, with evidence-record totals reported separately.
+
+The sealed manifest must be recomputed and independently checked against those exact inputs. A hash only proves that a stored manifest matches its digest; it does not prove that the algorithm selected the correct eligible inputs. The PR #9 adversarial test for a resealed-but-tampered manifest must remain in the combined suite.
+
+Disposition: HOLD on importing PR #9 adjudication snapshots/seals until the combined algorithm contract and adversarial tests are written. Preserve both prior algorithms as versioned historical semantics; do not reinterpret old adjudication rows.
+

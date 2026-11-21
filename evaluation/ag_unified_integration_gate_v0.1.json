@@ -1,0 +1,137 @@
+{
+  "suite": "AG Unified Integration Gate",
+  "version": "0.1",
+  "status": "CI_PASSED",
+  "baseline": {
+    "branch": "main",
+    "commit": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd"
+  },
+  "pull_requests": [
+    {
+      "number": 29,
+      "head_sha": "781dd9519f48725711567cf853d9ba5d9484dae7",
+      "workflow_run_id": 44681967614,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 30,
+      "head_sha": "1c6a7d0d8b3c982afcbed92fa7ba215d5592b456",
+      "workflow_run_id": 44682576720,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 31,
+      "head_sha": "d5c9a250fcd4ee29d827842d054cae90a17a9097",
+      "workflow_run_id": 44684812454,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 32,
+      "head_sha": "45fefb90f3f6b461c438256ca40491ef4e2e0a2e",
+      "workflow_run_id": 44725287660,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 34,
+      "head_sha": "4195dfd01f928648bfbbcf6338f35f3ecebc4dd8",
+      "workflow_run_id": 44725348257,
+      "workflow_conclusion": "success"
+    },
+    {
+      "number": 35,
+      "head_sha": "983ce451c8b2f29f7054eee98a32c21fb60b9cdf",
+      "workflow_run_id": 44726505147,
+      "workflow_conclusion": "success"
+    }
+  ],
+  "integration_cases": [
+    {
+      "id": "INT-001",
+      "area": "fresh_database",
+      "expected": "schema initializes and integrity/foreign-key checks pass"
+    },
+    {
+      "id": "INT-002",
+      "area": "migration_upgrade",
+      "expected": "existing database upgrades once without data loss"
+    },
+    {
+      "id": "INT-003",
+      "area": "github_ingestion",
+      "expected": "bounded, canonical, deduplicated PENDING candidates"
+    },
+    {
+      "id": "INT-004",
+      "area": "stackexchange_ingestion",
+      "expected": "bounded candidates preserve per-post license and attribution"
+    },
+    {
+      "id": "INT-005",
+      "area": "human_promotion",
+      "expected": "explicit rationale and provenance-linked source"
+    },
+    {
+      "id": "INT-006",
+      "area": "revision_invalidation",
+      "expected": "upstream edit invalidates prior review and marks promoted source CORRECTED"
+    },
+    {
+      "id": "INT-007",
+      "area": "license_enforcement",
+      "expected": "missing or unsupported license cannot be promoted"
+    },
+    {
+      "id": "INT-008",
+      "area": "idempotency",
+      "expected": "repeated acceptance creates no duplicate source history"
+    },
+    {
+      "id": "INT-009",
+      "area": "adjudication_consistency",
+      "expected": "claim/evidence/source/promotion reads share intended transaction boundary"
+    },
+    {
+      "id": "INT-010",
+      "area": "source_lifecycle",
+      "expected": "retracted/unavailable sources do not silently re-enter adjudication"
+    },
+    {
+      "id": "INT-011",
+      "area": "ci_preservation",
+      "expected": "canonical workflow retains compileall, self-audit and full unit tests"
+    },
+    {
+      "id": "INT-012",
+      "area": "offline_determinism",
+      "expected": "tests require no credentials, paid APIs or live requests"
+    }
+  ],
+  "metrics": {
+    "combined_test_pass_rate": "passed integration cases / executed integration cases",
+    "migration_data_integrity": "pre/post record and foreign-key comparison",
+    "source_revision_detection": "correctly invalidated revisions / injected upstream revisions",
+    "promotion_safety": "rejected invalid promotion attempts / all invalid promotion attempts",
+    "ci_check_retention": "required CI checks present / required CI checks",
+    "live_connector_success": "successful bounded live smoke tests / authorized smoke tests"
+  },
+  "notes": [
+    "The 12 integration cases are executable offline unittest cases in tests/test_ag_unified_integration.py.",
+    "GitHub Actions run 44822461835 passed on commit 41fecfb22364e31a31f6a15db0cc66b1ddeebeae, including the full unittest discovery step; this confirms the integration cases passed within that run.",
+    "The preceding run 44822003645 failed at the first Python compilation step; the cause was a doubled line-continuation backslash in INT-012 and was corrected in the validation commit.",
+    "Individual PR CI success does not prove combined integration outside the tested repository state.",
+    "No PR was merged and no production deployment or live database migration was performed."
+  ],
+  "validation": {
+    "commit": "41fecfb22364e31a31f6a15db0cc66b1ddeebeae",
+    "workflow_run_id": 44822461835,
+    "workflow_conclusion": "success",
+    "verified_steps": [
+      "python -m compileall -q tools tests",
+      "python -m compileall -q evaluation",
+      "python tools/auren_repo_audit.py",
+      "python -m unittest discover -s tests -v",
+      "python evaluation/run_community_retrieval_benchmark.py"
+    ],
+    "note": "The prior run 44822003645 failed at repository Python compilation because INT-012 contained a doubled line-continuation backslash. The line was corrected in the validation commit; all five gates then passed."
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "suite": "AUREN Community Retrieval Benchmark",
+  "version": "0.1",
+  "status": "SYNTHETIC_RETRIEVAL_FIXTURE",
+  "purpose": "Deterministic offline smoke benchmark for FTS5 retrieval over baseline source records versus baseline plus curated memory records. This does not evaluate a live AUREN agent or downstream answer quality.",
+  "k": 3,
+  "baseline_sources": [
+    {
+      "id": "src_baseline_fts",
+      "url": "https://sqlite.org/fts5.html",
+      "title": "SQLite FTS5 overview",
+      "body": "SQLite full text search supports tokenization, query matching, ranking and snippets for indexed documents."
+    },
+    {
+      "id": "src_baseline_community",
+      "url": "https://docs.github.com/en/issues",
+      "title": "GitHub Issues documentation",
+      "body": "GitHub issues support discussion, labels, milestones and issue tracking for software projects."
+    },
+    {
+      "id": "src_baseline_evidence",
+      "url": "https://www.crossref.org/documentation/",
+      "title": "Crossref metadata documentation",
+      "body": "Crossref exposes scholarly metadata including DOI, title, author, publication date and references."
+    }
+  ],
+  "augmented_memories": [
+    {
+      "id": "mem_fts5",
+      "title": "FTS5 ranking and query syntax",
+      "body": "SQLite FTS5 MATCH query syntax ranking ORDER BY rank snippet unicode61 tokenization and relevance testing."
+    },
+    {
+      "id": "mem_license",
+      "title": "Stack Exchange license and attribution",
+      "body": "Stack Exchange per-post CC BY-SA 2.5 3.0 4.0 content license author attribution and canonical question URL."
+    },
+    {
+      "id": "mem_promotion",
+      "title": "Candidate promotion revision hash",
+      "body": "source_candidates candidate_promotions human review ACCEPTED revision SHA-256 body hash source registry provenance."
+    },
+    {
+      "id": "mem_retraction",
+      "title": "Retraction and correction invalidation",
+      "body": "retracted unavailable corrected superseded source revision invalidation review state evidence exclusion."
+    },
+    {
+      "id": "mem_correction",
+      "title": "Intent correction transfer",
+      "body": "user correction intent fidelity temporal supersession scope preserve latest explicit preference and future task behavior."
+    },
+    {
+      "id": "mem_causal",
+      "title": "Causal task memory chain",
+      "body": "goal decision action observation outcome correction causal dependency chain checkpoint task state."
+    },
+    {
+      "id": "mem_negative",
+      "title": "Negative memory and failed approaches",
+      "body": "negative learning known failure environment version failure condition avoid repeating failed approach unless new evidence."
+    },
+    {
+      "id": "mem_scope",
+      "title": "Scope and temporal validity",
+      "body": "memory scope boundary valid from valid until temporal context superseded stale decision prevent overgeneralization."
+    }
+  ],
+  "cases": [
+    {
+      "id": "RET-001",
+      "query": "FTS5 ranking query syntax",
+      "relevant_ids": [
+        "mem_fts5"
+      ],
+      "category": "retrieval"
+    },
+    {
+      "id": "RET-002",
+      "query": "Stack Exchange CC BY-SA attribution",
+      "relevant_ids": [
+        "mem_license"
+      ],
+      "category": "provenance"
+    },
+    {
+      "id": "RET-003",
+      "query": "candidate promotion revision hash",
+      "relevant_ids": [
+        "mem_promotion"
+      ],
+      "category": "review"
+    },
+    {
+      "id": "RET-004",
+      "query": "retraction correction invalidation",
+      "relevant_ids": [
+        "mem_retraction"
+      ],
+      "category": "negative"
+    },
+    {
+      "id": "RET-005",
+      "query": "intent correction temporal supersession",
+      "relevant_ids": [
+        "mem_correction"
+      ],
+      "category": "correction"
+    },
+    {
+      "id": "RET-006",
+      "query": "causal task observation outcome",
+      "relevant_ids": [
+        "mem_causal"
+      ],
+      "category": "causal"
+    },
+    {
+      "id": "RET-007",
+      "query": "negative memory failed approach",
+      "relevant_ids": [
+        "mem_negative"
+      ],
+      "category": "negative"
+    },
+    {
+      "id": "RET-008",
+      "query": "scope boundary valid until stale",
+      "relevant_ids": [
+        "mem_scope"
+      ],
+      "category": "scope"
+    }
+  ],
+  "interpretation": [
+    "Compare baseline and augmented retrieval metrics; do not infer task-answer quality from retrieval alone.",
+    "Synthetic fixture gains are a harness sanity check, not an empirical product improvement.",
+    "A matching source or memory is not proof of truth, source independence, or successful transfer.",
+    "No semantic embeddings, LLM calls, network requests, or automatic knowledge promotion are used."
+  ]
+}

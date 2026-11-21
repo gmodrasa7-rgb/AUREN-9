@@ -17,7 +17,7 @@ The rule counts evidence linked to the claim whose source status is ACTIVE:
 - both -> MIXED
 - no active directional evidence -> INSUFFICIENT
 
-QUALIFIES is counted separately and adds a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. Fewer than two active records and missing locators are surfaced as limitations.
+QUALIFIES source records are counted separately and add a limitation warning. Non-active source evidence is excluded from the directional tally but remains linked in the ledger. The directional counts are distinct source-record counts; the total `evidence_count` remains the number of active evidence records. Multiple excerpts from one source therefore cannot inflate its directional count. Fewer than two distinct active source records and missing locators are surfaced as limitations.
 
 ## Review workflow
 ```bash
@@ -32,3 +32,10 @@ python tools/auren_kb.py review-adjudication --id ADJ_ID --decision ACCEPTED --r
 - Acceptance records human review of the proposal only; a separate explicit claim update is required.
 - An absent contradiction is not evidence that a claim is true. An absent evidence record yields INSUFFICIENT.
 - Research claims should be assessed for scope, population, methods, date, source type, replication, and conflicts—not by vote counting alone.
+
+
+### Backward compatibility and limits
+
+- Existing adjudication rows are not rewritten. Historical directional counts used evidence-record counts; new rows use distinct source-record counts. Interpret historical rows using their recorded rationale and creation time.
+- A source record is not necessarily a unique study. Multiple papers may describe the same underlying study or dataset; study-level deduplication is not implemented.
+- Distinct source records do not prove independent corroboration. This rule is a transparent triage heuristic, not a truth probability, NLI system, scientific-quality assessment, or automatic claim-status update.

@@ -7,10 +7,6 @@ try:
     from .auren_db import preflight_schema_history
 except ImportError:
     from auren_db import preflight_schema_history
-try:
-    from .auren_db import preflight_schema_history
-except ImportError:
-    from auren_db import preflight_schema_history
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 def connect(path):

@@ -31,7 +31,7 @@ class CommunityDiscoveryTests(unittest.TestCase):
         }) as mocked:
             rows = discovery.github_issues("agent memory", 5, 5)
         self.assertEqual(len(rows), 1)
-        self.assertIn("is%3Aissue+-is%3Apull-request", mocked.call_args.args[0])
+        self.assertIn("type%3Aissue", mocked.call_args.args[0])
         self.assertTrue(rows.warnings)
 
     def test_incomplete_github_results_are_recorded_as_partial(self):

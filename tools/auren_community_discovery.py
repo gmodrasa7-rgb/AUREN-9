@@ -170,16 +170,13 @@ PROVIDERS = {
     "github_repositories": github_repositories,
     "hackernews": hackernews,
     "stackoverflow": stackoverflow,
+    # Discourse intentionally disabled until DNS-pinned, redirect-safe transport exists.
 }
 
 
 def run(args):
     ensure_db(args.db)
     providers = list(PROVIDERS) if args.provider == "all" else [args.provider]
-    if args.provider == "all" and args.discourse_url:
-        providers.append("discourse")
-    if args.provider == "discourse" and not args.discourse_url:
-        raise SystemExit("--discourse-url is required for provider=discourse")
     summaries = []
     for provider in providers:
         run_id = "run_" + uuid.uuid4().hex[:20]
@@ -192,10 +189,7 @@ def run(args):
                 (run_id, provider, args.query, status, args.limit)
             )
         try:
-            if provider == "discourse":
-                items = discourse(args.query, args.limit, args.timeout, args.discourse_url)
-            else:
-                items = PROVIDERS[provider](args.query, args.limit, args.timeout)
+            items = PROVIDERS[provider](args.query, args.limit, args.timeout)
             fetched = len(items)
             with connect(args.db) as con:
                 for item in items:
@@ -249,8 +243,7 @@ def main():
     discover = sub.add_parser("discover")
     discover.add_argument("--db", default="data/auren.sqlite")
     discover.add_argument("--query", required=True)
-    discover.add_argument("--provider", choices=["all", *PROVIDERS.keys(), "discourse"], default="all")
-    discover.add_argument("--discourse-url", default="")
+    discover.add_argument("--provider", choices=["all", *PROVIDERS.keys()], default="all")
     discover.add_argument("--limit", type=int, default=10)
     discover.add_argument("--timeout", type=int, default=20)
     discover.add_argument("--output", default="")

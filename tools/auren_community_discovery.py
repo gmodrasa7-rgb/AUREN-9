@@ -67,7 +67,7 @@ def candidate(provider, provider_id, title, url, published="", authors="", abstr
 
 
 def github_issues(query, limit, timeout):
-    params = urllib.parse.urlencode({"q": query + " is:issue -is:pull-request", "sort": "updated", "order": "desc", "per_page": limit})
+    params = urllib.parse.urlencode({"q": query + " type:issue", "sort": "updated", "order": "desc", "per_page": limit})
     data = get_json("https://api.github.com/search/issues?" + params, timeout)
     results = []
     for item in data.get("items", []):

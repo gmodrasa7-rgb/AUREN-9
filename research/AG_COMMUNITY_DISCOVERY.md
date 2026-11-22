@@ -23,7 +23,7 @@ python tools/auren_community_discovery.py discover --query "agent memory" --prov
 Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is included only when a URL is explicitly supplied. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source.
 
 ## GitHub Actions
-The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It runs public API searches, stores the temporary SQLite database and JSON summary as a downloadable workflow artifact, and does not commit to the repository. No secret or paid API key is required. GitHub Actions quotas and retention policies still apply; this workflow does not schedule itself.
+The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It becomes manually runnable from the GitHub Actions tab after this pull request is merged into the default branch. It runs public API searches, stores the temporary SQLite database and JSON summary as a downloadable workflow artifact, and does not commit to the repository. No secret or paid API key is required. GitHub Actions quotas and retention policies still apply; this workflow does not schedule itself.
 
 ## Known limitations
 - Public API ranking and rate limits can bias or truncate results.

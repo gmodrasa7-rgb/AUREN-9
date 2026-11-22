@@ -32,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      AUREN_QUERY: ${{ inputs.query }}
+      AUREN_PROVIDER: ${{ inputs.provider }}
+      AUREN_LIMIT: ${{ inputs.limit }}
+      AUREN_DISCOURSE_URL: ${{ inputs.discourse_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -39,24 +44,22 @@ jobs:
           python-version: "3.11"
       - name: Validate inputs
         run: |
-          if [ "${{ inputs.limit }}" -lt 1 ] || [ "${{ inputs.limit }}" -gt 25 ]; then
+          if [ "$AUREN_LIMIT" -lt 1 ] || [ "$AUREN_LIMIT" -gt 25 ]; then
             echo "limit must be between 1 and 25"
             exit 2
           fi
-          if [ "${{ inputs.provider }}" = "discourse" ] && [ -z "${{ inputs.discourse_url }}" ]; then
+          if [ "$AUREN_PROVIDER" = "discourse" ] && [ -z "$AUREN_DISCOURSE_URL" ]; then
             echo "discourse_url is required for discourse provider"
             exit 2
           fi
       - name: Run bounded community discovery
         run: |
           mkdir -p artifacts
-          python tools/auren_community_discovery.py discover \
-            --db artifacts/auren.sqlite \
-            --query "${{ inputs.query }}" \
-            --provider "${{ inputs.provider }}" \
-            --limit "${{ inputs.limit }}" \
-            --output artifacts/discovery-summary.json \
-            ${{ inputs.discourse_url != '' && format('--discourse-url "{0}"', inputs.discourse_url) || '' }}
+          args=(discover --db artifacts/auren.sqlite --query "$AUREN_QUERY" --provider "$AUREN_PROVIDER" --limit "$AUREN_LIMIT" --output artifacts/discovery-summary.json)
+          if [ -n "$AUREN_DISCOURSE_URL" ]; then
+            args+=(--discourse-url "$AUREN_DISCOURSE_URL")
+          fi
+          python tools/auren_community_discovery.py "${args[@]}"
       - name: Upload review queue artifact
         uses: actions/upload-artifact@v4
         with:

@@ -8,7 +8,7 @@ Supported providers:
 - GitHub repository search
 - Hacker News Algolia search
 - Stack Exchange / Stack Overflow advanced question search
-- Optional Discourse instance search (only the explicitly supplied public instance URL)
+- Discourse is currently disabled pending DNS-pinned transport and redirect-target validation.
 
 No credentials, third-party Python packages, full-text scraping, auto-acceptance, or automatic truth promotion are used. Each provider attempt is recorded in `ingestion_runs`, including failures. Duplicate provider identifiers are ignored by the database constraint.
 
@@ -19,10 +19,9 @@ python tools/auren_community_discovery.py discover --query "agent memory" --prov
 python tools/auren_community_discovery.py list --status PENDING --limit 30
 # After independently reviewing a candidate and its original source:
 python tools/auren_discovery.py accept --candidate-id cand_ID
-python tools/auren_community_discovery.py discover --query "agent memory" --provider discourse --discourse-url https://meta.discourse.org
 ```
 
-Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is included only when a URL is explicitly supplied. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source. The existing `auren_discovery.py accept` command performs the explicit promotion from PENDING to the formal source table; acceptance is an administrative action, not a quality verdict.
+Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is intentionally excluded until DNS rebinding and redirect-based SSRF defenses can be implemented and tested. The retained parser is not reachable through the CLI/provider registry. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source. The existing `auren_discovery.py accept` command performs the explicit promotion from PENDING to the formal source table; acceptance is an administrative action, not a quality verdict.
 
 ## GitHub Actions
 The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It becomes manually runnable from the GitHub Actions tab after this pull request is merged into the default branch. It runs public API searches, stores the temporary SQLite database and JSON summary as a downloadable workflow artifact, and does not commit to the repository. No secret or paid API key is required. GitHub Actions quotas and retention policies still apply; this workflow does not schedule itself.
@@ -32,6 +31,6 @@ The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It b
 - GitHub search is not a complete repository/issue index.
 - Stack Exchange uses the Stack Overflow site parameter; additional sites need an explicit future option.
 - Hacker News results are story metadata and may not include full discussion context.
-- Discourse search support depends on public search access and instance policy.
+- Discourse integration remains paused; no arbitrary host is contacted.
 - No semantic reranking, cross-provider entity resolution, scheduled crawl, LLM synthesis, or automatic source-quality score is implemented.
 - The SQLite database is local to the runner or the machine executing the CLI; no remote live database sync is implemented.

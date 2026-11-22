@@ -46,6 +46,9 @@ class CommunityDiscoveryTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(output).read_text())["runs"][0]["status"], "SUCCEEDED")
 
 
+    def test_discourse_is_disabled_until_transport_is_hardened(self):
+        self.assertNotIn("discourse", discovery.PROVIDERS)
+
     def test_discourse_rejects_non_https_and_ip_literal(self):
         for url in ("http://meta.discourse.org", "https://127.0.0.1", "https://user:pass@example.org"):
             with self.subTest(url=url):

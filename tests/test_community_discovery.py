@@ -22,6 +22,33 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(rows[0]["provider_id"], "123")
         self.assertEqual(rows[0]["title"], "Agent memory")
 
+    def test_github_issue_search_excludes_pull_requests_and_marks_incomplete(self):
+        with patch.object(discovery, "get_json", return_value={
+            "incomplete_results": True,
+            "items": [{"number": 7, "title": "Memory issue", "html_url": "https://github.com/o/r/issues/7",
+                       "repository_url": "https://api.github.com/repos/o/r",
+                       "updated_at": "2026-01-01T00:00:00Z", "user": {"login": "author"}}]
+        }) as mocked:
+            rows = discovery.github_issues("agent memory", 5, 5)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("is%3Aissue+-is%3Apull-request", mocked.call_args.args[0])
+        self.assertTrue(rows.warnings)
+
+    def test_incomplete_github_results_are_recorded_as_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db = str(Path(temp) / "auren.sqlite")
+            args = type("Args", (), {
+                "db": db, "provider": "github_issues", "query": "agent memory",
+                "limit": 5, "timeout": 5, "output": ""
+            })()
+            rows = discovery.DiscoveryResults([], ["GitHub Search API marked results incomplete"])
+            with patch.dict(discovery.PROVIDERS, {"github_issues": lambda *a: rows}):
+                discovery.run(args)
+            with sqlite3.connect(db) as con:
+                status, error = con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+            self.assertEqual(status, "PARTIAL")
+            self.assertIn("incomplete", error)
+
     def test_discovery_inserts_pending_and_deduplicates(self):
         with tempfile.TemporaryDirectory() as temp:
             db = str(Path(temp) / "auren.sqlite")

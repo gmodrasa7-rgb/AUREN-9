@@ -1,0 +1,66 @@
+name: AG community discovery
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: Research query
+        required: true
+        type: string
+      provider:
+        description: Public source group
+        required: true
+        type: choice
+        options:
+          - all
+          - github_issues
+          - github_repositories
+          - hackernews
+          - stackoverflow
+          - discourse
+        default: all
+      limit:
+        description: Maximum candidates per provider (1-25)
+        required: true
+        type: number
+        default: 10
+      discourse_url:
+        description: Optional public Discourse base URL (required only for discourse)
+        required: false
+        type: string
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate inputs
+        run: |
+          if [ "${{ inputs.limit }}" -lt 1 ] || [ "${{ inputs.limit }}" -gt 25 ]; then
+            echo "limit must be between 1 and 25"
+            exit 2
+          fi
+          if [ "${{ inputs.provider }}" = "discourse" ] && [ -z "${{ inputs.discourse_url }}" ]; then
+            echo "discourse_url is required for discourse provider"
+            exit 2
+          fi
+      - name: Run bounded community discovery
+        run: |
+          mkdir -p artifacts
+          python tools/auren_community_discovery.py discover \
+            --db artifacts/auren.sqlite \
+            --query "${{ inputs.query }}" \
+            --provider "${{ inputs.provider }}" \
+            --limit "${{ inputs.limit }}" \
+            --output artifacts/discovery-summary.json \
+            ${{ inputs.discourse_url != '' && format('--discourse-url "{0}"', inputs.discourse_url) || '' }}
+      - name: Upload review queue artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: auren-ag-community-discovery
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

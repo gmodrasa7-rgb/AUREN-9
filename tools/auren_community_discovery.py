@@ -2,6 +2,7 @@
 """Bounded, metadata-only discovery from public developer communities into AUREN's review queue."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import sqlite3
 import time
@@ -133,6 +134,19 @@ def stackoverflow(query, limit, timeout):
 
 
 def discourse(query, limit, timeout, base_url):
+    parsed = urllib.parse.urlsplit(base_url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Discourse URL must be an HTTPS origin without embedded credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Discourse URL must not contain query or fragment components")
+    try:
+        ipaddress.ip_address(parsed.hostname)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Discourse URL must use a hostname, not an IP literal")
+    if parsed.hostname.lower() == "localhost" or parsed.hostname.lower().endswith((".localhost", ".local")):
+        raise ValueError("Local Discourse hosts are not allowed")
     base = base_url.rstrip("/")
     params = urllib.parse.urlencode({"q": query})
     data = get_json(base + "/search.json?" + params, timeout)
@@ -247,6 +261,8 @@ def main():
     listing.add_argument("--limit", type=int, default=20)
     listing.set_defaults(func=list_candidates)
     args = parser.parse_args()
+    if hasattr(args, "query") and not 1 <= len(args.query.strip()) <= 300:
+        parser.error("--query must contain between 1 and 300 non-whitespace characters")
     if hasattr(args, "limit") and not 1 <= args.limit <= MAX_LIMIT:
         parser.error("--limit must be between 1 and 25")
     if hasattr(args, "timeout") and not 3 <= args.timeout <= 60:

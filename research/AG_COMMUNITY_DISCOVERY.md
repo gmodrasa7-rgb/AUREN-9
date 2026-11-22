@@ -17,10 +17,12 @@ No credentials, third-party Python packages, full-text scraping, auto-acceptance
 python tools/auren_kb.py init
 python tools/auren_community_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_community_discovery.py list --status PENDING --limit 30
+# After independently reviewing a candidate and its original source:
+python tools/auren_discovery.py accept --candidate-id cand_ID
 python tools/auren_community_discovery.py discover --query "agent memory" --provider discourse --discourse-url https://meta.discourse.org
 ```
 
-Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is included only when a URL is explicitly supplied. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source.
+Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is included only when a URL is explicitly supplied. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source. The existing `auren_discovery.py accept` command performs the explicit promotion from PENDING to the formal source table; acceptance is an administrative action, not a quality verdict.
 
 ## GitHub Actions
 The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It becomes manually runnable from the GitHub Actions tab after this pull request is merged into the default branch. It runs public API searches, stores the temporary SQLite database and JSON summary as a downloadable workflow artifact, and does not commit to the repository. No secret or paid API key is required. GitHub Actions quotas and retention policies still apply; this workflow does not schedule itself.

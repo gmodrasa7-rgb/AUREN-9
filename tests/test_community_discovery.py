@@ -45,6 +45,13 @@ class CommunityDiscoveryTests(unittest.TestCase):
                 self.assertEqual(con.execute("SELECT COUNT(*) FROM ingestion_runs").fetchone()[0], 2)
             self.assertEqual(json.loads(Path(output).read_text())["runs"][0]["status"], "SUCCEEDED")
 
+
+    def test_discourse_rejects_non_https_and_ip_literal(self):
+        for url in ("http://meta.discourse.org", "https://127.0.0.1", "https://user:pass@example.org"):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    discovery.discourse("test", 5, 5, url)
+
     def test_failed_provider_is_audited(self):
         with tempfile.TemporaryDirectory() as temp:
             db = str(Path(temp) / "auren.sqlite")

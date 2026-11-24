@@ -1,0 +1,75 @@
+{
+  "registry_id": "AUREN9-MIGRATION-LINEAGE-PROPOSAL-2026-11-25",
+  "status": "PROPOSED_HOLD_NOT_RUNTIME_ENFORCED",
+  "base": {
+    "branch": "main",
+    "schema_version": 3,
+    "schema_file_blob_sha": "766cc89cabf6c55b689a02706aec8633891e6de0"
+  },
+  "policy": {
+    "version_is_not_migration_identity": true,
+    "require_stable_migration_id": true,
+    "require_sha256_checksum": true,
+    "reject_unknown_or_ambiguous_history_before_write": true,
+    "never_silently_ignore_version_collision": true,
+    "production_migration_authorized": false
+  },
+  "provisional_migrations": [
+    {"canonical_version": 1, "migration_id": "auren.base.provenance-claims-memory", "source": "main", "original_version": 1, "status": "EXISTING_BASELINE"},
+    {"canonical_version": 2, "migration_id": "auren.discovery.candidates-ingestion", "source": "main", "original_version": 2, "status": "EXISTING_BASELINE"},
+    {"canonical_version": 3, "migration_id": "auren.adjudication.proposals", "source": "main", "original_version": 3, "status": "EXISTING_BASELINE"},
+    {"canonical_version": 4, "migration_id": "auren.community.candidate-promotion", "source_prs": [35, 38, 43], "original_version": 4, "status": "PROPOSED_CANONICAL_ORDER"},
+    {"canonical_version": 5, "migration_id": "auren.research.sessions-query-results", "source_prs": [2, 6, 9], "original_version": 4, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 6, "migration_id": "auren.research.query-resolutions", "source_prs": [2, 6, 9], "original_version": 5, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 7, "migration_id": "auren.research.source-lineage", "source_prs": [6, 9], "original_version": 6, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 8, "migration_id": "auren.adjudication.evidence-snapshots", "source_prs": [6, 9], "original_version": 7, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 9, "migration_id": "auren.adjudication.claim-snapshots", "source_prs": [6, 9], "original_version": 8, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 10, "migration_id": "auren.adjudication.sealed-manifests", "source_prs": [6, 9], "original_version": 9, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 11, "migration_id": "auren.sync.outbox-inbox-receipts", "source_prs": [6, 9], "original_version": 10, "status": "PROPOSED_SHIFT_PLUS_1"},
+    {"canonical_version": 12, "migration_id": "auren.audit.core-record-triggers", "source_prs": [16], "original_version": 4, "status": "PROPOSED_SHIFT_TO_12", "scope": ["source_candidates", "sources", "claims", "evidence"]},
+    {"canonical_version": 13, "migration_id": "auren.evolution.experiences-strategies", "source_prs": [49], "original_version": 4, "status": "PROPOSED_SHIFT_TO_13"}
+  ],
+  "known_v4_collisions": [
+    {"source_pr": 9, "feature": "adaptive research sessions and query/result history", "original_version": 4},
+    {"source_pr": 16, "feature": "metadata-only audit triggers", "original_version": 4},
+    {"source_prs": [35, 38, 43], "feature": "human-reviewed candidate promotion", "original_version": 4},
+    {"source_pr": 49, "feature": "experience and strategy evolution", "original_version": 4}
+  ],
+  "dependency_edges": [
+    {"from": "main", "to": "PR35", "type": "base"},
+    {"from": "PR35", "to": "PR38", "type": "candidate-promotion-dependency"},
+    {"from": "PR38", "to": "PR43", "type": "stacked-integration"},
+    {"from": "PR43", "to": "PR44", "type": "shared-preflight"},
+    {"from": "main", "to": "PR2", "type": "base"},
+    {"from": "PR2", "to": "PR3", "type": "stacked"},
+    {"from": "PR3", "to": "PR4", "type": "stacked"},
+    {"from": "PR2", "to": "PR6", "type": "research-lineage"},
+    {"from": "PR5", "to": "PR6", "type": "prior-art-protocol-integration"},
+    {"from": "PR6", "to": "PR9", "type": "stacked-sync-lineage"},
+    {"from": "PR10", "to": "PR11", "type": "stacked-validator"},
+    {"from": "PR18", "to": "PR19", "type": "stacked"},
+    {"from": "PR19", "to": "PR20", "type": "stacked"},
+    {"from": "PR20", "to": "PR21", "type": "stacked"},
+    {"from": "PR21", "to": "PR22", "type": "stacked"},
+    {"from": "PR22", "to": "PR23", "type": "stacked"},
+    {"from": "PR23", "to": "PR24", "type": "stacked"},
+    {"from": "PR24", "to": "PR25", "type": "stacked"},
+    {"from": "PR25", "to": "PR26", "type": "stacked"},
+    {"from": "PR26", "to": "PR27", "type": "stacked"},
+    {"from": "main", "to": "PR49", "type": "independent-feature-branch"}
+  ],
+  "acceptance": {
+    "required_integration_cases": ["I-01", "I-02", "I-03", "I-04", "I-05", "I-06", "I-07", "I-08", "I-09", "I-10", "I-11", "I-12"],
+    "all_required_before_promotion": true,
+    "automatic_promotion": false,
+    "production_migration_authorized": false
+  },
+  "unverified": [
+    "Complete statement-level SQL diff across all schema-bearing branches",
+    "Exact current head and branch ancestry for every open PR",
+    "Canonical transactional migration runner",
+    "Fresh-install and legacy-upgrade matrix on one combined commit",
+    "Backup restore and failure-injection rollback",
+    "Compatibility of PR49 with the PR43/44 and PR9/16 workstreams"
+  ]
+}

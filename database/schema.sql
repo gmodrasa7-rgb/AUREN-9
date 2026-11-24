@@ -91,3 +91,74 @@ CREATE TABLE IF NOT EXISTS adjudications (
 CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');
+
+-- AUREN GEAR evolution layer: schema migration v4.
+CREATE TABLE IF NOT EXISTS experiences (
+ experience_id TEXT PRIMARY KEY,
+ task_id TEXT REFERENCES tasks(task_id),
+ outcome TEXT NOT NULL CHECK(outcome IN ('SUCCESS','FAILURE','PARTIAL')),
+ title TEXT NOT NULL,
+ context TEXT NOT NULL DEFAULT '',
+ action_taken TEXT NOT NULL DEFAULT '',
+ observed_result TEXT NOT NULL DEFAULT '',
+ lesson TEXT NOT NULL,
+ tags TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_experiences_task ON experiences(task_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_experiences_outcome ON experiences(outcome,created_at);
+
+CREATE TABLE IF NOT EXISTS strategies (
+ strategy_id TEXT PRIMARY KEY,
+ title TEXT NOT NULL,
+ procedure TEXT NOT NULL,
+ scope TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'CANDIDATE' CHECK(status IN ('CANDIDATE','VERIFIED','REJECTED','DEPRECATED')),
+ review_reason TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_strategies_status ON strategies(status);
+
+CREATE TABLE IF NOT EXISTS experience_strategy_links (
+ link_id TEXT PRIMARY KEY,
+ experience_id TEXT NOT NULL REFERENCES experiences(experience_id),
+ strategy_id TEXT NOT NULL REFERENCES strategies(strategy_id),
+ relation TEXT NOT NULL CHECK(relation IN ('EXTRACTED_FROM','SUPPORTS','CONTRADICTS')),
+ notes TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ UNIQUE(experience_id,strategy_id,relation)
+);
+CREATE INDEX IF NOT EXISTS idx_strategy_links_strategy ON experience_strategy_links(strategy_id,relation);
+
+CREATE TABLE IF NOT EXISTS task_strategy_uses (
+ use_id TEXT PRIMARY KEY,
+ task_id TEXT NOT NULL REFERENCES tasks(task_id),
+ strategy_id TEXT NOT NULL REFERENCES strategies(strategy_id),
+ notes TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_task_strategy_uses_task ON task_strategy_uses(task_id);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS evolution_fts USING fts5(entity_type UNINDEXED,entity_id UNINDEXED,title,body,tokenize='unicode61');
+CREATE TRIGGER IF NOT EXISTS experiences_ai AFTER INSERT ON experiences BEGIN
+ INSERT INTO evolution_fts(entity_type,entity_id,title,body) VALUES('experience',new.experience_id,new.title,new.context || ' ' || new.action_taken || ' ' || new.observed_result || ' ' || new.lesson || ' ' || new.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS experiences_ad AFTER DELETE ON experiences BEGIN
+ DELETE FROM evolution_fts WHERE entity_type='experience' AND entity_id=old.experience_id;
+END;
+CREATE TRIGGER IF NOT EXISTS experiences_au AFTER UPDATE ON experiences BEGIN
+ DELETE FROM evolution_fts WHERE entity_type='experience' AND entity_id=old.experience_id;
+ INSERT INTO evolution_fts(entity_type,entity_id,title,body) VALUES('experience',new.experience_id,new.title,new.context || ' ' || new.action_taken || ' ' || new.observed_result || ' ' || new.lesson || ' ' || new.tags);
+END;
+CREATE TRIGGER IF NOT EXISTS strategies_ai AFTER INSERT ON strategies BEGIN
+ INSERT INTO evolution_fts(entity_type,entity_id,title,body) VALUES('strategy',new.strategy_id,new.title,new.procedure || ' ' || new.scope);
+END;
+CREATE TRIGGER IF NOT EXISTS strategies_ad AFTER DELETE ON strategies BEGIN
+ DELETE FROM evolution_fts WHERE entity_type='strategy' AND entity_id=old.strategy_id;
+END;
+CREATE TRIGGER IF NOT EXISTS strategies_au AFTER UPDATE ON strategies BEGIN
+ DELETE FROM evolution_fts WHERE entity_type='strategy' AND entity_id=old.strategy_id;
+ INSERT INTO evolution_fts(entity_type,entity_id,title,body) VALUES('strategy',new.strategy_id,new.title,new.procedure || ' ' || new.scope);
+END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add experience-to-strategy learning, task strategy use, and searchable evolution records');

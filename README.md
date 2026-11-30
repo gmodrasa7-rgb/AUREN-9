@@ -15,6 +15,9 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - MCP integration or automatic ChatGPT memory synchronization.
 - Autonomous promotion of research claims.
 
+## Research procedure
+When a new problem, failure, or direction appears, first search for analogous prior research and real-world cases, including negative cases, before proposing a new solution. The [Prior-Art Case Review Protocol](research/PRIOR_ART_CASE_REVIEW_PROTOCOL_KO.md) defines the review cycle, comparison criteria, source hierarchy, transfer limits, and evidence-preservation rules. It is a documented human-applied procedure, not an automated feature.
+
 ## Quick start
 ```bash
 python tools/auren_kb.py init
@@ -34,4 +37,4 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), [research/ADJUDICATION.md](research/ADJUDICATION.md), and [the prior-art protocol](research/PRIOR_ART_CASE_REVIEW_PROTOCOL_KO.md).

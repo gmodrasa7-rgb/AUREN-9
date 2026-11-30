@@ -30,3 +30,15 @@ Each provider is capped at 25 results per run. Requests have bounded timeouts an
 
 ## Not yet implemented
 Cross-provider DOI reconciliation in the pending queue, automated source quality scoring, scheduled runs, claim extraction, GPT/MCP integration, and remote synchronization.
+
+## Problem- and direction-triggered prior-art review
+
+When a new problem, failure, research direction, or improvement candidate appears, first retrieve structurally similar prior cases before designing a new solution. Use the documented [Prior-Art Case Review Protocol](PRIOR_ART_CASE_REVIEW_PROTOCOL_KO.md).
+
+The protocol uses the Case-Based Reasoning cycle (retrieve, reuse, revise, retain), requires original-source and counterexample checks, distinguishes direct from conditional or merely analogical matches, records transfer conditions and limitations, and preserves failed cases. It does not equate search results with verified evidence or declare literature saturation from a fixed result count.
+
+The protocol is currently a human-applied procedure. The baseline CLI remains bounded metadata discovery plus explicit PENDING review; automated case similarity, full-text assessment, citation-network expansion, and automatic solution transfer are not implemented.
+
+## Adaptive research sessions
+
+A separate Draft PR proposes an auditable research-session ledger with query roles/history, result fingerprints, manual study keys, citation links, and review diagnostics. Until merged, these session commands are not part of the main-branch implementation. See the open Draft PR for its exact implementation and validation boundary.

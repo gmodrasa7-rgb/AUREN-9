@@ -91,3 +91,107 @@ CREATE TABLE IF NOT EXISTS adjudications (
 CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');
+
+
+-- Schema migration v4: metadata-only mutation events for the evidence graph.
+-- These AFTER triggers record committed row operations in the same SQLite transaction.
+-- Payload values and actor identity are intentionally omitted; this is not tamper-proof.
+
+CREATE TRIGGER IF NOT EXISTS audit_source_candidate_insert
+AFTER INSERT ON source_candidates
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source_candidate', NEW.candidate_id, 'INSERT',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_source_candidate_update
+AFTER UPDATE ON source_candidates
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source_candidate', NEW.candidate_id, 'UPDATE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_source_candidate_delete
+AFTER DELETE ON source_candidates
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source_candidate', OLD.candidate_id, 'DELETE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_source_insert
+AFTER INSERT ON sources
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source', NEW.source_id, 'INSERT',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_source_update
+AFTER UPDATE ON sources
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source', NEW.source_id, 'UPDATE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_source_delete
+AFTER DELETE ON sources
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'source', OLD.source_id, 'DELETE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_claim_insert
+AFTER INSERT ON claims
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'claim', NEW.claim_id, 'INSERT',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_claim_update
+AFTER UPDATE ON claims
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'claim', NEW.claim_id, 'UPDATE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_claim_delete
+AFTER DELETE ON claims
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'claim', OLD.claim_id, 'DELETE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_evidence_insert
+AFTER INSERT ON evidence
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'evidence', NEW.evidence_id, 'INSERT',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_evidence_update
+AFTER UPDATE ON evidence
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'evidence', NEW.evidence_id, 'UPDATE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_evidence_delete
+AFTER DELETE ON evidence
+BEGIN
+  INSERT INTO change_events (event_id, entity_type, entity_id, action, reason)
+  VALUES ('evt_' || lower(hex(randomblob(16))), 'evidence', OLD.evidence_id, 'DELETE',
+          'SQLITE_TRIGGER_METADATA_ONLY; ACTOR_UNKNOWN; PAYLOAD_OMITTED');
+END;
+
+INSERT OR IGNORE INTO schema_migrations(version, description)
+VALUES (4, 'Append metadata-only mutation events for source candidates, sources, claims and evidence');

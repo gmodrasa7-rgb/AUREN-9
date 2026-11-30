@@ -4,8 +4,25 @@ import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
+
+REQUIRED_AUDIT_TRIGGER_NAMES = (
+    'audit_source_candidate_insert',
+    'audit_source_candidate_update',
+    'audit_source_candidate_delete',
+    'audit_source_insert',
+    'audit_source_update',
+    'audit_source_delete',
+    'audit_claim_insert',
+    'audit_claim_update',
+    'audit_claim_delete',
+    'audit_evidence_insert',
+    'audit_evidence_update',
+    'audit_evidence_delete',
+    'change_events_no_update',
+    'change_events_no_delete',
+)
 def connect(path):
-    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
+    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); con.execute('PRAGMA recursive_triggers=ON'); return con
 def init_db(a):
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:
@@ -34,12 +51,65 @@ def search(a):
         rows=con.execute("SELECT entity_type,entity_id,title,snippet(research_fts,3,'[',']','…',16) AS snippet FROM research_fts WHERE research_fts MATCH ? ORDER BY rank LIMIT ?",(a.query,a.limit)).fetchall()
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 def check(a):
+    # Build the expected trigger map from this checkout's schema, then compare it
+    # with the live database. SQLite integrity_check does not validate trigger SQL.
+    with sqlite3.connect(':memory:') as schema_con:
+        schema_con.executescript(SCHEMA.read_text(encoding='utf-8'))
+        expected_triggers = {
+            row[0]: row[1]
+            for row in schema_con.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+            )
+        }
+
     with connect(a.db) as con:
-        integrity=con.execute('PRAGMA integrity_check').fetchone()[0]; fk=[dict(r) for r in con.execute('PRAGMA foreign_key_check')]
+        integrity=con.execute('PRAGMA integrity_check').fetchone()[0]
+        fk=[dict(r) for r in con.execute('PRAGMA foreign_key_check')]
+        actual_triggers = {
+            row['name']: row['sql']
+            for row in con.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+            )
+        }
+        schema_migration_v4_installed = bool(
+            con.execute('SELECT 1 FROM schema_migrations WHERE version=4').fetchone()
+        )
         tables=['sources','claims','evidence','memory_items','decisions','tasks','evaluations','change_events']
         counts={t:con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tables}
-    print(json.dumps({'integrity_check':integrity,'foreign_key_violations':fk,'counts':counts},ensure_ascii=False,indent=2))
-    if integrity!='ok' or fk: raise SystemExit(1)
+
+    schema_expected_triggers_missing = [
+        name for name in REQUIRED_AUDIT_TRIGGER_NAMES if name not in expected_triggers
+    ]
+    missing_audit_triggers = [
+        name for name in REQUIRED_AUDIT_TRIGGER_NAMES if name not in actual_triggers
+    ]
+    mismatched_audit_triggers = [
+        name for name in REQUIRED_AUDIT_TRIGGER_NAMES
+        if name in actual_triggers
+        and name in expected_triggers
+        and actual_triggers[name] != expected_triggers[name]
+    ]
+    audit_trigger_contract_ok = (
+        schema_migration_v4_installed
+        and not schema_expected_triggers_missing
+        and not missing_audit_triggers
+        and not mismatched_audit_triggers
+    )
+    result = {
+        'integrity_check': integrity,
+        'foreign_key_violations': fk,
+        'counts': counts,
+        'schema_migration_v4_installed': schema_migration_v4_installed,
+        'required_audit_trigger_count': len(REQUIRED_AUDIT_TRIGGER_NAMES),
+        'schema_expected_triggers_missing': schema_expected_triggers_missing,
+        'missing_audit_triggers': missing_audit_triggers,
+        'mismatched_audit_triggers': mismatched_audit_triggers,
+        'audit_trigger_contract_ok': audit_trigger_contract_ok,
+        'audit_trigger_check_scope': 'Compares 14 named trigger definitions with this checkout database/schema.sql; same trust domain, not an independent witness.'
+    }
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    if integrity!='ok' or fk or not audit_trigger_contract_ok:
+        raise SystemExit(1)
 
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]

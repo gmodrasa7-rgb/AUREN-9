@@ -59,6 +59,10 @@ class LifeOSV4MigrationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.con.execute("DELETE FROM change_events WHERE event_id='evt_keep'")
 
+    def test_migration_is_idempotent(self):
+        self.con.executescript(MIGRATION.read_text(encoding="utf-8"))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=4").fetchone()[0], 1)
+
     def test_t01_schedule_ingestion(self):
         self.event("evt_schedule")
         self.con.execute(
@@ -73,6 +77,11 @@ class LifeOSV4MigrationTests(unittest.TestCase):
             "SELECT obligation_type,due_at,status FROM life_schedule_obligations WHERE obligation_id='obl_1'"
         ).fetchone()
         self.assertEqual(row, ("EMPLOYMENT_ACTIVITY", "2026-12-05T14:00:00+09:00", "OPEN"))
+        # Event + obligation are both represented in the existing append-only v3 ledger.
+        self.assertGreaterEqual(self.con.execute("SELECT COUNT(*) FROM change_events").fetchone()[0], 3)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "archived, not deleted"):
+            self.con.execute("DELETE FROM life_events WHERE event_id='evt_schedule'")
+        self.con.rollback()
 
     def test_t02_tier3_outbound_is_blocked(self):
         self.event("evt_private", domain="FAMILY", category="CARE", tier="TIER_3_LOCAL_ONLY")

@@ -95,9 +95,9 @@ class LifeOSV4MigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, "outbound blocked"):
             self.con.execute(
                 """INSERT INTO life_outbound_queue
-                   (outbound_id,event_id,destination,sanitized_payload_json)
-                   VALUES(?,?,?,?)""",
-                ("out_1", "evt_private", "test-destination", '{"redacted_summary":"x"}'),
+                   (outbound_id,event_id,destination,field_path,sanitized_payload_json)
+                   VALUES(?,?,?,?,?)""",
+                ("out_1", "evt_private", "test-destination", "redacted_summary", '{"redacted_summary":"x"}'),
             )
         self.con.rollback()
         self.con.execute(

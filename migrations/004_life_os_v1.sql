@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS life_outbound_queue (
   outbound_id TEXT PRIMARY KEY,
   event_id TEXT NOT NULL REFERENCES life_events(event_id),
   destination TEXT NOT NULL,
+  field_path TEXT NOT NULL,
   sanitized_payload_json TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'PENDING'
     CHECK(status IN ('PENDING','SENT','FAILED','CANCELLED')),
@@ -147,7 +148,7 @@ WHEN
     SELECT 1 FROM life_events e
     JOIN life_external_field_allowlist a
       ON a.domain=e.domain AND a.category=e.category
-     AND a.destination=NEW.destination AND a.enabled=1
+     AND a.destination=NEW.destination AND a.field_path=NEW.field_path AND a.enabled=1
     WHERE e.event_id=NEW.event_id
   )
   OR (

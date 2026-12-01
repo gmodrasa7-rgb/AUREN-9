@@ -177,6 +177,62 @@ BEGIN
   DELETE FROM research_fts WHERE entity_type='life_event' AND entity_id=OLD.event_id;
 END;
 
+-- LIFE OS changes are mirrored into the existing append-only v3 audit ledger.
+-- Payloads, titles, amounts, medical details and raw source URIs are deliberately excluded.
+CREATE TRIGGER IF NOT EXISTS life_events_no_delete
+BEFORE DELETE ON life_events
+BEGIN SELECT RAISE(ABORT,'life_events are archived, not deleted'); END;
+CREATE TRIGGER IF NOT EXISTS life_events_audit_insert
+AFTER INSERT ON life_events
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'life_event',NEW.event_id,'INGEST',
+    '{"domain":"' || NEW.domain || '","category":"' || NEW.category ||
+    '","status":"' || NEW.status || '","sensitivity_tier":"' || NEW.sensitivity_tier || '"}',
+    'LIFE OS event created; sensitive payload excluded');
+END;
+CREATE TRIGGER IF NOT EXISTS life_events_audit_update
+AFTER UPDATE ON life_events
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'life_event',NEW.event_id,'UPDATE',
+    '{"status":"' || OLD.status || '","sensitivity_tier":"' || OLD.sensitivity_tier || '"}',
+    '{"status":"' || NEW.status || '","sensitivity_tier":"' || NEW.sensitivity_tier || '"}',
+    'LIFE OS event updated; sensitive payload excluded');
+END;
+CREATE TRIGGER IF NOT EXISTS life_finance_audit_insert
+AFTER INSERT ON life_finance_ledger
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'life_finance',NEW.finance_id,'INSERT',
+    '{"event_id":"' || NEW.event_id || '","entry_type":"' || NEW.entry_type || '","currency":"' || NEW.currency || '"}',
+    'Finance ledger row created; amount and evidence excluded');
+END;
+CREATE TRIGGER IF NOT EXISTS family_care_audit_insert
+AFTER INSERT ON family_care_records
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'family_care',NEW.care_record_id,'INSERT',
+    '{"event_id":"' || NEW.event_id || '","record_type":"' || NEW.record_type || '"}',
+    'Family care row created; subject and values excluded');
+END;
+CREATE TRIGGER IF NOT EXISTS life_schedule_audit_insert
+AFTER INSERT ON life_schedule_obligations
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'life_schedule',NEW.obligation_id,'INSERT',
+    '{"event_id":"' || NEW.event_id || '","obligation_type":"' || NEW.obligation_type || '","status":"' || NEW.status || '"}',
+    'Schedule obligation created');
+END;
+CREATE TRIGGER IF NOT EXISTS life_approval_audit_insert
+AFTER INSERT ON life_approval_decisions
+BEGIN
+  INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason)
+  VALUES('evt_life_' || lower(hex(randomblob(12))),'life_approval',NEW.approval_id,NEW.decision,
+    '{"approver":"HUMAN","decision":"' || NEW.decision || '"}',
+    'Human approval decision recorded');
+END;
+
 INSERT OR IGNORE INTO schema_migrations(version,description)
 VALUES(4,'Additive AUREN LIFE OS events, quarantine, normalized ledgers, human approvals and outbound privacy guard');
 

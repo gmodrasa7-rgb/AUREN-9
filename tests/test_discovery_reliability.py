@@ -1,0 +1,37 @@
+import importlib.util, json, unittest, urllib.parse
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from email.message import Message
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('auren_discovery_under_test',ROOT/'tools'/'auren_discovery.py')
+discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
+class DiscoveryReliabilityTests(unittest.TestCase):
+ def test_doi_normalization(self):
+  values=['https://doi.org/10.1234/ABC','http://dx.doi.org/10.1234/ABC','doi:10.1234/ABC','<10.1234/ABC>']
+  self.assertEqual({discovery.normalize_doi(x) for x in values},{'10.1234/abc'})
+ def test_retry_after_seconds_and_http_date(self):
+  self.assertEqual(discovery._retry_delay('4',0),4)
+  self.assertGreaterEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),1)
+  self.assertLessEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
+ def test_openalex_requests_retraction_fields_and_retains_observation(self):
+  payload={'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test','is_retracted':True,'is_pulled':True,'pull_notice_works':[{'id':'W2','link_type':'retraction'}],'updated_date':'2026-12-01'}]}
+  with patch.object(discovery,'get_json',return_value=payload) as get:
+   rows=discovery.openalex('test',50,5)
+  params=urllib.parse.parse_qs(urllib.parse.urlsplit(get.call_args.args[0]).query)
+  self.assertEqual(params['per-page'],['50'])
+  self.assertIn('is_retracted',params['select'][0])
+  self.assertIn('pull_notice_works',params['select'][0])
+  self.assertTrue(rows[0]['provider_status']['is_retracted'])
+  self.assertEqual(rows[0]['doi'],'10.1234/abc')
+ def test_crossref_requests_update_metadata(self):
+  payload={'message':{'items':[{'DOI':'10.1234/ABC','title':['Test'],'update-to':[{'DOI':'10.1234/XYZ','type':'retraction'}],'updated-by':[],'relation':{'has-update':[]}}]}}
+  with patch.object(discovery,'get_json',return_value=payload) as get:
+   rows=discovery.crossref('test',40,5)
+  params=urllib.parse.parse_qs(urllib.parse.urlsplit(get.call_args.args[0]).query)
+  self.assertIn('update-to',params['select'][0])
+  self.assertEqual(rows[0]['provider_status']['update_to'][0]['DOI'],'10.1234/XYZ')
+ def test_provider_limit_is_bounded(self):
+  with self.assertRaises(ValueError): discovery.openalex('test',101,5)
+  with self.assertRaises(ValueError): discovery.crossref('test',0,5)
+if __name__=='__main__': unittest.main()

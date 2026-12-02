@@ -34,6 +34,7 @@ Init ==
 
 CommitApprovalAndOutbox ==
   /\ grant = "unused" /\ ~revoked /\ ~blocked
+  /\ dbEpoch >= checkpoint
   /\ grant' = "consumed"
   /\ outbox' = TRUE
   /\ approvedEpoch' = authEpoch

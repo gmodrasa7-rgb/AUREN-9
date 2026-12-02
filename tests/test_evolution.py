@@ -76,4 +76,20 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(c.execute("select status from strategies where strategy_id=?",(sid,)).fetchone()[0],"CANDIDATE")
         c.close()
 
+    def test_non_success_experience_cannot_support_verification(self):
+        t1=self.call(EV.task_create,title="Support task 1")["task_id"]
+        e1=self.call(EV.experience_record,task_id=t1,outcome="SUCCESS",title="Support 1",lesson="Success")["experience_id"]
+        t2=self.call(EV.task_create,title="Support task 2")["task_id"]
+        e2=self.call(EV.experience_record,task_id=t2,outcome="SUCCESS",title="Support 2",lesson="Success")["experience_id"]
+        e3=self.call(EV.experience_record,task_id=t2,outcome="FAILURE",title="Failure mislabeled support",lesson="Failure")["experience_id"]
+        sid=self.call(EV.strategy_extract,experience_id=e1,title="Candidate",procedure="Procedure")["strategy_id"]
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e1,relation="SUPPORTS")
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e2,relation="SUPPORTS")
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e3,relation="SUPPORTS")
+        with self.assertRaisesRegex(SystemExit,"SUPPORTS links include FAILURE/PARTIAL"):
+            self.call(EV.strategy_review,strategy_id=sid,decision="VERIFIED",reason="Invalid relation")
+        c=sqlite3.connect(self.db)
+        self.assertEqual(c.execute("select status from strategies where strategy_id=?",(sid,)).fetchone()[0],"CANDIDATE")
+        c.close()
+
 if __name__=="__main__": unittest.main()

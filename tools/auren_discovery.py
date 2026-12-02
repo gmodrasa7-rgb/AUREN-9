@@ -57,33 +57,37 @@ def abstract_from_inverted(inv):
         for pos in positions: words[int(pos)]=word
     return ' '.join(words[k] for k in sorted(words))
 def openalex(query,limit,timeout):
-    params={'search':query,'per-page':min(limit,25),'select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index'}
+    if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
+    params={'search':query,'per-page':limit,'select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
     key=os.getenv('OPENALEX_API_KEY')
+    mailto=os.getenv('OPENALEX_MAILTO')
     if key: params['api_key']=key
+    if mailto: params['mailto']=mailto
     data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout)
     out=[]
     for w in data.get('results',[]):
-        doi=(w.get('doi') or '').replace('https://doi.org/','').strip().lower() or None
+        doi=normalize_doi(w.get('doi'))
         loc=(w.get('primary_location') or {}).get('landing_page_url')
         authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
-        out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'raw':w})
+        out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'provider_status':{'is_retracted':w.get('is_retracted'),'is_pulled':w.get('is_pulled'),'pull_notice_works':w.get('pull_notice_works') or [],'updated_date':w.get('updated_date')},'raw':w})
     return out
 def crossref(query,limit,timeout):
-    params={'query.bibliographic':query,'rows':min(limit,25),'select':'DOI,title,author,published,URL,type,container-title'}
+    if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
+    params={'query.bibliographic':query,'rows':limit,'select':'DOI,title,author,published,URL,type,container-title,update-to,updated-by,relation,created,deposited,indexed'}
     mailto=os.getenv('CROSSREF_MAILTO')
     if mailto: params['mailto']=mailto
     data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout)
     out=[]
     for w in data.get('message',{}).get('items',[]):
-        doi=(w.get('DOI') or '').lower() or None
+        doi=normalize_doi(w.get('DOI'))
         date=w.get('published',{}).get('date-parts',[[None]])[0]
         year=str(date[0]) if date and date[0] else ''
         authors=', '.join(' '.join(filter(None,[a.get('given'),a.get('family')])) for a in w.get('author',[])[:8])
         title=(w.get('title') or ['Untitled'])[0]
-        out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'raw':w})
+        out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'provider_status':{'update_to':w.get('update-to') or [],'updated_by':w.get('updated-by') or [],'relation':w.get('relation') or {},'deposited':w.get('deposited') or {},'indexed':w.get('indexed') or {}},'raw':w})
     return out
 def canonical_fingerprint(item):
-    doi=(item.get('doi') or '').strip().lower().replace('https://doi.org/','').replace('http://doi.org/','')
+    doi=normalize_doi(item.get('doi')) or ''
     if doi:
         canonical='doi:'+doi
     else:
@@ -166,11 +170,12 @@ def accept_candidate(a):
         if not row: raise SystemExit('candidate not found')
         if row['review_status']!='PENDING': raise SystemExit('only PENDING candidates can be accepted')
         if row['doi']:
-            existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(row['doi'],)).fetchone()
+            normalized_doi=normalize_doi(row['doi'])
+            existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(normalized_doi,)).fetchone()
             if existing:
                 con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
                 print(json.dumps({'status':'DUPLICATE','existing_source_id':existing['source_id']},ensure_ascii=False)); return
-        url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
+        url=('https://doi.org/'+normalized_doi) if row['doi'] else row['landing_url']
         sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
         con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
          (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))

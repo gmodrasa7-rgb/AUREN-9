@@ -217,6 +217,16 @@ CREATE TRIGGER IF NOT EXISTS source_relations_no_update BEFORE UPDATE ON source_
 CREATE TRIGGER IF NOT EXISTS source_relations_no_delete BEFORE DELETE ON source_relations BEGIN SELECT RAISE(ABORT,'source_relations is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS source_snapshots_no_update BEFORE UPDATE ON source_snapshots BEGIN SELECT RAISE(ABORT,'source_snapshots is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS source_snapshots_no_delete BEFORE DELETE ON source_snapshots BEGIN SELECT RAISE(ABORT,'source_snapshots is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS source_status_checks_observation_immutable
+BEFORE UPDATE ON source_status_checks
+WHEN OLD.source_id <> NEW.source_id
+ OR OLD.provider <> NEW.provider
+ OR OLD.observed_status <> NEW.observed_status
+ OR OLD.provider_record_id <> NEW.provider_record_id
+ OR OLD.checked_at <> NEW.checked_at
+ OR OLD.raw_metadata_hash <> NEW.raw_metadata_hash
+ OR OLD.details <> NEW.details
+BEGIN SELECT RAISE(ABORT,'source status observations are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS source_status_checks_no_delete BEFORE DELETE ON source_status_checks BEGIN SELECT RAISE(ABORT,'source_status_checks cannot be deleted'); END;
 
 INSERT OR IGNORE INTO schema_migrations(version,description)

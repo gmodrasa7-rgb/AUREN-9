@@ -49,7 +49,8 @@ CREATE TRIGGER IF NOT EXISTS source_snapshots_no_update BEFORE UPDATE ON source_
 CREATE TRIGGER IF NOT EXISTS source_snapshots_no_delete BEFORE DELETE ON source_snapshots BEGIN SELECT RAISE(ABORT,'source_snapshots is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS source_status_checks_observation_immutable
 BEFORE UPDATE ON source_status_checks
-WHEN OLD.source_id <> NEW.source_id
+WHEN OLD.check_id <> NEW.check_id
+ OR OLD.source_id <> NEW.source_id
  OR OLD.provider <> NEW.provider
  OR OLD.observed_status <> NEW.observed_status
  OR OLD.provider_record_id <> NEW.provider_record_id

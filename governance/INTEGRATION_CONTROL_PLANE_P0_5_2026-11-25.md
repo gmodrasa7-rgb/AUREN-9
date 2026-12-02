@@ -217,3 +217,20 @@ Remaining mandatory work before any migration can be called ready:
 4. Implement a runtime runner that validates applied IDs/checksums before any DDL and rejects duplicate version, duplicate ID, unknown history, checksum drift, missing files, and out-of-order dependencies.
 5. Add fresh-install, v3-upgrade, every supported legacy-history, conflict injection, mid-migration failure/rollback, backup/restore, integrity and foreign-key tests on disposable databases.
 6. Keep production authorization false and all schema PRs Draft until independent review and exact-head CI pass.
+
+
+## 11. Pairwise version-4 collision guards — implemented and CI-verified (2026-12-03)
+
+Two complementary fail-fast checks were added on the affected feature branches:
+
+- PR #49 branch: tools/auren_kb.py now parses the schema snapshot's version/description markers and compares them with any existing schema_migrations rows before executing the schema script. A conflicting version marker raises SCHEMA_HISTORY_CONFLICT before schema DDL.
+- PR #52 branch: migrations/004_life_os_v1.sql now checks the existing version-4 description inside its BEGIN IMMEDIATE transaction before creating LIFE OS objects. A conflicting marker aborts before DDL.
+- PR #49 adds tests/test_schema_init_guard.py to prove an existing conflicting v4 marker prevents schema initialization and leaves the database unchanged.
+- PR #52 adds test_conflicting_schema_v4_marker_is_rejected_before_ddl to prove the conflicting migration is rejected and rolled back.
+
+Exact-head GitHub Actions evidence:
+- PR #49 head cf27684df08ab2fecc54677ce4c760086b1562ad — run 46993903538: unit tests and Python compilation succeeded.
+- PR #52 head 74cfc8b8df3eff5a5ff0474f568a648dae89407c — run 46993973962: unit tests and Python compilation succeeded.
+- PR #50 head 1c346d89bd7038902e4eb138bdea60d795953b9a — run 46993793836: unit tests, static registry audit and Python compilation succeeded.
+
+Boundary: these guards prevent the two observed PR #49/PR #52 version-4 application orders from silently accepting each other's marker. They are not a replacement for the canonical runtime migration runner, stable migration IDs, SHA-256 history, full dependency graph validation, or the combined PR #9/#16/#35/#49/#52 integration matrix. PR #49, #50 and #52 remain Draft and unmerged. No user database was opened or modified.

@@ -39,6 +39,19 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - Web search is not mandatory for pure calculation, formal proof, creative work, or cases where external information adds no value.
 - Search frequency is not a quality metric; claims require source attribution and the search ledger does not prove literature saturation.
 
+## Web research reliability (schema v6)
+
+The adaptive research-session ledger (v4-v5) is extended by schema v6:
+- Append-only source lineage relations (same-study reports, versions, citations, corrections, retractions).
+- SHA-256 content snapshots that store hashes and byte lengths rather than copyrighted full text.
+- Provider correction/retraction observations kept separate from canonical source status; human review is required.
+- Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
+- Source audit CLI: `python tools/auren_source_audit.py --help`.
+
+Run `python tools/auren_kb.py init`, `python tools/auren_kb.py check`, and the full unittest suite after backing up an existing database. Schema changes are additive; no source status or claim is automatically promoted.
+
+See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md).
+
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.
 

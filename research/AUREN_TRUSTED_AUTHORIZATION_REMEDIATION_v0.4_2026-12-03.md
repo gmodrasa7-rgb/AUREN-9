@@ -120,3 +120,16 @@ The first workflow run for the new unittest integration failed:
 - This failure remains part of the audit history; it is not counted as a successful test.
 
 The next PR workflow run for the corrected head must complete before the Python model can be marked CI-validated. At report update time, a successful post-fix run had not yet been observed.
+
+
+## 9. Corrected CI result
+
+The post-fix PR workflow completed successfully:
+- Run: `46999424833` (run number 361).
+- Checked source head: `b43060e764a856880a03e581a96a085333b0df17` (the corrected v0.4 model commit).
+- Job: `test` — SUCCESS.
+- `Run unit tests` — SUCCESS; this includes `test_committed_research_model_scenarios`, which imports the committed research model file and asserts that its internal runner prints `tests=15/15 PASS`.
+- `Compile Python tools` — SUCCESS.
+- The later branch-head change `a82019b81c3b468f3d202bbc659e6702833ff03a` only appends this verification record; it does not modify the tested model or test harness.
+
+Therefore the exact branch-stored v0.4 Python model has now been executed by the repository CI test harness and its 15 internal scenarios passed. The earlier CI failure (run 46999309262) remains recorded as a real defect and is superseded only by this successful corrected run.

@@ -171,3 +171,49 @@ A CI success on one PR head cannot be transferred to a different head or combine
 - NEXT: exact-head inventory + SQL diff + migration identity design, then disposable migration tests.
 
 This record is a control artifact, not evidence that the integration has passed. The next valid promotion requires actual combined-branch execution and independent read-back.
+
+
+## 10. Re-audit update — PR #52 and fail-closed static gate (2026-12-03)
+
+### Newly observed schema collision
+
+A fresh read of PR #52 (feat/life-os-schema-v4, head observed during this review) found a fifth independent definition of original schema version 4:
+
+- PR #9: research sessions/query/result lineage.
+- PR #16: metadata-only audit triggers.
+- PR #35/#38/#43: candidate promotion/source revision lineage.
+- PR #49: experiences/strategies/evolution records.
+- PR #52: LIFE OS events, finance/family/schedule records, human approvals and outbound privacy guard.
+
+The prior provisional map ended at canonical candidate v13 for PR #49. PR #52 is now recorded as provisional canonical candidate v14, but this is an ordering hypothesis only. The PR #52 migration file is not present on this PR #50 branch, and its integrated checksum, dependency review, and combined-database behavior remain unverified. Do not infer that v14 is approved or safe to apply.
+
+### PR #52 test gap found
+
+The current PR #52 migration ends with INSERT OR IGNORE into schema_migrations(version,description) for version 4. Its tests check idempotence by applying the same script twice, but do not seed a different existing version-4 description and assert rejection. Therefore the test suite does not detect the exact cross-branch collision this integration project is meant to prevent.
+
+The SQL also uses CREATE TABLE IF NOT EXISTS, which is idempotent for object existence but does not prove that an existing object with that name has the expected definition. A migration identity/checksum preflight must run before any DDL.
+
+Python's sqlite3 documentation states that Connection.executescript() commits any pending transaction before executing the supplied script. The PR #52 script opens its own BEGIN IMMEDIATE, which is useful for acquiring the write transaction early, but failure-injection tests must explicitly verify transaction state and rollback after an error; a comment instructing the caller to rollback is not a test of that recovery path.
+References:
+- https://docs.python.org/3/library/sqlite3.html
+- https://www2.sqlite.org/lang_transaction.html
+- https://documentation.red-gate.com/flyway/flyway-concepts/migrations/flyway-schema-history-table
+
+### Implemented on this PR #50 branch
+
+- Updated database/migration_registry.proposed.json to include PR #52 as provisional candidate v14 and added it to the known original-v4 collision inventory.
+- Added tools/validate_migration_registry.py, a dependency-free static validator. It checks canonical-version uniqueness and continuity, stable migration-ID uniqueness, exact migration-file paths, SHA-256 checksums, source-PR coverage, and required fail-closed policy flags.
+- Added tests/test_migration_registry_guard.py for valid registry, duplicate version, checksum drift, missing source mapping, and current proposal HOLD behavior.
+- Added the static validator and Python compile check to GitHub Actions.
+
+### Exact enforcement boundary
+
+This is a static registry gate, not a migration runner. It does not execute SQL, inspect an arbitrary live database, prove SQL semantic compatibility, or authorize production migration. The current proposal is expected to report HOLD because canonical candidates 4–14 do not yet have complete, integrated migration artifacts and checksums. That is the safe result, not a passing readiness decision.
+
+Remaining mandatory work before any migration can be called ready:
+1. Retrieve and pin every source PR's exact head SHA and changed SQL files.
+2. Reconcile the full dependency DAG and inspect statement-level SQL, not only migration numbers.
+3. Create one integrated, immutable migration file per canonical version with stable ID and SHA-256.
+4. Implement a runtime runner that validates applied IDs/checksums before any DDL and rejects duplicate version, duplicate ID, unknown history, checksum drift, missing files, and out-of-order dependencies.
+5. Add fresh-install, v3-upgrade, every supported legacy-history, conflict injection, mid-migration failure/rollback, backup/restore, integrity and foreign-key tests on disposable databases.
+6. Keep production authorization false and all schema PRs Draft until independent review and exact-head CI pass.

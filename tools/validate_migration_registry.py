@@ -61,15 +61,15 @@ def audit_registry(data, root):
         if not isinstance(path_value, str) or Path(path_value).is_absolute() or ".." in Path(path_value).parts:
             blockers.append(f"UNSAFE_MIGRATION_PATH:{version}")
             continue
-        if not isinstance(checksum, str) or not HEX64.fullmatch(checksum):
-            blockers.append(f"MISSING_OR_INVALID_SHA256:{version}")
-            continue
         path = (root / path_value).resolve()
         if root.resolve() not in path.parents:
             blockers.append(f"MIGRATION_PATH_ESCAPES_REPOSITORY:{version}")
             continue
         if not path.is_file():
             blockers.append(f"MIGRATION_FILE_NOT_FOUND:{version}:{path_value}")
+            continue
+        if not isinstance(checksum, str) or not HEX64.fullmatch(checksum):
+            blockers.append(f"MISSING_OR_INVALID_SHA256:{version}")
             continue
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if actual != checksum:

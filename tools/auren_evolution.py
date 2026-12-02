@@ -164,6 +164,24 @@ def strategy_review(a):
             ).fetchone()
             if support["n"] is None or support["n"] < 2 or (support["successful_tasks"] or 0) < 2:
                 raise SystemExit("verification blocked: require SUPPORTS links from SUCCESS experiences on at least 2 distinct tasks")
+            contradiction = con.execute(
+                """SELECT COUNT(DISTINCT l.experience_id) AS experiences,
+                          COUNT(DISTINCT e.task_id) AS tasks,
+                          SUM(CASE WHEN e.outcome='FAILURE' THEN 1 ELSE 0 END) AS failures,
+                          SUM(CASE WHEN e.outcome='PARTIAL' THEN 1 ELSE 0 END) AS partials
+                   FROM experience_strategy_links l
+                   JOIN experiences e ON e.experience_id=l.experience_id
+                   WHERE l.strategy_id=? AND l.relation='CONTRADICTS'""",
+                (a.strategy_id,),
+            ).fetchone()
+            if (contradiction["experiences"] or 0) > 0:
+                raise SystemExit(
+                    "verification blocked: unresolved CONTRADICTS evidence "
+                    f"(experiences={contradiction['experiences']}, "
+                    f"tasks={contradiction['tasks']}, failures={contradiction['failures'] or 0}, "
+                    f"partials={contradiction['partials'] or 0}); "
+                    "strategy remains CANDIDATE pending scoped adjudication"
+                )
         con.execute(
             "UPDATE strategies SET status=?,review_reason=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE strategy_id=?",
             (a.decision, a.reason, a.strategy_id),

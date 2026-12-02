@@ -59,4 +59,21 @@ class EvolutionTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.call(EV.experience_record,task_id="missing",outcome="FAILURE",title="Bad",lesson="No")
 
+    def test_unresolved_contradiction_blocks_verification(self):
+        t1=self.call(EV.task_create,title="Support task 1")["task_id"]
+        e1=self.call(EV.experience_record,task_id=t1,outcome="SUCCESS",title="Support 1",lesson="Works in context A")["experience_id"]
+        t2=self.call(EV.task_create,title="Support task 2")["task_id"]
+        e2=self.call(EV.experience_record,task_id=t2,outcome="SUCCESS",title="Support 2",lesson="Works in context A")["experience_id"]
+        t3=self.call(EV.task_create,title="Contradiction task")["task_id"]
+        e3=self.call(EV.experience_record,task_id=t3,outcome="FAILURE",title="Counterexample",lesson="Fails in context A")["experience_id"]
+        sid=self.call(EV.strategy_extract,experience_id=e1,title="Candidate strategy",procedure="Apply procedure",scope="context A")["strategy_id"]
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e1,relation="SUPPORTS")
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e2,relation="SUPPORTS")
+        self.call(EV.strategy_link,strategy_id=sid,experience_id=e3,relation="CONTRADICTS")
+        with self.assertRaisesRegex(SystemExit,"unresolved CONTRADICTS evidence"):
+            self.call(EV.strategy_review,strategy_id=sid,decision="VERIFIED",reason="Must remain pending")
+        c=sqlite3.connect(self.db)
+        self.assertEqual(c.execute("select status from strategies where strategy_id=?",(sid,)).fetchone()[0],"CANDIDATE")
+        c.close()
+
 if __name__=="__main__": unittest.main()

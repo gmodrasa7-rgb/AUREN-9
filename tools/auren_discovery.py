@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, os, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
@@ -11,8 +12,19 @@ def connect(path):
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
+def _retry_delay(retry_after,attempt):
+    """Honor Retry-After seconds or HTTP-date, with a bounded fallback."""
+    if retry_after:
+        try: return min(60,max(1,int(retry_after.strip())))
+        except (TypeError,ValueError):
+            try:
+                when=parsedate_to_datetime(retry_after)
+                if when.tzinfo is None: when=when.replace(tzinfo=timezone.utc)
+                return min(60,max(1,int((when-datetime.now(timezone.utc)).total_seconds())))
+            except (TypeError,ValueError,OverflowError): pass
+    return min(8,2**attempt)
 def get_json(url,timeout,max_attempts=3):
-    """Retry only transient provider/network failures with bounded exponential backoff."""
+    """Retry transient provider/network failures with bounded Retry-After-aware backoff."""
     last_error=None
     for attempt in range(max_attempts):
         req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
@@ -21,17 +33,23 @@ def get_json(url,timeout,max_attempts=3):
                 return json.loads(res.read().decode('utf-8'))
         except urllib.error.HTTPError as exc:
             last_error=exc
-            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts:
-                raise
-            retry_after=exc.headers.get('Retry-After','')
-            try: delay=min(30,max(1,int(retry_after)))
-            except (TypeError,ValueError): delay=min(8,2**attempt)
+            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
+            delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise
-            delay=min(8,2**attempt)
+            delay=_retry_delay('',attempt)
         time.sleep(delay)
     raise last_error
+def normalize_doi(value):
+    """Normalize DOI strings and common resolver URL forms without altering suffix punctuation."""
+    doi=(value or '').strip().strip('<>').strip()
+    if not doi: return None
+    lower=doi.lower()
+    for prefix in ('https://doi.org/','http://doi.org/','https://dx.doi.org/','http://dx.doi.org/','doi:'):
+        if lower.startswith(prefix):
+            doi=doi[len(prefix):].strip(); break
+    return urllib.parse.unquote(doi).strip().lower() or None
 def abstract_from_inverted(inv):
     if not isinstance(inv,dict): return ''
     words={}

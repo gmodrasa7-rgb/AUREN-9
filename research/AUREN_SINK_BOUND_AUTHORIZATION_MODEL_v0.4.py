@@ -56,6 +56,7 @@ class Provider:
         # Cache expiry does not erase the durable operation tombstone or key binding.
         # The response cache expires; durable key binding remains.
         # A repeated key can only resolve to its original operation tombstone.
+        pass
 
     def commit(self, req: Request) -> Receipt:
         # 1. Resolve an already committed operation before checking a new fence.

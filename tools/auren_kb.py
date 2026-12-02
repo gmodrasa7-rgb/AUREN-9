@@ -23,15 +23,39 @@ def expected_schema_migrations(schema_sql):
 
 def preflight_schema_history(con, schema_sql):
     expected = expected_schema_migrations(schema_sql)
-    exists = con.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
-    ).fetchone()
-    if not exists:
+    tables = {
+        row["name"] for row in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if not tables:
         return
+    if "schema_migrations" not in tables:
+        raise SystemExit(
+            "SCHEMA_HISTORY_UNKNOWN: existing database has tables but no migration history; "
+            "refusing initialization before DDL"
+        )
     existing = {
         int(row["version"]): row["description"]
         for row in con.execute("SELECT version,description FROM schema_migrations")
     }
+    if not existing:
+        raise SystemExit(
+            "SCHEMA_HISTORY_EMPTY: existing database has no recorded migration versions; "
+            "refusing initialization before DDL"
+        )
+    unknown = sorted(set(existing) - set(expected))
+    if unknown:
+        raise SystemExit(
+            "SCHEMA_HISTORY_UNKNOWN_VERSION: refusing initialization before DDL: "
+            + json.dumps(unknown)
+        )
+    versions = sorted(existing)
+    if versions != list(range(1, max(versions) + 1)):
+        raise SystemExit(
+            "SCHEMA_HISTORY_GAP: refusing initialization before DDL: "
+            + json.dumps(versions)
+        )
     conflicts = [
         {"version": version, "expected": description, "found": existing[version]}
         for version, description in expected.items()

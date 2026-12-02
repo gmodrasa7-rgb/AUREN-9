@@ -207,6 +207,15 @@ VerifySuccess ==
        keyCacheAlive, responseLost, controllerReceipt, witnessRecord,
        remoteClosure, closureEffectCount, dbEpoch, checkpoint, blocked>>
 
+PersistDB ==
+  /\ dbEpoch = 0
+  /\ dbEpoch' = 1
+  /\ UNCHANGED <<localEpoch, sinkEpoch, revoked, approved, approvedEpoch,
+       workerFence, sinkFence, sent, sentEpoch, sentFence, effectCount,
+       effectEpoch, sinkEpochAtCommit, fenceAtCommit, operationTombstone,
+       keyCacheAlive, responseLost, controllerReceipt, witnessRecord,
+       verified, remoteClosure, closureEffectCount, checkpoint, blocked>>
+
 Checkpoint ==
   /\ dbEpoch > checkpoint
   /\ checkpoint' = dbEpoch
@@ -249,6 +258,7 @@ Next ==
   \/ ReplayKnownOperation
   \/ WitnessObserve
   \/ VerifySuccess
+  \/ PersistDB
   \/ Checkpoint
   \/ RestoreOldSnapshot
   \/ DetectRollback

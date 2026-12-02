@@ -107,3 +107,16 @@ The no-tombstone configuration is a deliberate mutant expected to violate `AtMos
 - Production integration: HOLD.
 - Strict remote revocation / exactly-once external effects / global closure / verified success: NOT CLAIMED.
 - PR #36 remains Draft and unmerged.
+
+
+## 8. CI failure and correction (preserved)
+
+The first workflow run for the new unittest integration failed:
+- Run: `46999309262` (run number 359), conclusion FAILURE.
+- Failure: `IndentationError` in `AUREN_SINK_BOUND_AUTHORIZATION_MODEL_v0.4.py` because `expire_idempotency_cache()` contained comments but no executable body.
+- Root cause: the edit that removed the unused response-cache set also removed the function's only executable statement, leaving an invalid Python function body.
+- Correction: added an explicit `pass` body while retaining the durable key/operation tombstone semantics.
+- Corrective commit: `b43060e764a856880a03e581a96a085333b0df17`.
+- This failure remains part of the audit history; it is not counted as a successful test.
+
+The next PR workflow run for the corrected head must complete before the Python model can be marked CI-validated. At report update time, a successful post-fix run had not yet been observed.

@@ -133,3 +133,14 @@ The post-fix PR workflow completed successfully:
 - The later branch-head change `a82019b81c3b468f3d202bbc659e6702833ff03a` only appends this verification record; it does not modify the tested model or test harness.
 
 Therefore the exact branch-stored v0.4 Python model has now been executed by the repository CI test harness and its 15 internal scenarios passed. The earlier CI failure (run 46999309262) remains recorded as a real defect and is superseded only by this successful corrected run.
+
+
+## 10. Final repository state at this report revision
+
+- PR #36: OPEN / DRAFT / UNMERGED.
+- Branch head: `8aaab44ea11b08ceb0f64a3bd3cf06a69e6b7afb`.
+- `main`: `51e8eeab788b79ce5ec4f18391ca0b5fb50eda2f`.
+- Compare: DIVERGED, 49 commits ahead / 2 behind.
+- Corrected v0.4 CI run 361: SUCCESS; exact research source test and repository Python compilation passed.
+- TLA+ v0.3 source and four configurations are committed, but SANY/TLC remain NOT_RUN.
+- No production or main-branch changes.

@@ -38,4 +38,4 @@ See [database/README.md](database/README.md), [research/DISCOVERY.md](research/D
 
 ## Long-running memory continuity
 
-See [governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md](governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md) for the evidence-grounded design covering memory write/retrieval/revision/resumption failures, selective forgetting, evaluation gates, and the current implementation boundary. This is a design document, not an implemented runtime feature.
+See [governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md](governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md) for the evidence-grounded design covering memory write/retrieval/revision/resumption failures, selective forgetting, evaluation gates, and the current implementation boundary. Use [governance/CONTINUITY_RECORD_TEMPLATE.md](governance/CONTINUITY_RECORD_TEMPLATE.md) as a manual checkpoint template. These are design/documentation aids, not implemented runtime features.

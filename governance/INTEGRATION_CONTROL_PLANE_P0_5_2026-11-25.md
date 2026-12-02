@@ -249,3 +249,20 @@ Latest exact-head CI:
 - PR #49: 81d8c4ba0d76fa3c37c9c14ef3eebdb7364ecf8b — run 46994265601 SUCCESS.
 - PR #52: be203995b6069055d86c158020a8086b4c5109e4 — run 46994177623 SUCCESS.
 - PR #50: e44d184226dad8bc01fc7e0bbf529489b620d870 — run 46994035199 SUCCESS.
+
+
+## 12. Memory continuity and forgetting audit (2026-12-03)
+
+A separate research audit found that "forgetting" must be decomposed into write, retrieval, consolidation, revision, task-resumption and selective-unlearning failures. Public work supports evaluating these separately rather than relying on raw recall:
+- Memora/FAMA tests obsolete-memory reuse and changing facts.
+- AgentMemoryBench evaluates personal and system memory with online, replay, transfer and repair modes.
+- BEMULA tests exact deletion, preservation of unrelated memory, relearning and extraction resistance.
+- MemoryAgentBench and LongMemEval cover retrieval, test-time learning, temporal/multi-session reasoning and selective forgetting.
+
+AUREN schema v3 currently has five memory types, scope, status, confidence, validity timestamps, FTS search, generic append-only change_events and a task table. It does not yet enforce memory-to-source provenance, explicit supersession relations, separate personal/system memory domains, task continuity capsules, retrieval diagnostics, or a verified selective-forgetting workflow. The README also correctly states that automatic ChatGPT memory synchronization is not implemented.
+
+Added design artifact:
+- governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md
+- README link to the protocol.
+
+This commit is documentation-only. It does not add runtime memory behavior, alter schema v3, run benchmark experiments, delete memory, or synchronize ChatGPT memory. The next implementation must wait for canonical migration lineage resolution and must be evaluated with held-out, multi-seed and shuffled-order tests. The protocol's M1–M10 gates are proposed acceptance criteria, not achieved results.

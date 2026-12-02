@@ -36,6 +36,13 @@ def status_check(a):
         con.execute('INSERT INTO source_status_checks(check_id,source_id,provider,observed_status,provider_record_id,raw_metadata_hash,details) VALUES(?,?,?,?,?,?,?)',
           (cid,a.source,a.provider,a.status,a.provider_id,raw_hash,a.details))
     print(json.dumps({'status':'PENDING_REVIEW','check_id':cid,'observed_status':a.status,'raw_metadata_sha256':raw_hash,'source_status_changed':False},ensure_ascii=False))
+def review_status(a):
+    ensure(a.db)
+    with connect(a.db) as con:
+        cur=con.execute("UPDATE source_status_checks SET reviewer_decision=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE check_id=? AND reviewer_decision='PENDING'",
+          (a.decision,a.check_id))
+        if cur.rowcount!=1: raise SystemExit('status check not found or already reviewed')
+    print(json.dumps({'check_id':a.check_id,'reviewer_decision':a.decision,'source_status_changed':False},ensure_ascii=False))
 def report(a):
     ensure(a.db)
     with connect(a.db) as con:
@@ -50,6 +57,7 @@ def main():
     q=sub.add_parser('snapshot'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--source',required=True); q.add_argument('--kind',choices=['METADATA','ABSTRACT','LANDING_PAGE','FULL_TEXT_REFERENCE'],default='METADATA'); q.add_argument('--content',required=True); q.add_argument('--media-type',default=''); q.add_argument('--etag',default=''); q.add_argument('--last-modified',default=''); q.add_argument('--notes',default=''); q.set_defaults(func=snapshot)
     q=sub.add_parser('relation'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--source',required=True); q.add_argument('--target',required=True); q.add_argument('--relation',choices=['DUPLICATE_OF','SAME_STUDY_REPORT','CITES','CITED_BY','CORRECTS','RETRACTS','RETRACTED_BY','VERSION_OF'],required=True); q.add_argument('--basis',default='HUMAN_REVIEW'); q.add_argument('--notes',default=''); q.set_defaults(func=relation)
     q=sub.add_parser('status-check'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--source',required=True); q.add_argument('--provider',required=True); q.add_argument('--status',choices=['ACTIVE','CORRECTED','RETRACTED','UNAVAILABLE','UNKNOWN'],required=True); q.add_argument('--provider-id',default=''); q.add_argument('--raw-metadata',default=''); q.add_argument('--details',default=''); q.set_defaults(func=status_check)
+    q=sub.add_parser('review-status'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--check-id',required=True); q.add_argument('--decision',choices=['ACCEPTED','REJECTED'],required=True); q.set_defaults(func=review_status)
     q=sub.add_parser('report'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--source',required=True); q.set_defaults(func=report)
     a=p.parse_args(); a.func(a)
 if __name__=='__main__': main()

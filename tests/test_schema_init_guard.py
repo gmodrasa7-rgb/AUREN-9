@@ -15,6 +15,19 @@ class SchemaInitializationGuardTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_unversioned_existing_database_blocks_before_schema_mutation(self):
+        con = sqlite3.connect(self.db)
+        con.execute("CREATE TABLE legacy_data(value TEXT)")
+        con.execute("INSERT INTO legacy_data VALUES('preserve')")
+        con.commit()
+        before = list(con.iterdump())
+        con.close()
+        with self.assertRaisesRegex(SystemExit, "SCHEMA_HISTORY_UNKNOWN"):
+            init_db(SimpleNamespace(db=str(self.db)))
+        check = sqlite3.connect(self.db)
+        self.assertEqual(list(check.iterdump()), before)
+        check.close()
+
     def test_conflicting_version_marker_blocks_before_schema_mutation(self):
         con = sqlite3.connect(self.db)
         con.execute(

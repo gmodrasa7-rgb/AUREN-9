@@ -84,6 +84,25 @@ class LifeOSV4MigrationTests(unittest.TestCase):
         self.assertEqual(description, "different feature already owns version 4")
         con.close()
 
+    def test_unversioned_and_unknown_histories_are_rejected_before_ddl(self):
+        for mode in ("empty_history", "unknown_version"):
+            with self.subTest(mode=mode):
+                path = Path(self.tmp.name) / (mode + ".sqlite")
+                con = sqlite3.connect(path)
+                con.execute("PRAGMA foreign_keys=ON")
+                con.executescript(SCHEMA.read_text(encoding="utf-8"))
+                if mode == "empty_history":
+                    con.execute("DELETE FROM schema_migrations")
+                else:
+                    con.execute("INSERT INTO schema_migrations(version,description) VALUES(5,?)", ("unregistered migration",))
+                con.commit()
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK constraint failed"):
+                    con.executescript(MIGRATION.read_text(encoding="utf-8"))
+                if con.in_transaction:
+                    con.rollback()
+                self.assertEqual(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='life_events'").fetchall(), [])
+                con.close()
+
     def test_migration_is_idempotent(self):
         self.con.executescript(MIGRATION.read_text(encoding="utf-8"))
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM schema_migrations WHERE version=4").fetchone()[0], 1)

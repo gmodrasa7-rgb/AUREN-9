@@ -157,13 +157,19 @@ def strategy_review(a):
             support = con.execute(
                 """SELECT COUNT(DISTINCT l.experience_id) AS n,
                           COUNT(DISTINCT CASE WHEN e.outcome='SUCCESS' THEN e.task_id END) AS successful_tasks,
-                          SUM(CASE WHEN e.outcome='SUCCESS' THEN 1 ELSE 0 END) AS successes
+                          SUM(CASE WHEN e.outcome='SUCCESS' THEN 1 ELSE 0 END) AS successes,
+                          SUM(CASE WHEN e.outcome<>'SUCCESS' THEN 1 ELSE 0 END) AS non_success_supports
                    FROM experience_strategy_links l JOIN experiences e ON e.experience_id=l.experience_id
                    WHERE l.strategy_id=? AND l.relation='SUPPORTS'""",
                 (a.strategy_id,),
             ).fetchone()
             if support["n"] is None or support["n"] < 2 or (support["successful_tasks"] or 0) < 2:
                 raise SystemExit("verification blocked: require SUPPORTS links from SUCCESS experiences on at least 2 distinct tasks")
+            if (support["non_success_supports"] or 0) > 0:
+                raise SystemExit(
+                    "verification blocked: SUPPORTS links include FAILURE/PARTIAL experiences; "
+                    "correct the evidence relations before review"
+                )
             contradiction = con.execute(
                 """SELECT COUNT(DISTINCT l.experience_id) AS experiences,
                           COUNT(DISTINCT e.task_id) AS tasks,

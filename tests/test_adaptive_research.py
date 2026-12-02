@@ -241,7 +241,7 @@ class AdaptiveResearchTests(unittest.TestCase):
    self.assertEqual(report['results']['total'],1)
 
 
- def test_existing_schema_v4_database_migrates_to_v5_without_losing_sessions(self):
+ def test_existing_schema_v4_database_migrates_to_v6_without_losing_sessions(self):
   import sqlite3
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'legacy-v4.sqlite'
@@ -253,7 +253,7 @@ class AdaptiveResearchTests(unittest.TestCase):
     self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],4)
    self.run_cli(db,'report','--session','legacy-session')
    with sqlite3.connect(db) as con:
-    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],5)
+    self.assertEqual(con.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],6)
     self.assertEqual(con.execute('SELECT research_question FROM research_sessions WHERE session_id=?',('legacy-session',)).fetchone()[0],'Preserve existing v4 session')
     self.assertIsNotNone(con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='research_query_resolutions'").fetchone())
 

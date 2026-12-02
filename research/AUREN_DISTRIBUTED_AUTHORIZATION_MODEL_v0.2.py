@@ -35,18 +35,18 @@ def successors(s, provider_supports_epoch=True):
     out=[]
     def add(name,n):
         if n != s: out.append((name,n))
-    if not s.approved and not s.revoked and not s.blocked:
+    # Do not create fresh authority while local state is behind external checkpoint.
+    if (not s.approved and not s.revoked and not s.blocked
+        and s.db_epoch >= s.checkpoint):
         add("commit_approval_and_outbox", replace(
             s, approved=True, consumed=True, outbox=True,
             approved_epoch=s.auth_epoch, db_epoch=1))
     if not s.revoked:
         add("revoke", replace(s, revoked=True, auth_epoch=s.auth_epoch+1))
-    # Revocation becomes enforceable remotely only after provider acknowledges the new epoch.
     if provider_supports_epoch and s.provider_min_epoch < s.auth_epoch:
         add("propagate_revocation_epoch", replace(s,provider_min_epoch=s.auth_epoch))
     if s.outbox and s.relay_token < 2 and not s.blocked:
         add("claim_new_relay_generation", replace(s,relay_token=s.relay_token+1))
-    # Fencing and epoch checks must be atomic at the effect-accepting provider.
     if (s.outbox and s.consumed and not s.sent and not s.blocked
         and s.relay_token > s.provider_fence
         and s.approved_epoch >= s.provider_min_epoch):
@@ -72,7 +72,6 @@ def successors(s, provider_supports_epoch=True):
         add("independent_readback",replace(
             s,readback=s.effects,readback_independent=True,
             verified=(s.effects==1 and not s.blocked)))
-        # Deliberately unsafe mutant: claims success from correlated evidence.
         add("correlated_readback_mutant",replace(
             s,readback=s.effects,readback_independent=False,
             verified=(s.effects==1 and not s.blocked)))
@@ -107,36 +106,29 @@ def explore(depth=12, provider_supports_epoch=True):
     return len(seen),transitions,bad
 
 def run_checks():
-    # A. Once provider has acknowledged revocation epoch, old approved work is rejected.
     s=S(approved=True,consumed=True,outbox=True,approved_epoch=0,
         revoked=True,auth_epoch=1,provider_min_epoch=1,relay_token=1)
     assert not any(n.sent for _,n in successors(s,True))
-    # B. Before provider acknowledges revocation, remote acceptance remains possible.
     s=replace(s,provider_min_epoch=0)
     assert any(n.sent for _,n in successors(s,True))
-    # C. A stale relay generation cannot overwrite a newer accepted fence.
     s=S(approved=True,consumed=True,outbox=True,relay_token=1,provider_fence=2)
     assert not any(n.sent for _,n in successors(s,True))
-    # D. A lost response remains UNKNOWN_EFFECT.
     s=S(accepted=True,effects=1)
     assert any(n.unknown for name,n in successors(s) if name=="provider_response_lost")
-    # E. External checkpoint detects an older restored DB.
     s=S(db_epoch=0,checkpoint=1)
+    assert not any(name=="commit_approval_and_outbox" for name,_ in successors(s))
     assert any(n.blocked for name,n in successors(s) if name=="detect_rollback_and_block")
-    # F. Correlated read-back mutant is generated and the invariant rejects it.
     s=S(effects=1)
     n=[n for name,n in successors(s) if name=="correlated_readback_mutant"][0]
     assert n.verified and "false_verified_success" in errors(n)
-    # G. Same operation ID is deduplicated inside the provider key retention period.
     s=S(approved=True,consumed=True,outbox=True,relay_token=1,provider_fence=0,
         key_alive=True,provider_seen=1,op_id=1)
     n=[n for name,n in successors(s) if name=="provider_accepts_fenced_send"][0]
     assert n.effects==0
-    # H. After retention expiry, provider may apply the retry again.
     s=replace(s,key_alive=False,effects=1)
     n=[n for name,n in successors(s) if name=="provider_accepts_fenced_send"][0]
     assert n.effects==2
-    print("checks=8/8 PASS")
+    print("checks=9/9 PASS")
     for support in (True,False):
         states,trans,bad=explore(provider_supports_epoch=support)
         print(f"provider_supports_epoch={support} state_depth_pairs={states} transitions={trans} mutant_counterexample_types={sorted(bad)}")

@@ -110,3 +110,26 @@ The decisive safety property is not "no request was sent after local revoke." It
 - FIX NEXT: provider-side epoch/fence check at actual effect commit; per-worker generations; idempotency key + payload digest semantics; explicit retry/unknown outcome; independent read-back.
 - HOLD: any claim of strict remote revocation, exactly-once effects, verified success, crash consistency, or liveness.
 - DO NOT MERGE PR #36 until branch genealogy, model semantics, and verification are independently reviewed.
+
+
+## 8. v0.3 synthetic sink-bound model added after this audit
+
+Added `research/AUREN_SINK_BOUND_AUTHORIZATION_MODEL_v0.3.py`.
+
+The model separates the request from the provider's protected commit. The provider's `commit()` method is explicitly the synthetic linearization point and performs epoch, worker-fence, and idempotency checks before recording the effect. The model includes worker-specific fencing tokens, same-key/different-payload rejection, timeout-to-UNKNOWN handling, retry blocking after idempotency expiry without independent non-commit proof, and independent-witness domain checks.
+
+Local authoring-copy execution: 10/10 targeted scenarios passed:
+- stale epoch rejected after provider propagation;
+- pre-propagation request can still commit (residual propagation window);
+- provider without epoch cooperation cannot guarantee remote revoke;
+- stale worker rejected after newer worker commits;
+- same-key/same-payload deduplicated;
+- same-key/different-payload rejected;
+- lost response remains UNKNOWN_EFFECT;
+- expired-key retry blocked absent independent non-commit proof;
+- independent read-back verifies one exact effect;
+- correlated read-back rejected.
+
+Important provenance limit: the local authoring copy was executed, but exact-byte execution of the GitHub-stored v0.3 file was NOT established. The passing PR workflow run `46998560821` executed repository unit tests and Python tools compilation; its visible steps did not explicitly run this research model. Treat v0.3 as a tested local prototype, not a CI-validated or production-verified artifact.
+
+The model is intentionally a synthetic provider abstraction. Its guarantee depends on the provider truly implementing epoch + fence + idempotency checks atomically with the protected effect. The model does not establish that any real external provider offers this contract.

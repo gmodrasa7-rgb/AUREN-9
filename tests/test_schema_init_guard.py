@@ -34,9 +34,14 @@ class SchemaInitializationGuardTests(unittest.TestCase):
             "CREATE TABLE schema_migrations "
             "(version INTEGER PRIMARY KEY, description TEXT NOT NULL)"
         )
-        con.execute(
-            "INSERT INTO schema_migrations(version,description) VALUES(4,?)",
-            ("different feature owns version 4",),
+        con.executemany(
+            "INSERT INTO schema_migrations(version,description) VALUES(?,?)",
+            [
+                (1, "Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5"),
+                (2, "Add bounded source discovery candidates and ingestion run audit records"),
+                (3, "Add auditable claim-evidence adjudication proposals; no automatic truth promotion"),
+                (4, "different feature owns version 4"),
+            ],
         )
         con.commit()
         con.close()

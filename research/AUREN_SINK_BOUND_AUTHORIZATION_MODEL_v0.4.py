@@ -45,7 +45,6 @@ class Provider:
         self.key_index: Dict[Tuple[str, str, str], Tuple[str, str, Receipt]] = {}
         self.operation_ledger: Dict[Tuple[str, str], Tuple[str, Receipt]] = {}
         self.effects: Dict[Tuple[str, str], list] = {}
-        self.cache_live = set()
 
     def propagate_epoch(self, scope, epoch):
         old = self.min_epoch.get(scope, 0)
@@ -55,7 +54,8 @@ class Provider:
 
     def expire_idempotency_cache(self, scope, principal, key):
         # Cache expiry does not erase the durable operation tombstone or key binding.
-        self.cache_live.discard((scope, principal, key))
+        # The response cache expires; durable key binding remains.
+        # A repeated key can only resolve to its original operation tombstone.
 
     def commit(self, req: Request) -> Receipt:
         # 1. Resolve an already committed operation before checking a new fence.
@@ -99,7 +99,6 @@ class Provider:
         self.effects.setdefault(seq_key, []).append((req.op_id, req.payload_hash))
         self.operation_ledger[op_key] = (req.payload_hash, receipt)
         self.key_index[key_id] = (req.op_id, req.payload_hash, receipt)
-        self.cache_live.add(key_id)
         self.fence[fence_key] = req.worker_fence
         return receipt
 
@@ -223,7 +222,8 @@ def run_tests():
 
     def stale_worker_fence_rejected():
         p=Provider(); c=Controller(p)
-        old=mk(c,worker="old"); new=mk(c,worker="new")
+        old=mk(c,op="op1",key="key1",worker="old")
+        new=mk(c,op="op2",key="key2",worker="new")
         c.dispatch(new)
         try: c.dispatch(old); raise AssertionError("stale fence accepted")
         except Reject as e: assert "fencing" in str(e)

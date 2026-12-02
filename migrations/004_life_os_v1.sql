@@ -10,7 +10,7 @@ INSERT INTO _life_os_v4_preflight(ok)
 SELECT CASE WHEN EXISTS (
   SELECT 1 FROM schema_migrations
   WHERE version=4
-    AND description <> 'Additive LIFE OS events, finance/family/schedule ledgers, human approvals and outbound privacy guard'
+    AND description <> 'Additive AUREN LIFE OS events, quarantine, normalized ledgers, human approvals and outbound privacy guard'
 ) THEN 0 ELSE 1 END;
 DROP TABLE _life_os_v4_preflight;
 

@@ -11,9 +11,27 @@ def connect(path):
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
-def get_json(url,timeout):
-    req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
-    with urllib.request.urlopen(req,timeout=timeout) as res: return json.loads(res.read().decode('utf-8'))
+def get_json(url,timeout,max_attempts=3):
+    """Retry only transient provider/network failures with bounded exponential backoff."""
+    last_error=None
+    for attempt in range(max_attempts):
+        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
+        try:
+            with urllib.request.urlopen(req,timeout=timeout) as res:
+                return json.loads(res.read().decode('utf-8'))
+        except urllib.error.HTTPError as exc:
+            last_error=exc
+            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts:
+                raise
+            retry_after=exc.headers.get('Retry-After','')
+            try: delay=min(30,max(1,int(retry_after)))
+            except (TypeError,ValueError): delay=min(8,2**attempt)
+        except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
+            last_error=exc
+            if attempt+1>=max_attempts: raise
+            delay=min(8,2**attempt)
+        time.sleep(delay)
+    raise last_error
 def abstract_from_inverted(inv):
     if not isinstance(inv,dict): return ''
     words={}

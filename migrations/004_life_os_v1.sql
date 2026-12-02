@@ -3,6 +3,17 @@
 -- Apply with sqlite3 executescript(); on any exception the caller MUST rollback.
 BEGIN IMMEDIATE;
 
+-- Fail before DDL if version 4 already belongs to a different feature.
+-- Version 4 is still provisional; this check detects the known cross-branch collision.
+CREATE TEMP TABLE _life_os_v4_preflight (ok INTEGER NOT NULL CHECK(ok=1));
+INSERT INTO _life_os_v4_preflight(ok)
+SELECT CASE WHEN EXISTS (
+  SELECT 1 FROM schema_migrations
+  WHERE version=4
+    AND description <> 'Additive LIFE OS events, finance/family/schedule ledgers, human approvals and outbound privacy guard'
+) THEN 0 ELSE 1 END;
+DROP TABLE _life_os_v4_preflight;
+
 CREATE TABLE IF NOT EXISTS life_events (
   event_id TEXT PRIMARY KEY,
   domain TEXT NOT NULL CHECK(domain IN ('LIFE','FAMILY','RESEARCH','GOV')),

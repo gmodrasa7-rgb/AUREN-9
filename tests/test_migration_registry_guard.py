@@ -61,7 +61,7 @@ class MigrationRegistryGuardTests(unittest.TestCase):
             data = json.loads(registry_path.read_text(encoding="utf-8"))
             blockers = audit_registry(data, Path(__file__).resolve().parents[1])
             self.assertTrue(blockers)
-            self.assertIn("MISSING_MIGRATION_FILE:14", blockers)
+            self.assertIn("MIGRATION_FILE_NOT_FOUND:14:migrations/004_life_os_v1.sql", blockers)
             self.assertIn("MISSING_OR_INVALID_SHA256:14", blockers)
 
 

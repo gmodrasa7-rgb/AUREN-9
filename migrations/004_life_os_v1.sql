@@ -3,15 +3,36 @@
 -- Apply with sqlite3 executescript(); on any exception the caller MUST rollback.
 BEGIN IMMEDIATE;
 
--- Fail before DDL if version 4 already belongs to a different feature.
--- Version 4 is still provisional; this check detects the known cross-branch collision.
+-- Fail before DDL if the database history is incomplete, unknown, or belongs to another v4 feature.
+-- This branch is based on the v3 main schema; v4 remains provisional until integrated lineage is approved.
 CREATE TEMP TABLE _life_os_v4_preflight (ok INTEGER NOT NULL CHECK(ok=1));
 INSERT INTO _life_os_v4_preflight(ok)
-SELECT CASE WHEN EXISTS (
-  SELECT 1 FROM schema_migrations
-  WHERE version=4
-    AND description <> 'Additive AUREN LIFE OS events, quarantine, normalized ledgers, human approvals and outbound privacy guard'
-) THEN 0 ELSE 1 END;
+SELECT CASE WHEN
+  EXISTS (
+    SELECT 1 FROM schema_migrations
+    WHERE version=1
+      AND description='Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5'
+  )
+  AND EXISTS (
+    SELECT 1 FROM schema_migrations
+    WHERE version=2
+      AND description='Add bounded source discovery candidates and ingestion run audit records'
+  )
+  AND EXISTS (
+    SELECT 1 FROM schema_migrations
+    WHERE version=3
+      AND description='Add auditable claim-evidence adjudication proposals; no automatic truth promotion'
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM schema_migrations
+    WHERE version NOT IN (1,2,3,4)
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM schema_migrations
+    WHERE version=4
+      AND description <> 'Additive AUREN LIFE OS events, quarantine, normalized ledgers, human approvals and outbound privacy guard'
+  )
+THEN 1 ELSE 0 END;
 DROP TABLE _life_os_v4_preflight;
 
 CREATE TABLE IF NOT EXISTS life_events (

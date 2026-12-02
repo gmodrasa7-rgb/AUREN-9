@@ -11,9 +11,9 @@ import re
 
 def expected_schema_migrations(schema_sql):
     pattern = re.compile(
-        r"INSERT\\s+OR\\s+IGNORE\\s+INTO\\s+schema_migrations\\s*"
-        r"\\(\\s*version\\s*,\\s*description\\s*\\)\\s*VALUES\\s*"
-        r"\\(\\s*(\\d+)\\s*,\\s*'((?:''|[^'])*)'\\s*\\)",
+        r"INSERT\s+OR\s+IGNORE\s+INTO\s+schema_migrations\s*"
+        r"\(\s*version\s*,\s*description\s*\)\s*VALUES\s*"
+        r"\(\s*(\d+)\s*,\s*'((?:''|[^'])*)'\s*\)",
         re.IGNORECASE,
     )
     return {

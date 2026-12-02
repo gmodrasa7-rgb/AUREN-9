@@ -234,3 +234,18 @@ Exact-head GitHub Actions evidence:
 - PR #50 head 1c346d89bd7038902e4eb138bdea60d795953b9a — run 46993793836: unit tests, static registry audit and Python compilation succeeded.
 
 Boundary: these guards prevent the two observed PR #49/PR #52 version-4 application orders from silently accepting each other's marker. They are not a replacement for the canonical runtime migration runner, stable migration IDs, SHA-256 history, full dependency graph validation, or the combined PR #9/#16/#35/#49/#52 integration matrix. PR #49, #50 and #52 remain Draft and unmerged. No user database was opened or modified.
+
+
+### Additional history-state rejection tests — final follow-up
+
+The pairwise guards were strengthened beyond the initial conflicting-v4 case:
+
+- PR #49 initialization now also rejects an existing database with tables but no schema_migrations table, an empty migration history, unknown version numbers, and non-contiguous history before schema DDL.
+- PR #52's SQL preflight now requires the exact v1–v3 baseline, rejects unknown versions, and permits v4 only when the recorded description matches this LIFE OS migration. It rejects unversioned/empty histories before LIFE OS DDL.
+- PR #49 test: unversioned legacy DB remains byte-for-byte logically unchanged after rejection.
+- PR #52 tests: conflicting v4, empty migration history and unknown v5 all reject before life_events is created; transaction rollback is explicitly invoked and checked.
+
+Latest exact-head CI:
+- PR #49: 81d8c4ba0d76fa3c37c9c14ef3eebdb7364ecf8b — run 46994265601 SUCCESS.
+- PR #52: be203995b6069055d86c158020a8086b4c5109e4 — run 46994177623 SUCCESS.
+- PR #50: e44d184226dad8bc01fc7e0bbf529489b620d870 — run 46994035199 SUCCESS.

@@ -1,22 +1,26 @@
 ---------------- MODULE AURENDistributedAuth ----------------
 EXTENDS Naturals, TLC
 
-CONSTANT ProviderEnforcesRevoke
-ASSUME ProviderEnforcesRevoke \in BOOLEAN
+CONSTANT ProviderSupportsEpoch
+ASSUME ProviderSupportsEpoch \in BOOLEAN
 
-VARIABLES grant, outbox, revoked, authEpoch, relayToken,
-          acceptedFence, sent, providerAccepted, effects,
-          keyAlive, unknown, dbEpoch, checkpoint, blocked
+VARIABLES grant, outbox, revoked, authEpoch, approvedEpoch,
+          providerMinEpoch, relayToken, acceptedFence, sent,
+          providerAccepted, effects, keyAlive, unknown,
+          dbEpoch, checkpoint, blocked
 
-vars == <<grant, outbox, revoked, authEpoch, relayToken,
-          acceptedFence, sent, providerAccepted, effects,
-          keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+vars == <<grant, outbox, revoked, authEpoch, approvedEpoch,
+          providerMinEpoch, relayToken, acceptedFence, sent,
+          providerAccepted, effects, keyAlive, unknown,
+          dbEpoch, checkpoint, blocked>>
 
 Init ==
   /\ grant = "unused"
   /\ outbox = FALSE
   /\ revoked = FALSE
   /\ authEpoch = 0
+  /\ approvedEpoch = 0
+  /\ providerMinEpoch = 0
   /\ relayToken = 0
   /\ acceptedFence = 0
   /\ sent = FALSE
@@ -32,56 +36,73 @@ CommitApprovalAndOutbox ==
   /\ grant = "unused" /\ ~revoked /\ ~blocked
   /\ grant' = "consumed"
   /\ outbox' = TRUE
+  /\ approvedEpoch' = authEpoch
   /\ dbEpoch' = 1
-  /\ UNCHANGED <<revoked, authEpoch, relayToken, acceptedFence,
-       sent, providerAccepted, effects, keyAlive, unknown, checkpoint, blocked>>
+  /\ UNCHANGED <<revoked, authEpoch, providerMinEpoch, relayToken,
+       acceptedFence, sent, providerAccepted, effects, keyAlive,
+       unknown, checkpoint, blocked>>
 
 Revoke ==
   /\ ~revoked
   /\ revoked' = TRUE
   /\ authEpoch' = authEpoch + 1
-  /\ UNCHANGED <<grant, outbox, relayToken, acceptedFence, sent,
-       providerAccepted, effects, keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, approvedEpoch, providerMinEpoch,
+       relayToken, acceptedFence, sent, providerAccepted, effects,
+       keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+
+PropagateRevocationEpoch ==
+  /\ ProviderSupportsEpoch
+  /\ providerMinEpoch < authEpoch
+  /\ providerMinEpoch' = authEpoch
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       relayToken, acceptedFence, sent, providerAccepted, effects,
+       keyAlive, unknown, dbEpoch, checkpoint, blocked>>
 
 ClaimRelay ==
   /\ outbox /\ relayToken < 2 /\ ~blocked
   /\ relayToken' = relayToken + 1
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, acceptedFence, sent,
-       providerAccepted, effects, keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, acceptedFence, sent, providerAccepted,
+       effects, keyAlive, unknown, dbEpoch, checkpoint, blocked>>
 
 Send ==
   /\ outbox /\ grant = "consumed" /\ ~sent /\ ~blocked
   /\ relayToken > acceptedFence
-  /\ (ProviderEnforcesRevoke => ~revoked)
+  /\ approvedEpoch >= providerMinEpoch
   /\ sent' = TRUE
   /\ acceptedFence' = relayToken
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken,
-       providerAccepted, effects, keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, providerAccepted, effects,
+       keyAlive, unknown, dbEpoch, checkpoint, blocked>>
 
 ProviderApply ==
   /\ sent /\ ~providerAccepted
   /\ providerAccepted' = TRUE
   /\ effects' = effects + 1
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken, acceptedFence,
-       sent, keyAlive, unknown, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, acceptedFence, sent,
+       keyAlive, unknown, dbEpoch, checkpoint, blocked>>
 
 LoseResponse ==
   /\ providerAccepted /\ ~unknown
   /\ unknown' = TRUE
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken, acceptedFence,
-       sent, providerAccepted, effects, keyAlive, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, acceptedFence, sent,
+       providerAccepted, effects, keyAlive, dbEpoch, checkpoint, blocked>>
 
 ExpireKey ==
   /\ keyAlive
   /\ keyAlive' = FALSE
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken, acceptedFence,
-       sent, providerAccepted, effects, unknown, dbEpoch, checkpoint, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, acceptedFence, sent,
+       providerAccepted, effects, unknown, dbEpoch, checkpoint, blocked>>
 
 Checkpoint ==
   /\ dbEpoch > checkpoint
   /\ checkpoint' = dbEpoch
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken, acceptedFence,
-       sent, providerAccepted, effects, keyAlive, unknown, dbEpoch, blocked>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, acceptedFence, sent,
+       providerAccepted, effects, keyAlive, unknown, dbEpoch, blocked>>
 
 RestoreOldSnapshot ==
   /\ dbEpoch = 1
@@ -91,37 +112,41 @@ RestoreOldSnapshot ==
   /\ sent' = FALSE
   /\ providerAccepted' = FALSE
   /\ unknown' = FALSE
-  /\ UNCHANGED <<revoked, authEpoch, relayToken, acceptedFence,
-       effects, keyAlive, checkpoint, blocked>>
+  /\ UNCHANGED <<revoked, authEpoch, approvedEpoch, providerMinEpoch,
+       relayToken, acceptedFence, effects, keyAlive, checkpoint, blocked>>
 
 DetectRollback ==
   /\ dbEpoch < checkpoint /\ ~blocked
   /\ blocked' = TRUE
-  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, relayToken, acceptedFence,
-       sent, providerAccepted, effects, keyAlive, unknown, dbEpoch, checkpoint>>
+  /\ UNCHANGED <<grant, outbox, revoked, authEpoch, approvedEpoch,
+       providerMinEpoch, relayToken, acceptedFence, sent,
+       providerAccepted, effects, keyAlive, unknown, dbEpoch, checkpoint>>
 
 Next ==
-  / CommitApprovalAndOutbox
-  / Revoke
-  / ClaimRelay
-  / Send
-  / ProviderApply
-  / LoseResponse
-  / ExpireKey
-  / Checkpoint
-  / RestoreOldSnapshot
-  / DetectRollback
+  \/ CommitApprovalAndOutbox
+  \/ Revoke
+  \/ PropagateRevocationEpoch
+  \/ ClaimRelay
+  \/ Send
+  \/ ProviderApply
+  \/ LoseResponse
+  \/ ExpireKey
+  \/ Checkpoint
+  \/ RestoreOldSnapshot
+  \/ DetectRollback
 
 TypeOK ==
   /\ grant \in {"unused", "consumed"}
   /\ outbox \in BOOLEAN
   /\ revoked \in BOOLEAN
-  /\ authEpoch \in Nat
+  /\ authEpoch \in 0..1
+  /\ approvedEpoch \in 0..1
+  /\ providerMinEpoch \in 0..1
   /\ relayToken \in 0..2
   /\ acceptedFence \in 0..2
   /\ sent \in BOOLEAN
   /\ providerAccepted \in BOOLEAN
-  /\ effects \in Nat
+  /\ effects \in 0..1
   /\ keyAlive \in BOOLEAN
   /\ unknown \in BOOLEAN
   /\ dbEpoch \in 0..1

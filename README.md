@@ -35,3 +35,7 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
 See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+
+## Long-running memory continuity
+
+See [governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md](governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md) for the evidence-grounded design covering memory write/retrieval/revision/resumption failures, selective forgetting, evaluation gates, and the current implementation boundary. This is a design document, not an implemented runtime feature.

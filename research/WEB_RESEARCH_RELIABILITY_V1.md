@@ -52,3 +52,18 @@ Snapshots store SHA-256 and byte length, not copyrighted full text. Keep permitt
 - Crossref update-to belongs to the notice/update record and points to the target DOI. The target/original record's updated-by points back to the notice. A notice is never marked RETRACTED merely because its update-to type is retraction.
 - When both DOI records are already accepted, AUREN records a directed source_relations edge from the notice to the target (RETRACTS, CORRECTS, or VERSION_OF). If the target has not yet been accepted, the raw metadata remains available for later review; no unresolved FK edge is fabricated.
 - Crossref update metadata can be incomplete. Absence of update-to/updated-by is not proof that a paper is safe; independent Retraction Watch and publisher checks remain necessary.
+
+
+## Primary references reviewed
+
+- OpenAlex API authentication and rate limits: https://help.openalex.org/api/authentication/
+- OpenAlex result paging: https://help.openalex.org/api/paging/
+- OpenAlex pulled-work semantics and known coverage gaps: https://help.openalex.org/data/works/pulled/
+- Crossref REST API access, rate limits, caching, and polite pool: https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/
+- Crossref Retraction Watch API field direction: https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/
+- Crossref registering updates and notice/original relationship: https://www.crossref.org/documentation/register-maintain-records/maintaining-your-metadata/registering-updates/
+- PRESS 2015 search-strategy review: https://pubmed.ncbi.nlm.nih.gov/27005575/
+- PRISMA-S 16-item search reporting extension: https://www.prisma-statement.org/prisma-search
+- Multidimensional RAG evaluation review (retrieval relevance, faithfulness, correctness, citation quality): https://link.springer.com/article/10.1007/s42979-026-05134-x
+
+These sources define operational guardrails, not guarantees that any single provider's metadata is complete or current. Crossref and OpenAlex should be treated as independent observations, not a complete registry of all editorial updates.

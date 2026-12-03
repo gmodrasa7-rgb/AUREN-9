@@ -86,7 +86,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertEqual(cursors,['*','cursor-2'])
 
  def test_crossref_page_budget_exhaustion_preserves_cursor_as_partial(self):
-  payload={'message':{'total-results':10,'items':[{'DOI':f'10.1/{i}'}],'next-cursor':'cursor-2'}}
+  payload={'message':{'total-results':10,'items':[{'DOI':'10.1/only'}],'next-cursor':'cursor-2'}}
   with patch.object(discovery,'get_json',return_value=payload):
    rows,meta=discovery.crossref('test',1,5,return_meta=True,max_pages=1)
   self.assertEqual(len(rows),1)

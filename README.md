@@ -42,6 +42,7 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - Use the [web-first research strategy](research/WEB_FIRST_RESEARCH_STRATEGY_KO.md) for query roles, citation expansion, counter-evidence, conservative stopping review, and efficiency measurement.
 - Web search is not mandatory for pure calculation, formal proof, creative work, or cases where external information adds no value.
 - Search frequency is not a quality metric; claims require source attribution and the search ledger does not prove literature saturation.
+- Use [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md) for completion states, query receipts, claim-to-evidence traceability, source independence, stopping rules, failure recovery, privacy, and adversarial tests.
 
 ## Web research reliability (schema v7)
 
@@ -55,7 +56,7 @@ The adaptive research-session ledger (v4-v5) is extended by schema v6-v7:
 
 Run `python tools/auren_kb.py init`, `python tools/auren_kb.py check`, and the full unittest suite after backing up an existing database. Schema changes are additive; no source status or claim is automatically promoted.
 
-See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md).
+See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Retrieval Evaluation Protocol v1](research/RETRIEVAL_EVALUATION_PROTOCOL_V1.md), and [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md).
 
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.

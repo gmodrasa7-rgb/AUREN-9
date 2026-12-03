@@ -149,7 +149,7 @@ Implemented and tested in the current branch:
 3. Unexhausted pagination/timeout cannot be SUCCEEDED.
 4. Missing execution or retrieval timestamp is rejected.
 5. SUPPORTED/REFUTED/MIXED claims require corresponding linked evidence and precise locators.
-6. An independence assertion requires a cluster ID and explicit human review for every evidence item; two URLs in one reviewed cluster are not independent corroboration.
+6. An independence assertion requires a cluster ID and explicit human review for every evidence item; two URLs in one reviewed cluster are not independent corroboration. Missing human review is rejected.
 7. Empty results pass only when provider completion is verified.
 8. Duplicate attempt IDs are rejected.
 9. PARTIAL with no recorded incompleteness reason is rejected.

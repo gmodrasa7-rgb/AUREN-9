@@ -46,6 +46,53 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertEqual(len(rows),1)
   self.assertTrue(meta['provider_complete'])
   self.assertTrue(meta['pages_exhausted'])
+
+ def test_openalex_paginates_until_provider_total_is_exhausted(self):
+  payloads=[
+   {'meta':{'count':2,'page':1,'per_page':1},'results':[{'id':'W1','title':'one'}]},
+   {'meta':{'count':2,'page':2,'per_page':1},'results':[{'id':'W2','title':'two'}]},
+  ]
+  with patch.dict(discovery.os.environ,{},clear=True):
+   with patch.object(discovery,'get_json',side_effect=payloads) as get:
+    rows,meta=discovery.openalex('test',1,5,return_meta=True,max_pages=3)
+  self.assertEqual([x['provider_id'] for x in rows],['W1','W2'])
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
+  self.assertEqual(len(meta['pages']),2)
+  pages=[urllib.parse.parse_qs(urllib.parse.urlsplit(c.args[0]).query)['page'][0] for c in get.call_args_list]
+  self.assertEqual(pages,['1','2'])
+
+ def test_openalex_page_budget_exhaustion_is_partial(self):
+  payload={'meta':{'count':250,'page':1,'per_page':100},'results':[{'id':f'W{i}'} for i in range(100)]}
+  with patch.dict(discovery.os.environ,{},clear=True):
+   with patch.object(discovery,'get_json',return_value=payload):
+    rows,meta=discovery.openalex('test',100,5,return_meta=True,max_pages=1)
+  self.assertEqual(len(rows),100)
+  self.assertFalse(meta['provider_complete'])
+  self.assertEqual(meta['next_page'],2)
+  self.assertTrue(meta['error_reason'])
+
+ def test_crossref_uses_cursor_and_stops_on_short_terminal_page(self):
+  payloads=[
+   {'message':{'total-results':3,'items':[{'DOI':'10.1/a'},{'DOI':'10.1/b'}],'next-cursor':'cursor-2'}},
+   {'message':{'total-results':3,'items':[{'DOI':'10.1/c'}],'next-cursor':'cursor-3'}},
+  ]
+  with patch.object(discovery,'get_json',side_effect=payloads) as get:
+   rows,meta=discovery.crossref('test',2,5,return_meta=True,max_pages=4)
+  self.assertEqual(len(rows),3)
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
+  cursors=[urllib.parse.parse_qs(urllib.parse.urlsplit(c.args[0]).query)['cursor'][0] for c in get.call_args_list]
+  self.assertEqual(cursors,['*','cursor-2'])
+
+ def test_crossref_page_budget_exhaustion_preserves_cursor_as_partial(self):
+  payload={'message':{'total-results':10,'items':[{'DOI':f'10.1/{i}'}],'next-cursor':'cursor-2'}}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.crossref('test',1,5,return_meta=True,max_pages=1)
+  self.assertEqual(len(rows),1)
+  self.assertFalse(meta['provider_complete'])
+  self.assertEqual(meta['next_cursor'],'cursor-2')
+
  def test_provider_limit_is_bounded(self):
   with self.assertRaises(ValueError): discovery.openalex('test',101,5)
   with self.assertRaises(ValueError): discovery.crossref('test',0,5)

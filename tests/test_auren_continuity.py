@@ -126,6 +126,23 @@ class ContinuityAdapterTests(unittest.TestCase):
         con.close()
         self.assertEqual(count, 0)
 
+    def test_missing_database_is_never_created(self):
+        missing = str(Path(self.tmp.name) / "must-not-create.sqlite")
+        with self.assertRaises(FileNotFoundError):
+            auren_continuity.connect(missing)
+        self.assertFalse(Path(missing).exists())
+
+    def test_missing_scope_is_rejected_before_write(self):
+        record = self.record()
+        record["scope"] = ""
+        args = type("Args", (), {"db":self.db,"record_json":json.dumps(record)})()
+        with self.assertRaises(SystemExit):
+            auren_continuity.save_checkpoint(args)
+        con = sqlite3.connect(self.db)
+        count = con.execute("SELECT COUNT(*) FROM tasks WHERE task_id='task-1'").fetchone()[0]
+        con.close()
+        self.assertEqual(count, 0)
+
     def test_unknown_schema_history_fails_closed(self):
         con = sqlite3.connect(self.db)
         con.execute("INSERT INTO schema_migrations(version,description) VALUES(4,'unexpected')")

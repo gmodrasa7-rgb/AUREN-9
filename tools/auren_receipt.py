@@ -124,8 +124,11 @@ def validate_claim(item, index=0):
         errors.append(f"{prefix}: MIXED requires both SUPPORTS and CONTRADICTS evidence")
     if item.get("independence_asserted") is True:
         clusters = [ev.get("independence_cluster_id") for ev in evidence if isinstance(ev, dict)]
+        reviewed = [ev.get("independence_reviewed") is True for ev in evidence if isinstance(ev, dict)]
         if len(clusters) != len(evidence) or any(not _nonempty(x) for x in clusters):
-            errors.append(f"{prefix}: independence assertion requires a reviewed cluster ID for every evidence item")
+            errors.append(f"{prefix}: independence assertion requires a cluster ID for every evidence item")
+        elif not all(reviewed):
+            errors.append(f"{prefix}: independence assertion requires explicit human review for every cluster assignment")
         elif len(set(clusters)) < 2:
             errors.append(f"{prefix}: multiple URLs/source IDs in one evidence cluster are not independent corroboration")
     return errors

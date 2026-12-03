@@ -124,7 +124,7 @@ def abstract_from_inverted(inv):
     return ' '.join(words[k] for k in sorted(words))
 def openalex(query,limit,timeout,db_path=None):
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
-    params={'search':query,'per-page':limit,'select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
+    params={'search':query,'per-page':limit,'include_pulled':'true','select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
     key=os.getenv('OPENALEX_API_KEY')
     mailto=os.getenv('OPENALEX_MAILTO')
     if key: params['api_key']=key
@@ -231,22 +231,56 @@ def list_candidates(a):
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 
 def _provider_status_observation(provider,raw):
-    """Return a conservative pending status observation; never infer retraction from is_pulled alone."""
+    """Classify the current record, respecting the direction of update relationships."""
     if provider=='openalex':
         retracted=raw.get('is_retracted')
         pulled=raw.get('is_pulled')
         if retracted is True: return 'RETRACTED','OpenAlex is_retracted=true'
-        if pulled is True: return 'UNKNOWN','OpenAlex is_pulled=true; pulled includes non-retraction removal/withdrawal cases'
+        if pulled is True: return 'UNKNOWN','OpenAlex is_pulled=true; includes retraction, withdrawal, and removal'
         if retracted is False and pulled is False: return 'ACTIVE','OpenAlex explicitly reports is_retracted=false and is_pulled=false'
         return None,''
     if provider=='crossref':
-        updates=raw.get('update-to') or []
-        types={str(x.get('type','')).lower() for x in updates if isinstance(x,dict)}
-        if any('retract' in x for x in types): return 'RETRACTED','Crossref update-to relation indicates retraction'
-        if any('correct' in x for x in types): return 'CORRECTED','Crossref update-to relation indicates correction'
-        if updates or raw.get('updated-by') or raw.get('relation'):
+        updated_by=raw.get('updated-by') or []
+        update_to=raw.get('update-to') or []
+        types={str(x.get('type','')).lower() for x in updated_by if isinstance(x,dict)}
+        relation=raw.get('relation') or {}
+        relation_types={str(k).lower() for k in relation} if isinstance(relation,dict) else set()
+        if any('retract' in x for x in types) or any('retract' in x for x in relation_types):
+            return 'RETRACTED','Crossref updated-by/relation indicates this original record was retracted'
+        if any(('correct' in x or 'corrig' in x or 'errat' in x) for x in types) or any(('correct' in x or 'corrig' in x or 'errat' in x) for x in relation_types):
+            return 'CORRECTED','Crossref updated-by/relation indicates this original record was corrected'
+        if update_to:
+            return 'UNKNOWN','This record appears to be an update notice pointing to another DOI; do not classify the notice itself as retracted'
+        if updated_by or relation:
             return 'UNKNOWN','Crossref update/relation metadata requires manual interpretation'
     return None,''
+
+def _crossref_relation_type(update_type):
+    kind=str(update_type or '').lower()
+    if kind=='retraction': return 'RETRACTS'
+    if kind in ('correction','corrigendum','erratum'): return 'CORRECTS'
+    if kind=='new_version': return 'VERSION_OF'
+    return None
+
+def _record_crossref_relations(con,sid,raw):
+    """Record notice-to-target relations only when both DOI records are already present."""
+    entries=[]
+    for item in (raw.get('update-to') or []):
+        if isinstance(item,dict): entries.append((sid,item))
+    for item in (raw.get('updated-by') or []):
+        if isinstance(item,dict): entries.append((None,item))
+    for source_id,item in entries:
+        target_doi=normalize_doi(item.get('DOI') or item.get('doi'))
+        relation_type=_crossref_relation_type(item.get('type'))
+        if not target_doi or not relation_type: continue
+        target=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(target_doi,)).fetchone()
+        if not target: continue
+        from_id=source_id or target['source_id']
+        to_id=target['source_id'] if source_id else sid
+        if from_id==to_id: continue
+        con.execute('INSERT OR IGNORE INTO source_relations(relation_id,from_source_id,to_source_id,relation_type,basis,notes) VALUES(?,?,?,?,?,?)',
+          ('rel_'+uuid.uuid4().hex[:20],from_id,to_id,relation_type,'CROSSREF_UPDATE_METADATA',
+           'Crossref type='+str(item.get('type',''))+'; linked DOI='+target_doi))
 
 def accept_candidate(a):
     ensure_db(a.db)
@@ -272,6 +306,8 @@ def accept_candidate(a):
             raw_hash=hashlib.sha256(row['raw_json'].encode('utf-8')).hexdigest()
             con.execute('INSERT INTO source_status_checks(check_id,source_id,provider,observed_status,provider_record_id,raw_metadata_hash,details) VALUES(?,?,?,?,?,?,?)',
               ('chk_'+uuid.uuid4().hex[:20],sid,row['provider'],observed,row['provider_id'],raw_hash,details))
+        if row['provider']=='crossref':
+            _record_crossref_relations(con,sid,raw)
     print(json.dumps({'status':'ACCEPTED','source_id':sid,'canonical_url':url},ensure_ascii=False))
 def reject_candidate(a):
     ensure_db(a.db)

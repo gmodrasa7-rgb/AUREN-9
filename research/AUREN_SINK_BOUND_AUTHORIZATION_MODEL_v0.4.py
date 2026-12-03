@@ -317,6 +317,18 @@ def run_tests():
         try: p.commit(changed); raise AssertionError("actor substitution")
         except Reject: pass
 
+    def counterexample_tombstone_gc_after_cache_expiry_allows_late_duplicate():
+        p=Provider(); c=Controller(p); r=mk(c); c.dispatch(r)
+        p.expire_idempotency_cache(r.scope,r.principal,r.idem_key)
+        del p.operation_ledger[(r.scope,r.op_id)]
+        del p.key_index[(r.scope,r.principal,r.idem_key)]
+        c.claim_worker(r.scope,r.resource,"replacement-worker")
+        new_fence=c.worker_fences[(r.scope,r.resource,"replacement-worker")]
+        late=Request(**{**r.__dict__,"worker_id":"replacement-worker",
+                        "worker_fence":new_fence})
+        p.commit(late)
+        assert len(p.effects[(r.scope,r.resource)]) == 2
+
     cases=[stale_epoch_rejected_after_propagation,pre_propagation_window_is_explicit,
            provider_without_epoch_support_cannot_enforce_remote_revoke,
            stale_worker_fence_rejected,exact_same_request_replay_returns_prior_receipt,
@@ -326,10 +338,14 @@ def run_tests():
            lost_response_reconciles_without_repeating_effect,
            independent_witness_verifies_receipt,correlated_witness_rejected,
            scope_epoch_isolated,future_epoch_rejected_until_sink_catches_up,
-           actor_scope_substitution_rejected]
+           actor_scope_substitution_rejected,
+           counterexample_tombstone_gc_after_cache_expiry_allows_late_duplicate]
     for case in cases: check(case.__name__,case)
-    print(f"tests={len(tests)}/{len(cases)} PASS")
-    for name in tests: print("PASS",name)
+    counterexamples=[name for name in tests if name.startswith("counterexample_")]
+    print(f"tests={len(tests)}/{len(cases)} PASS; expected_counterexamples={len(counterexamples)}")
+    for name in tests:
+        label="EXPECTED_COUNTEREXAMPLE" if name.startswith("counterexample_") else "PASS"
+        print(label,name)
     print("ASSUMPTIONS: atomic sink transaction; durable op tombstones/key binding;")
     print("             authentic epoch propagation; witness independence is external.")
     print("LIMIT: synthetic reference model; no real provider or production proof.")

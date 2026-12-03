@@ -1,0 +1,96 @@
+import unittest
+from tools.auren_receipt import validate_document
+
+
+def receipt(**overrides):
+    value = {
+        "query_id": "q-001", "session_id": "s-001", "query": "test query",
+        "provider": "example-index", "role": "DISCOVERY", "status": "SUCCEEDED",
+        "executed_at": "2026-12-04T00:00:00+09:00",
+        "provider_complete": True, "pages_exhausted": True, "truncated": False,
+        "next_cursor": None, "provider_incomplete": False,
+        "pages": [{"page": 1, "returned_count": 3}]
+    }
+    value.update(overrides)
+    return value
+
+
+class IVS0RReceiptGateTests(unittest.TestCase):
+    def test_valid_complete_receipt_passes(self):
+        result = validate_document({"receipts": [receipt()]})
+        self.assertTrue(result["valid"])
+
+    def test_http_200_with_provider_incomplete_is_rejected(self):
+        item = receipt(provider_complete=False, provider_incomplete=True)
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_empty_page_with_next_cursor_cannot_be_success(self):
+        item = receipt(pages=[{"page": 1, "returned_count": 0}], next_cursor="cursor-2",
+                       pages_exhausted=False)
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_timeout_after_first_page_cannot_be_success(self):
+        item = receipt(pages=[{"page": 1, "returned_count": 10}], pages_exhausted=False,
+                       next_cursor="cursor-2")
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_missing_execution_timestamp_rejected(self):
+        item = receipt(executed_at=None)
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_supported_claim_without_evidence_rejected(self):
+        claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED", "evidence": []}
+        self.assertFalse(validate_document({"claims": [claim]})["valid"])
+
+    def test_syndicated_urls_are_not_auto_counted_as_independent(self):
+        # Validator requires explicit evidence but does not calculate independence from URL count.
+        claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED",
+                 "evidence": [{"source_id": "same-study-a", "direction": "SUPPORTS", "locator": "p.2"},
+                              {"source_id": "same-study-b", "direction": "SUPPORTS", "locator": "p.4"}]}
+        result = validate_document({"claims": [claim]})
+        self.assertTrue(result["valid"])
+        self.assertIn("human source inspection", " ".join(result["limitations"]))
+
+    def test_retraction_target_claim_requires_locator_and_direction(self):
+        claim = {"claim_id": "c1", "text": "paper retracted", "status": "REFUTED",
+                 "evidence": [{"source_id": "notice", "direction": "REFUTES", "locator": ""}]}
+        self.assertFalse(validate_document({"claims": [claim]})["valid"])
+
+    def test_published_date_and_retrieval_date_are_not_conflated(self):
+        item = receipt()
+        item["published_at"] = "2020-01-01"
+        item["retrieved_at"] = "2026-12-04T00:00:00+09:00"
+        self.assertTrue(validate_document({"receipts": [item]})["valid"])
+
+    def test_prior_ci_status_is_not_a_receipt_field(self):
+        item = receipt()
+        item.pop("executed_at")
+        item["prior_ci_success"] = True
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_empty_result_is_valid_only_with_verified_completion(self):
+        item = receipt(pages=[{"page": 1, "returned_count": 0}])
+        self.assertTrue(validate_document({"receipts": [item]})["valid"])
+        item["provider_complete"] = None
+        item["completeness_basis"] = "UNKNOWN"
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_duplicate_query_attempt_ids_rejected(self):
+        result = validate_document({"receipts": [receipt(), receipt()]})
+        self.assertFalse(result["valid"])
+
+    def test_partial_must_explain_why_it_is_partial(self):
+        item = receipt(status="PARTIAL", provider_complete=True, pages_exhausted=True,
+                       truncated=False, next_cursor=None)
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+        item["next_cursor"] = "cursor-2"
+        self.assertTrue(validate_document({"receipts": [item]})["valid"])
+
+    def test_mixed_claim_requires_both_directions(self):
+        claim = {"claim_id": "c1", "text": "mixed", "status": "MIXED",
+                 "evidence": [{"source_id": "s1", "direction": "SUPPORTS", "locator": "sec 1"}]}
+        self.assertFalse(validate_document({"claims": [claim]})["valid"])
+
+
+if __name__ == "__main__":
+    unittest.main()

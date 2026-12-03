@@ -23,14 +23,76 @@ def _retry_delay(retry_after,attempt):
                 return min(60,max(1,int((when-datetime.now(timezone.utc)).total_seconds())))
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
-def get_json(url,timeout,max_attempts=3):
-    """Retry transient provider/network failures with bounded Retry-After-aware backoff."""
+def _redacted_url(url):
+    parts=urllib.parse.urlsplit(url)
+    query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
+    safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in ('api_key','token','access_token') else v) for k,v in query])
+    return urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,safe,''))
+
+def _cache_read(db_path,url,now=None):
+    if not db_path: return None
+    now=time.time() if now is None else now
+    key=hashlib.sha256(url.encode('utf-8')).hexdigest()
+    try:
+        with connect(db_path) as con:
+            row=con.execute('SELECT response_json FROM provider_http_cache WHERE cache_key=? AND expires_at>?',(key,now)).fetchone()
+        return json.loads(row['response_json']) if row else None
+    except (sqlite3.Error,ValueError,TypeError):
+        return None
+
+def _cache_write(db_path,url,provider,payload,ttl):
+    if not db_path: return
+    raw=json.dumps(payload,ensure_ascii=False,separators=(',',':'))
+    key=hashlib.sha256(url.encode('utf-8')).hexdigest()
+    digest=hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    with connect(db_path) as con:
+        con.execute('INSERT OR REPLACE INTO provider_http_cache(cache_key,provider,request_url,response_json,response_sha256,expires_at,status_code) VALUES(?,?,?,?,?,?,200)',
+          (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
+
+def _acquire_provider_slot(db_path,provider,interval,timeout):
+    if not db_path: return
+    while True:
+        now=time.time()
+        with connect(db_path) as con:
+            con.execute('PRAGMA busy_timeout=10000')
+            con.execute('BEGIN IMMEDIATE')
+            row=con.execute('SELECT next_allowed_at,lease_until FROM provider_request_state WHERE provider=?',(provider,)).fetchone()
+            next_at=float(row['next_allowed_at']) if row else 0.0
+            lease=float(row['lease_until']) if row else 0.0
+            wait=max(next_at,lease)-now
+            if wait<=0:
+                con.execute("INSERT INTO provider_request_state(provider,next_allowed_at,lease_until) VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                  (provider,now+interval,now+timeout+5))
+                return
+        time.sleep(min(wait,60))
+
+def _release_provider_slot(db_path,provider):
+    if not db_path: return
+    with connect(db_path) as con:
+        con.execute("UPDATE provider_request_state SET lease_until=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE provider=?",(provider,))
+
+def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
+    """Cached JSON GET with cross-process provider pacing and bounded transient retries."""
+    host=urllib.parse.urlsplit(url).netloc.lower()
+    provider=provider or ('crossref' if 'crossref' in host else 'openalex' if 'openalex' in host else host)
+    ttl=max(0,int(os.getenv('AUREN_PROVIDER_CACHE_TTL','21600')))
+    if db_path and ttl:
+        cached=_cache_read(db_path,url)
+        if cached is not None: return cached
+    if provider=='crossref':
+        interval=0.34 if os.getenv('CROSSREF_MAILTO') else 1.0
+    elif provider=='openalex':
+        interval=(1/30) if os.getenv('OPENALEX_API_KEY') else 0.1
+    else: interval=1.0
     last_error=None
     for attempt in range(max_attempts):
+        _acquire_provider_slot(db_path,provider,interval,timeout)
         req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
-                return json.loads(res.read().decode('utf-8'))
+                payload=json.loads(res.read().decode('utf-8'))
+                if db_path and ttl: _cache_write(db_path,url,provider,payload,ttl)
+                return payload
         except urllib.error.HTTPError as exc:
             last_error=exc
             if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
@@ -39,6 +101,8 @@ def get_json(url,timeout,max_attempts=3):
             last_error=exc
             if attempt+1>=max_attempts: raise
             delay=_retry_delay('',attempt)
+        finally:
+            _release_provider_slot(db_path,provider)
         time.sleep(delay)
     raise last_error
 def normalize_doi(value):
@@ -56,14 +120,14 @@ def abstract_from_inverted(inv):
     for word,positions in inv.items():
         for pos in positions: words[int(pos)]=word
     return ' '.join(words[k] for k in sorted(words))
-def openalex(query,limit,timeout):
+def openalex(query,limit,timeout,db_path=None):
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
     params={'search':query,'per-page':limit,'select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
     key=os.getenv('OPENALEX_API_KEY')
     mailto=os.getenv('OPENALEX_MAILTO')
     if key: params['api_key']=key
     if mailto: params['mailto']=mailto
-    data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout)
+    data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
     out=[]
     for w in data.get('results',[]):
         doi=normalize_doi(w.get('doi'))
@@ -71,12 +135,12 @@ def openalex(query,limit,timeout):
         authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
         out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'provider_status':{'is_retracted':w.get('is_retracted'),'is_pulled':w.get('is_pulled'),'pull_notice_works':w.get('pull_notice_works') or [],'updated_date':w.get('updated_date')},'raw':w})
     return out
-def crossref(query,limit,timeout):
+def crossref(query,limit,timeout,db_path=None):
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
     params={'query.bibliographic':query,'rows':limit,'select':'DOI,title,author,published,URL,type,container-title,update-to,updated-by,relation,created,deposited,indexed'}
     mailto=os.getenv('CROSSREF_MAILTO')
     if mailto: params['mailto']=mailto
-    data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout)
+    data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='crossref')
     out=[]
     for w in data.get('message',{}).get('items',[]):
         doi=normalize_doi(w.get('DOI'))
@@ -127,7 +191,7 @@ def run(a):
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:
-            items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout)
+            items=openalex(a.query,a.limit,a.timeout,a.db) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db)
             fetched=len(items)
             with connect(a.db) as con:
                 for item in items:
@@ -163,6 +227,25 @@ def list_candidates(a):
     ensure_db(a.db)
     with connect(a.db) as con: rows=con.execute('SELECT candidate_id,provider,doi,title,landing_url,published_at,review_status FROM source_candidates WHERE review_status=? ORDER BY discovered_at DESC LIMIT ?',(a.status,a.limit)).fetchall()
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
+
+def _provider_status_observation(provider,raw):
+    """Return a conservative pending status observation; never infer retraction from is_pulled alone."""
+    if provider=='openalex':
+        retracted=raw.get('is_retracted')
+        pulled=raw.get('is_pulled')
+        if retracted is True: return 'RETRACTED','OpenAlex is_retracted=true'
+        if pulled is True: return 'UNKNOWN','OpenAlex is_pulled=true; pulled includes non-retraction removal/withdrawal cases'
+        if retracted is False and pulled is False: return 'ACTIVE','OpenAlex explicitly reports is_retracted=false and is_pulled=false'
+        return None,''
+    if provider=='crossref':
+        updates=raw.get('update-to') or []
+        types={str(x.get('type','')).lower() for x in updates if isinstance(x,dict)}
+        if any('retract' in x for x in types): return 'RETRACTED','Crossref update-to relation indicates retraction'
+        if any('correct' in x for x in types): return 'CORRECTED','Crossref update-to relation indicates correction'
+        if updates or raw.get('updated-by') or raw.get('relation'):
+            return 'UNKNOWN','Crossref update/relation metadata requires manual interpretation'
+    return None,''
+
 def accept_candidate(a):
     ensure_db(a.db)
     with connect(a.db) as con:
@@ -180,6 +263,13 @@ def accept_candidate(a):
         con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
          (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
         con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
+        try: raw=json.loads(row['raw_json'])
+        except (TypeError,ValueError): raw={}
+        observed,details=_provider_status_observation(row['provider'],raw)
+        if observed:
+            raw_hash=hashlib.sha256(row['raw_json'].encode('utf-8')).hexdigest()
+            con.execute('INSERT INTO source_status_checks(check_id,source_id,provider,observed_status,provider_record_id,raw_metadata_hash,details) VALUES(?,?,?,?,?,?,?)',
+              ('chk_'+uuid.uuid4().hex[:20],sid,row['provider'],observed,row['provider_id'],raw_hash,details))
     print(json.dumps({'status':'ACCEPTED','source_id':sid,'canonical_url':url},ensure_ascii=False))
 def reject_candidate(a):
     ensure_db(a.db)

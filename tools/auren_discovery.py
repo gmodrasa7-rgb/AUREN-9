@@ -78,7 +78,9 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     host=urllib.parse.urlsplit(url).netloc.lower()
     provider=provider or ('crossref' if 'crossref' in host else 'openalex' if 'openalex' in host else host)
     ttl=max(0,int(os.getenv('AUREN_PROVIDER_CACHE_TTL','21600')))
-    if db_path and ttl:
+    # Crossref cursor tokens expire after five minutes; never replay cached cursor responses.
+    cursor_request=(provider=='crossref' and 'cursor' in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+    if db_path and ttl and not cursor_request:
         cached=_cache_read(db_path,url)
         if cached is not None: return cached
     if provider=='crossref':
@@ -93,7 +95,7 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
                 payload=json.loads(res.read().decode('utf-8'))
-                if db_path and ttl: _cache_write(db_path,url,provider,payload,ttl)
+                if db_path and ttl and not cursor_request: _cache_write(db_path,url,provider,payload,ttl)
                 return payload
         except urllib.error.HTTPError as exc:
             last_error=exc

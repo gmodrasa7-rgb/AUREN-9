@@ -34,6 +34,24 @@ def require_v3(con):
         "SELECT version, description FROM schema_migrations ORDER BY version")]
     if rows != EXPECTED_MIGRATIONS:
         raise RuntimeError("UNSUPPORTED_SCHEMA_HISTORY: expected exact AUREN v1-v3 history; got " + repr(rows))
+    required_columns = {
+        "tasks": {"task_id", "title", "status", "checkpoint", "next_action", "updated_at"},
+        "memory_items": {"memory_id", "memory_type", "title", "body", "status", "scope", "valid_from", "valid_until"},
+        "change_events": {"event_id", "entity_type", "entity_id", "action", "before_json", "after_json", "reason"},
+    }
+    for table, expected in required_columns.items():
+        actual = {r[1] for r in con.execute("PRAGMA table_info(" + table + ")")}
+        if not expected.issubset(actual):
+            raise RuntimeError("UNSUPPORTED_SCHEMA_COLUMNS: " + table + " missing " + repr(sorted(expected - actual)))
+    triggers = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+    if not {"memories_ai", "memories_au", "memories_ad", "change_events_no_update", "change_events_no_delete"}.issubset(triggers):
+        raise RuntimeError("UNSUPPORTED_SCHEMA_TRIGGERS: required FTS or append-only triggers missing")
+    quick = con.execute("PRAGMA quick_check(1)").fetchone()[0]
+    if quick != "ok":
+        raise RuntimeError("DATABASE_QUICK_CHECK_FAILED: " + str(quick))
+    fk_errors = list(con.execute("PRAGMA foreign_key_check"))
+    if fk_errors:
+        raise RuntimeError("DATABASE_FOREIGN_KEY_CHECK_FAILED: " + repr(fk_errors[:10]))
     return True
 
 def utc_now():
@@ -46,7 +64,7 @@ def save_checkpoint(args):
         raise SystemExit("record-json must be valid JSON: " + str(exc))
     if not isinstance(record, dict):
         raise SystemExit("record-json must be a JSON object")
-    for key in ("task_id", "title", "status", "objective", "next_action", "source_revision"):
+    for key in ("task_id", "title", "status", "objective", "next_action", "source_revision", "scope"):
         if not isinstance(record.get(key), str) or not record[key].strip():
             raise SystemExit("required non-empty string field: " + key)
     if record["status"] not in VALID_STATUS:
@@ -130,6 +148,46 @@ def revise_memory(args):
         con.close()
     print(json.dumps({"revised": True, **relation}, ensure_ascii=False, indent=2))
 
+def forget_memory(args):
+    if not args.reason.strip():
+        raise SystemExit("reason must be non-empty")
+    now = utc_now()
+    con = connect(args.db)
+    try:
+        require_v3(con)
+        con.execute("BEGIN IMMEDIATE")
+        old = con.execute("SELECT memory_id,status FROM memory_items WHERE memory_id=?", (args.memory_id,)).fetchone()
+        if old is None:
+            raise RuntimeError("memory not found")
+        if old["status"] == "REJECTED":
+            raise RuntimeError("memory is already rejected/forgotten")
+        con.execute(
+            """UPDATE memory_items
+               SET title='[FORGOTTEN]', body='[FORGOTTEN]', status='REJECTED',
+                   scope='', confidence=NULL, valid_until=?, updated_at=?
+               WHERE memory_id=?""",
+            (now, now, args.memory_id))
+        # Deliberately never copy the forgotten content into the audit event.
+        con.execute(
+            """INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("evt_" + uuid.uuid4().hex[:20], "memory", args.memory_id, "MEMORY_FORGOTTEN",
+             json.dumps({"memory_id": args.memory_id, "prior_status": old["status"]}),
+             json.dumps({"memory_id": args.memory_id, "status": "REJECTED", "content_redacted": True}),
+             args.reason))
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+    print(json.dumps({"forgotten_logically": True, "memory_id": args.memory_id,
+                      "status": "REJECTED", "content_redacted": True,
+                      "physical_erasure": False,
+                      "warning": "This v3 operation does not erase copies in backups, WAL files, exports, task checkpoints, or other records."},
+                     ensure_ascii=False, indent=2))
+
+
 def resume(args):
     con = connect(args.db, readonly=True)
     try:
@@ -143,20 +201,24 @@ def resume(args):
             checkpoint = {"legacy_checkpoint_text": task["checkpoint"],
                           "warning": "Checkpoint is not structured JSON"}
         memories = []
-        if args.query.strip():
+        task_scope = checkpoint.get("scope", "")
+        if args.query.strip() and task_scope:
             rows = con.execute(
                 """SELECT m.memory_id,m.memory_type,m.title,m.body,m.scope,m.valid_from,m.valid_until
                    FROM research_fts f JOIN memory_items m ON m.memory_id=f.entity_id
                    WHERE research_fts MATCH ? AND f.entity_type='memory'
                      AND m.status='ACTIVE'
+                     AND m.scope = ?
                      AND (m.valid_from IS NULL OR m.valid_from <= ?)
                      AND (m.valid_until IS NULL OR m.valid_until > ?)
                    ORDER BY rank LIMIT ?""",
-                (args.query, utc_now(), utc_now(), args.limit)).fetchall()
+                (args.query, task_scope, utc_now(), utc_now(), args.limit)).fetchall()
             memories = [dict(r) for r in rows]
         print(json.dumps({"task": dict(task), "checkpoint": checkpoint,
                           "retrieved_active_memories": memories,
-                          "retrieval_note": "Only ACTIVE, currently valid v3 memory rows are returned. This adapter cannot prove source provenance or supersession because v3 does not store those relations."},
+                          "retrieval_note": ("Only ACTIVE, currently valid memories in the exact task scope are returned. " +
+                              ("No scope was recorded; retrieval failed closed." if not task_scope else "") +
+                              "Source provenance and formal supersession links remain unavailable in v3.")},
                          ensure_ascii=False, indent=2))
     finally:
         con.close()
@@ -177,6 +239,11 @@ def main():
     p.add_argument("--scope", default="")
     p.add_argument("--reason", required=True)
     p.set_defaults(func=revise_memory)
+    p = sub.add_parser("forget-memory", help="logically redact one memory; not physical erasure")
+    p.add_argument("--db", default="data/auren.sqlite")
+    p.add_argument("--memory-id", required=True)
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=forget_memory)
     p = sub.add_parser("resume", help="read a checkpoint and retrieve valid active memories")
     p.add_argument("--db", default="data/auren.sqlite")
     p.add_argument("--task-id", required=True)

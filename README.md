@@ -8,9 +8,9 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
 - Adaptive research-session ledger (schema v4) with append-only query-resolution ledger (schema v5): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - Source audit ledger (schema v6): append-only source lineage, SHA-256 metadata snapshots, and human-reviewed correction/retraction observations.
-- Discovery captures OpenAlex retraction/pulled flags and Crossref update/relation metadata in raw provider records; DOI normalization and bounded 1–100 result limits are applied.
+- Discovery captures OpenAlex retraction/pulled flags and Crossref update/relation metadata; candidate acceptance creates pending status observations without auto-changing canonical source status.
 - Retrieval evaluation utility: `python tools/auren_eval.py` calculates Recall@k, Precision@k, F1@k, MRR, nDCG@k, and contradiction recall against a human-labelled gold set.
-- Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
+- Bounded exponential retry/backoff, persistent six-hour SQLite response cache, and cross-process provider request pacing for OpenAlex/Crossref.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
@@ -43,12 +43,13 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - Web search is not mandatory for pure calculation, formal proof, creative work, or cases where external information adds no value.
 - Search frequency is not a quality metric; claims require source attribution and the search ledger does not prove literature saturation.
 
-## Web research reliability (schema v6)
+## Web research reliability (schema v7)
 
-The adaptive research-session ledger (v4-v5) is extended by schema v6:
+The adaptive research-session ledger (v4-v5) is extended by schema v6-v7:
 - Append-only source lineage relations (same-study reports, versions, citations, corrections, retractions).
 - SHA-256 content snapshots that store hashes and byte lengths rather than copyrighted full text.
 - Provider correction/retraction observations kept separate from canonical source status; human review is required.
+- Persistent provider response cache (six-hour default) with API-key redaction and SQLite-coordinated local request pacing.
 - Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
 - Source audit CLI: `python tools/auren_source_audit.py --help`.
 

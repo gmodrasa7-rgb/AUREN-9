@@ -119,8 +119,8 @@ def revise_memory(args):
     now = utc_now()
     con = connect(args.db)
     try:
-        require_v3(con)
         con.execute("BEGIN IMMEDIATE")
+        require_v3(con)
         old = con.execute("SELECT memory_id,status FROM memory_items WHERE memory_id=?", (args.old_id,)).fetchone()
         if old is None:
             raise RuntimeError("memory not found")
@@ -154,8 +154,8 @@ def forget_memory(args):
     now = utc_now()
     con = connect(args.db)
     try:
-        require_v3(con)
         con.execute("BEGIN IMMEDIATE")
+        require_v3(con)
         old = con.execute("SELECT memory_id,status FROM memory_items WHERE memory_id=?", (args.memory_id,)).fetchone()
         if old is None:
             raise RuntimeError("memory not found")

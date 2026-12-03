@@ -44,3 +44,11 @@ Snapshots store SHA-256 and byte length, not copyrighted full text. Keep permitt
 - Retry-After and bounded exponential retry remain active. Cache failures do not silently return expired data.
 - On candidate acceptance, explicit OpenAlex/Crossref update metadata is copied into source_status_checks as a pending observation. OpenAlex is_pulled=true alone maps to UNKNOWN, never automatically to RETRACTED. Crossref retraction/correction relations are recorded for human review.
 - schema.sql applies schema v7 additively. Existing local databases still require backup, migration, PRAGMA integrity_check, and PRAGMA foreign_key_check.
+
+
+## Retraction relationship direction correction (2026-12-03)
+
+- OpenAlex discovery explicitly sets include_pulled=true because pulled works are excluded from default search/list results. is_pulled is not synonymous with retracted; is_retracted is evaluated separately, and pulled-only records remain UNKNOWN.
+- Crossref update-to belongs to the notice/update record and points to the target DOI. The target/original record's updated-by points back to the notice. A notice is never marked RETRACTED merely because its update-to type is retraction.
+- When both DOI records are already accepted, AUREN records a directed source_relations edge from the notice to the target (RETRACTS, CORRECTS, or VERSION_OF). If the target has not yet been accepted, the raw metadata remains available for later review; no unresolved FK edge is fabricated.
+- Crossref update metadata can be incomplete. Absence of update-to/updated-by is not proof that a paper is safe; independent Retraction Watch and publisher checks remain necessary.

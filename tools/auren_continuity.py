@@ -79,8 +79,8 @@ def save_checkpoint(args):
     event_id = "evt_" + uuid.uuid4().hex[:20]
     con = connect(args.db)
     try:
-        require_v3(con)
         con.execute("BEGIN IMMEDIATE")
+        require_v3(con)
         old = con.execute("SELECT * FROM tasks WHERE task_id=?", (record["task_id"],)).fetchone()
         before = None if old is None else dict(old)
         con.execute(
@@ -113,8 +113,8 @@ def save_checkpoint(args):
 def revise_memory(args):
     if args.memory_type not in {"SEMANTIC", "EPISODIC", "PROCEDURAL", "NEGATIVE", "TEMPORAL"}:
         raise SystemExit("invalid memory_type")
-    if not args.reason.strip() or not args.title.strip() or not args.body.strip():
-        raise SystemExit("reason, title and body must be non-empty")
+    if not args.reason.strip() or not args.title.strip() or not args.body.strip() or not args.scope.strip():
+        raise SystemExit("reason, title, body and scope must be non-empty")
     new_id = "mem_" + uuid.uuid4().hex[:20]
     now = utc_now()
     con = connect(args.db)
@@ -191,6 +191,7 @@ def forget_memory(args):
 def resume(args):
     con = connect(args.db, readonly=True)
     try:
+        con.execute("BEGIN")
         require_v3(con)
         task = con.execute("SELECT * FROM tasks WHERE task_id=?", (args.task_id,)).fetchone()
         if task is None:

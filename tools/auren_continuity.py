@@ -30,7 +30,7 @@ def require_v3(con):
     missing = sorted(required - tables)
     if missing:
         raise RuntimeError("UNSUPPORTED_SCHEMA: missing tables: " + ", ".join(missing))
-    rows = [(r["version"], r["description"]) for r in con.execute(
+    rows = [(r[0], r[1]) for r in con.execute(
         "SELECT version, description FROM schema_migrations ORDER BY version")]
     if rows != EXPECTED_MIGRATIONS:
         raise RuntimeError("UNSUPPORTED_SCHEMA_HISTORY: expected exact AUREN v1-v3 history; got " + repr(rows))

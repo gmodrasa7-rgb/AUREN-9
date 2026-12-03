@@ -170,9 +170,9 @@ Not yet implemented as automated tests or guarantees:
 Implemented in the current research branch (subject to its own CI and review): query/session history, OpenAlex/Crossref metadata discovery, bounded retries, local cache and request pacing, source snapshots/lineage/status observations, and an offline labelled retrieval evaluator.
 
 Still not implemented or not proven:
-- a unified receipt validator enforcing the state rules above;
+- integration of the standalone receipt validator into live provider ingestion and the SQLite research-session ledger;
 - general web-search/browser provider ingestion into AUREN;
-- durable automatic resume/checkpoint storage and pagination for provider endpoints beyond the currently bounded OpenAlex/Crossref implementation;
+- durable automatic resume/checkpoint storage for interrupted OpenAlex/Crossref jobs, plus pagination for other provider endpoints;
 - automated claim-to-source entailment validation;
 - a human-labelled, independently reviewed gold benchmark;
 - source-independence labels at scale;
@@ -180,9 +180,9 @@ Still not implemented or not proven:
 - distributed coordination across devices;
 - measured recall/precision and operational gains on representative user tasks.
 
-Do not describe these as solved until code, tests, and a reproducible run prove them. The standalone validator is a first implementation unit; the next safe unit is to integrate validated receipts with the existing session ledger and implement provider pagination with resume. No schema migration or automatic claim promotion is required for that step.
+Do not describe these as solved until code, tests, and a reproducible run prove them. The standalone validator is a first implementation unit; the next safe unit is expiry-aware durable resume plus append-only receipt integration with the existing session ledger. OpenAlex/Crossref bounded pagination is implemented on this branch. No schema migration or automatic claim promotion is required for that step.
 
 
 ## 13. Current branch implementation note (2026-12-04)
 
-OpenAlex and Crossref pagination has now been added on the isolated web-research reliability feature branch. OpenAlex uses basic page traversal without a key (bounded to 10,000 results) and cursor traversal when an API key is configured; Crossref uses cursor traversal and stops on the documented short-page/missing-cursor terminal signal. Both are bounded by `--max-pages` (default 5), and incomplete continuation remains PARTIAL. Crossref cursor responses bypass the persistent cache because cursor tokens expire after five minutes. The branch exposes continuation metadata but does not yet persist a durable resume checkpoint or append-only per-page receipt into SQLite. The most recent observed CI for the pagination code failed before corrective fixes; exact-head CI after those fixes is not yet verified. Therefore this implementation is a branch candidate, not a released operational guarantee.
+OpenAlex and Crossref pagination has now been added on the isolated web-research reliability feature branch. OpenAlex uses basic page traversal without a key (bounded to 10,000 results) and cursor traversal when an API key is configured; Crossref uses cursor traversal and stops on the documented short-page/missing-cursor terminal signal. Both are bounded by `--max-pages` (default 5), and incomplete continuation remains PARTIAL. Crossref cursor responses bypass the persistent cache because cursor tokens expire after five minutes. The branch exposes continuation metadata but does not yet persist a durable resume checkpoint or append-only per-page receipt into SQLite. Corrective CI evidence: code/test head `5a1b64e963228a1f408d5f1446d2029567ec1a69` passed runs #504 and #505 (58 unit tests and Python compilation); audit-document head `9232746bef24335a0b6e5410921c9aa64a13f5c5` passed run #508 (58 unit tests and Python compilation). Earlier failed runs #486 and #500 remain preserved in the IVS audit. This is branch-level CI evidence, not live-provider recall/coverage proof or a released main-branch guarantee.

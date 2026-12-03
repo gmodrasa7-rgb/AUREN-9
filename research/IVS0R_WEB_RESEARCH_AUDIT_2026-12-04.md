@@ -223,3 +223,10 @@ IVS-0R decision:
 - The adaptive-research tests call `discovery.run()` programmatically with a legacy argument object that has no `max_pages` attribute. The run path now uses a backward-compatible default of 5 pages when that attribute is absent.
 - Latest code/test commit: `0af56d4cd83b8aaa0b8d4285d21e16573b9635a7`.
 - This compatibility correction is not yet covered by a newly observed green exact-head CI run. The prior run #486 remains a failure record, not a validation result.
+
+
+### Second CI failure and corrective action
+- GitHub Actions run #500 / ID `47220497702` checked code/test head `0af56d4cd83b8aaa0b8d4285d21e16573b9635a7`: 58 tests ran; 2 assertions failed.
+- Root cause: `run()` applied the backward-compatible `getattr(..., 5)` default to OpenAlex but still accessed `a.max_pages` directly in the Crossref branch. Programmatic callers without that argument therefore marked Crossref FAILED and omitted its records.
+- Corrected both provider branches to use the same default. Corrective code/test head: `5a1b64e963228a1f408d5f1446d2029567ec1a69`.
+- Exact-head CI for `5a1b64e963228a1f408d5f1446d2029567ec1a69` has not yet been observed. Run #500 remains a preserved failure; no passing result is inferred from the patch.

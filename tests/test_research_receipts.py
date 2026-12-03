@@ -49,6 +49,7 @@ class IVS0RReceiptGateTests(unittest.TestCase):
                               {"source_id": "mirror-b", "direction": "SUPPORTS", "locator": "p.4", "independence_cluster_id": "press-release-1"}]}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])
         claim["evidence"][1]["independence_cluster_id"] = "independent-study-2"
+        claim["evidence"][1]["independence_reviewed"] = True
         self.assertTrue(validate_document({"claims": [claim]})["valid"])
     def test_independence_assertion_requires_human_review(self):
         claim = {"claim_id": "c2", "text": "independent", "status": "SUPPORTED",

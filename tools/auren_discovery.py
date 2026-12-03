@@ -264,7 +264,7 @@ def run(a):
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:
-            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=a.max_pages) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=a.max_pages)
+            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=a.max_pages)
             fetched=len(items)
             if completion['provider_complete'] is not True:
                 total=completion['total_results']

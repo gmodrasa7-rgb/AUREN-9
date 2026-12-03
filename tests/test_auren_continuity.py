@@ -69,6 +69,17 @@ class ContinuityAdapterTests(unittest.TestCase):
         self.assertEqual(relation["supersedes_memory_id"], "mem_active")
         self.assertTrue(relation["new_memory_id"].startswith("mem_"))
 
+    def test_revision_requires_explicit_scope(self):
+        args = type("Args", (), {"db":self.db,"old_id":"mem_active",
+            "memory_type":"SEMANTIC","title":"Updated continuity","body":"replacement memory content",
+            "scope":"","reason":"corrected by newer evidence"})()
+        with self.assertRaises(SystemExit):
+            auren_continuity.revise_memory(args)
+        con = sqlite3.connect(self.db)
+        status = con.execute("SELECT status FROM memory_items WHERE memory_id='mem_active'").fetchone()[0]
+        con.close()
+        self.assertEqual(status, "ACTIVE")
+
     def test_revision_event_failure_rolls_back_both_memory_rows(self):
         con = sqlite3.connect(self.db)
         con.execute("""CREATE TRIGGER fail_memory_revision BEFORE INSERT ON change_events

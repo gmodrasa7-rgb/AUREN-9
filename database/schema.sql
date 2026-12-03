@@ -256,3 +256,11 @@ CREATE TABLE IF NOT EXISTS provider_request_state (
 );
 INSERT OR IGNORE INTO schema_migrations(version,description)
 VALUES(7,'Add persistent provider response cache and SQLite-coordinated request pacing');
+
+CREATE TRIGGER IF NOT EXISTS source_status_review_once
+BEFORE UPDATE ON source_status_checks
+WHEN OLD.reviewer_decision <> 'PENDING'
+ OR NEW.reviewer_decision NOT IN ('ACCEPTED','REJECTED')
+ OR NEW.reviewer_decision = OLD.reviewer_decision
+ OR NEW.reviewed_at IS NULL
+BEGIN SELECT RAISE(ABORT,'source status review is one-time and terminal'); END;

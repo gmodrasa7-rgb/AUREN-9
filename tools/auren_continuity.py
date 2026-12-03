@@ -14,6 +14,8 @@ EXPECTED_MIGRATIONS = [(1, "Initial AUREN schema: provenance, claims, evidence, 
 
 def connect(db, readonly=False):
     path = Path(db).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Database does not exist; refusing to create or initialize it: {path}")
     if readonly:
         con = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
     else:

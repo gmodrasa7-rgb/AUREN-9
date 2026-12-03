@@ -162,7 +162,8 @@ Not yet implemented as automated tests or guarantees:
 - treating absence from one database as an unknown rather than evidence of non-existence in every downstream workflow;
 - benchmark handling that ensures missing human labels are never reported as zero across every evaluation export;
 - validating semantic claim-source entailment, source study design, shared cohorts, or true independence beyond manually reviewed cluster IDs;
-- complete cursor/offset pagination, resume, and provider-specific truncation edge cases.
+- durable automatic resume/checkpoint storage after process or device interruption; current OpenAlex/Crossref pagination is bounded by `--max-pages` and continuation is surfaced but not yet persisted as an append-only checkpoint.
+- provider-specific pagination edge cases beyond the tested OpenAlex basic/cursor and Crossref cursor paths.
 
 ## 12. Current implementation boundary and next gates
 
@@ -171,7 +172,7 @@ Implemented in the current research branch (subject to its own CI and review): q
 Still not implemented or not proven:
 - a unified receipt validator enforcing the state rules above;
 - general web-search/browser provider ingestion into AUREN;
-- complete cursor/offset paging and resume for all relevant provider endpoints;
+- durable automatic resume/checkpoint storage and pagination for provider endpoints beyond the currently bounded OpenAlex/Crossref implementation;
 - automated claim-to-source entailment validation;
 - a human-labelled, independently reviewed gold benchmark;
 - source-independence labels at scale;
@@ -180,3 +181,8 @@ Still not implemented or not proven:
 - measured recall/precision and operational gains on representative user tasks.
 
 Do not describe these as solved until code, tests, and a reproducible run prove them. The standalone validator is a first implementation unit; the next safe unit is to integrate validated receipts with the existing session ledger and implement provider pagination with resume. No schema migration or automatic claim promotion is required for that step.
+
+
+## 13. Current branch implementation note (2026-12-04)
+
+OpenAlex and Crossref pagination has now been added on the isolated web-research reliability feature branch. OpenAlex uses basic page traversal without a key (bounded to 10,000 results) and cursor traversal when an API key is configured; Crossref uses cursor traversal and stops on the documented short-page/missing-cursor terminal signal. Both are bounded by `--max-pages` (default 5), and incomplete continuation remains PARTIAL. Crossref cursor responses bypass the persistent cache because cursor tokens expire after five minutes. The branch exposes continuation metadata but does not yet persist a durable resume checkpoint or append-only per-page receipt into SQLite. The most recent observed CI for the pagination code failed before corrective fixes; exact-head CI after those fixes is not yet verified. Therefore this implementation is a branch candidate, not a released operational guarantee.

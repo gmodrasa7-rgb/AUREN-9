@@ -26,7 +26,8 @@ class SinkBoundAuthorizationModelV04Tests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             module.run_tests()
 
-        self.assertIn("tests=15/15 PASS", output.getvalue())
+        self.assertIn("tests=16/16 PASS; expected_counterexamples=1", output.getvalue())
+        self.assertIn("EXPECTED_COUNTEREXAMPLE counterexample_tombstone_gc_after_cache_expiry_allows_late_duplicate", output.getvalue())
 
 
 if __name__ == "__main__":

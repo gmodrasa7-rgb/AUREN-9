@@ -92,6 +92,8 @@ class ContinuityAdapterTests(unittest.TestCase):
         row = con.execute("SELECT title,body,status,scope FROM memory_items WHERE memory_id='mem_active'").fetchone()
         event = con.execute("SELECT before_json,after_json,reason FROM change_events WHERE action='MEMORY_FORGOTTEN'").fetchone()
         fts = con.execute("SELECT COUNT(*) FROM research_fts WHERE research_fts MATCH 'continuity'").fetchone()[0]
+        con.execute("INSERT INTO research_fts(research_fts) VALUES('integrity-check')")
+        con.execute("PRAGMA integrity_check")
         con.close()
         self.assertEqual(row, ("[FORGOTTEN]","[FORGOTTEN]","REJECTED",""))
         self.assertNotIn("AUREN continuity", json.dumps(event))

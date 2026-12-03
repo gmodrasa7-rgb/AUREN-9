@@ -8,6 +8,8 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
 - Adaptive research-session ledger (schema v4) with append-only query-resolution ledger (schema v5): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - Source audit ledger (schema v6): append-only source lineage, SHA-256 metadata snapshots, and human-reviewed correction/retraction observations.
+- Discovery captures OpenAlex retraction/pulled flags and Crossref update/relation metadata in raw provider records; DOI normalization and bounded 1–100 result limits are applied.
+- Retrieval evaluation utility: `python tools/auren_eval.py` calculates Recall@k, Precision@k, F1@k, MRR, nDCG@k, and contradiction recall against a human-labelled gold set.
 - Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
 - GitHub Actions CI for unit tests and Python compilation.
 

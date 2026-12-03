@@ -138,3 +138,20 @@ A production design must not claim a stronger guarantee than its sink/provider c
 ## 8. Post-correction CI evidence addendum
 
 The model correction commit `0d4dce17b66d8fa41c93c921487d9f189302b611` was tested by GitHub Actions run #408 (`47000918684`). The run completed SUCCESS. The `test` job's unit-test and Python compilation steps both succeeded. The log confirms the committed-model integration unittest passed and the suite completed 9 tests with OK. The integration test asserts the research model runner's 15 internal scenarios report 15/15 PASS. The earlier #370 run remains evidence for its own earlier head only.
+
+
+## 9. Tombstone-retention falsification test added
+
+Further exact-code review found that the disposable response cache had been represented as state but was not yet used as a fast-path lookup. The latest Python model now:
+- checks the response cache first, binding a cache hit to both the original operation ID and payload hash;
+- falls back to the durable operation ledger and key binding after cache expiry;
+- explicitly models a destructive retention mutant: expire the response cache, delete both durable operation/key tombstones, then retry the old request using a newly claimed worker fencing token.
+
+The mutant is expected to create a second effect. It is now recorded as an `EXPECTED_COUNTEREXAMPLE`, not counted as a safety pass. The runner has 16 scenarios: 15 safety/behavior assertions plus one deliberately unsafe tombstone-GC counterexample. The CI integration test asserts both `tests=16/16 PASS; expected_counterexamples=1` and the explicit counterexample label.
+
+Latest commits:
+- response-cache fast-path binding: `512036f4ed4a7cbb4b91551d773d78601b1138cb`
+- tombstone-GC counterexample: `d62850ca92a09a6131a225515a7daedc41aa7a34`
+- test harness assertion update: `450b6ef61bf3bcae31faead8a08168bcba298157`
+
+CI for the latest model/test commits has not yet been observed at report time. Until the exact head's workflow completes and logs are inspected, these latest changes remain CI PENDING. The earlier run #408 validates the prior cache-expiry correction only, not this newer 16-scenario revision.

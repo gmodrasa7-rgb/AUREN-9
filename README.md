@@ -40,4 +40,10 @@ See [database/README.md](database/README.md), [research/DISCOVERY.md](research/D
 
 The schema-v3 continuity adapter is available at `tools/auren_continuity.py`. It saves a structured task checkpoint and an append-only `change_events` record in one transaction, then resumes by reading that checkpoint and retrieving only currently valid ACTIVE memories from FTS5. Its `revise-memory` command atomically marks an old ACTIVE memory SUPERSEDED, inserts a replacement and records the supersession relation in the append-only event ledger. It does not create or migrate a database, does not synchronize ChatGPT memory, and cannot prove source provenance or selective deletion with the v3 schema. See `python tools/auren_continuity.py --help` and `tests/test_auren_continuity.py`.
 
+Example checkpoint payload (pass as one shell argument):
+```json
+{"task_id":"research-001","title":"Memory audit","status":"RUNNING","objective":"Resume the audit without repeating verified work","next_action":"Run the next pending test","source_revision":"<exact-commit-sha>","acceptance_criteria":["exact source revision recorded"],"completed":[],"failed":[],"decisions":[],"unresolved":[],"blockers":[]}
+```
+
+
 See [governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md](governance/AG_MEMORY_CONTINUITY_AND_FORGETTING_PROTOCOL_2026-12-03.md) for the evidence-grounded design covering memory write/retrieval/revision/resumption failures, selective forgetting, evaluation gates, and the current implementation boundary. Use [governance/CONTINUITY_RECORD_TEMPLATE.md](governance/CONTINUITY_RECORD_TEMPLATE.md) as a manual checkpoint template. These are design/documentation aids, not implemented runtime features.

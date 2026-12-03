@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""AUREN v3 task-continuity adapter; no schema migration or automatic DB creation."""
+import argparse
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+VALID_STATUS = {"PLANNED", "RUNNING", "BLOCKED", "COMPLETED", "FAILED", "CANCELLED"}
+EXPECTED_MIGRATIONS = [(1, "Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5"),
+                       (2, "Add bounded source discovery candidates and ingestion run audit records"),
+                       (3, "Add auditable claim-evidence adjudication proposals; no automatic truth promotion")]
+
+def connect(db, readonly=False):
+    path = Path(db).expanduser().resolve()
+    if readonly:
+        con = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    else:
+        con = sqlite3.connect(str(path))
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+def require_v3(con):
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    required = {"schema_migrations", "tasks", "memory_items", "research_fts", "change_events"}
+    missing = sorted(required - tables)
+    if missing:
+        raise RuntimeError("UNSUPPORTED_SCHEMA: missing tables: " + ", ".join(missing))
+    rows = [(r["version"], r["description"]) for r in con.execute(
+        "SELECT version, description FROM schema_migrations ORDER BY version")]
+    if rows != EXPECTED_MIGRATIONS:
+        raise RuntimeError("UNSUPPORTED_SCHEMA_HISTORY: expected exact AUREN v1-v3 history; got " + repr(rows))
+    return True
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+def save_checkpoint(args):
+    try:
+        record = json.loads(args.record_json)
+    except json.JSONDecodeError as exc:
+        raise SystemExit("record-json must be valid JSON: " + str(exc))
+    if not isinstance(record, dict):
+        raise SystemExit("record-json must be a JSON object")
+    for key in ("task_id", "title", "status", "objective", "next_action", "source_revision"):
+        if not isinstance(record.get(key), str) or not record[key].strip():
+            raise SystemExit("required non-empty string field: " + key)
+    if record["status"] not in VALID_STATUS:
+        raise SystemExit("invalid status")
+    if not isinstance(record.get("acceptance_criteria", []), list):
+        raise SystemExit("acceptance_criteria must be an array")
+    for key in ("completed", "failed", "decisions", "unresolved", "blockers"):
+        if key in record and not isinstance(record[key], list):
+            raise SystemExit(key + " must be an array")
+    record["updated_at_utc"] = utc_now()
+    payload = json.dumps(record, ensure_ascii=False, sort_keys=True)
+    event_id = "evt_" + uuid.uuid4().hex[:20]
+    con = connect(args.db)
+    try:
+        require_v3(con)
+        con.execute("BEGIN IMMEDIATE")
+        old = con.execute("SELECT * FROM tasks WHERE task_id=?", (record["task_id"],)).fetchone()
+        before = None if old is None else dict(old)
+        con.execute(
+            """INSERT INTO tasks(task_id,title,status,checkpoint,next_action,updated_at)
+               VALUES(?,?,?,?,?,?)
+               ON CONFLICT(task_id) DO UPDATE SET
+                 title=excluded.title,status=excluded.status,
+                 checkpoint=excluded.checkpoint,next_action=excluded.next_action,
+                 updated_at=excluded.updated_at""",
+            (record["task_id"], record["title"], record["status"], payload,
+             record["next_action"], record["updated_at_utc"]))
+        after = dict(con.execute("SELECT * FROM tasks WHERE task_id=?", (record["task_id"],)).fetchone())
+        con.execute(
+            """INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+               VALUES(?,?,?,?,?,?,?)""",
+            (event_id, "task", record["task_id"], "CHECKPOINT_SAVED",
+             json.dumps(before, ensure_ascii=False, sort_keys=True) if before else None,
+             json.dumps(after, ensure_ascii=False, sort_keys=True),
+             "Continuity checkpoint saved through a v3-compatible adapter"))
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+    print(json.dumps({"saved": True, "task_id": record["task_id"],
+                      "event_id": event_id, "updated_at_utc": record["updated_at_utc"]},
+                     ensure_ascii=False, indent=2))
+
+def resume(args):
+    con = connect(args.db, readonly=True)
+    try:
+        require_v3(con)
+        task = con.execute("SELECT * FROM tasks WHERE task_id=?", (args.task_id,)).fetchone()
+        if task is None:
+            raise SystemExit("task not found")
+        try:
+            checkpoint = json.loads(task["checkpoint"])
+        except (TypeError, json.JSONDecodeError):
+            checkpoint = {"legacy_checkpoint_text": task["checkpoint"],
+                          "warning": "Checkpoint is not structured JSON"}
+        memories = []
+        if args.query.strip():
+            rows = con.execute(
+                """SELECT m.memory_id,m.memory_type,m.title,m.body,m.scope,m.valid_from,m.valid_until
+                   FROM research_fts f JOIN memory_items m ON m.memory_id=f.entity_id
+                   WHERE research_fts MATCH ? AND f.entity_type='memory'
+                     AND m.status='ACTIVE'
+                     AND (m.valid_from IS NULL OR m.valid_from <= ?)
+                     AND (m.valid_until IS NULL OR m.valid_until > ?)
+                   ORDER BY rank LIMIT ?""",
+                (args.query, utc_now(), utc_now(), args.limit)).fetchall()
+            memories = [dict(r) for r in rows]
+        print(json.dumps({"task": dict(task), "checkpoint": checkpoint,
+                          "retrieved_active_memories": memories,
+                          "retrieval_note": "Only ACTIVE, currently valid v3 memory rows are returned. This adapter cannot prove source provenance or supersession because v3 does not store those relations."},
+                         ensure_ascii=False, indent=2))
+    finally:
+        con.close()
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("save", help="save a structured checkpoint and append a change event")
+    p.add_argument("--db", default="data/auren.sqlite")
+    p.add_argument("--record-json", required=True)
+    p.set_defaults(func=save_checkpoint)
+    p = sub.add_parser("resume", help="read a checkpoint and retrieve valid active memories")
+    p.add_argument("--db", default="data/auren.sqlite")
+    p.add_argument("--task-id", required=True)
+    p.add_argument("--query", default="")
+    p.add_argument("--limit", type=int, default=10)
+    p.set_defaults(func=resume)
+    args = parser.parse_args()
+    if getattr(args, "limit", 1) < 1 or getattr(args, "limit", 1) > 100:
+        parser.error("--limit must be between 1 and 100")
+    args.func(args)
+
+if __name__ == "__main__":
+    main()

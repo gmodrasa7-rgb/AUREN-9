@@ -32,6 +32,20 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   params=urllib.parse.parse_qs(urllib.parse.urlsplit(get.call_args.args[0]).query)
   self.assertIn('update-to',params['select'][0])
   self.assertEqual(rows[0]['provider_status']['update_to'][0]['DOI'],'10.1234/XYZ')
+ def test_openalex_completion_metadata_marks_unpaged_results_partial(self):
+  payload={'meta':{'count':250,'page':1,'per_page':50},'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test'}]}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.openalex('test',50,5,return_meta=True)
+  self.assertEqual(len(rows),1)
+  self.assertFalse(meta['provider_complete'])
+  self.assertFalse(meta['pages_exhausted'])
+ def test_crossref_completion_metadata_uses_total_results(self):
+  payload={'message':{'total-results':1,'items':[{'DOI':'10.1234/ABC','title':['Test']}]}}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.crossref('test',10,5,return_meta=True)
+  self.assertEqual(len(rows),1)
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
  def test_provider_limit_is_bounded(self):
   with self.assertRaises(ValueError): discovery.openalex('test',101,5)
   with self.assertRaises(ValueError): discovery.crossref('test',0,5)

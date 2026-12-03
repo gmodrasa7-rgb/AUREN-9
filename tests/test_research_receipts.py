@@ -45,11 +45,21 @@ class IVS0RReceiptGateTests(unittest.TestCase):
     def test_syndicated_sources_in_same_cluster_are_not_independent(self):
         claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED",
                  "independence_asserted": True,
-                 "evidence": [{"source_id": "mirror-a", "direction": "SUPPORTS", "locator": "p.2", "independence_cluster_id": "press-release-1"},
+                 "evidence": [{"source_id": "mirror-a", "direction": "SUPPORTS", "locator": "p.2", "independence_cluster_id": "press-release-1", "independence_reviewed": True},
                               {"source_id": "mirror-b", "direction": "SUPPORTS", "locator": "p.4", "independence_cluster_id": "press-release-1"}]}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])
         claim["evidence"][1]["independence_cluster_id"] = "independent-study-2"
         self.assertTrue(validate_document({"claims": [claim]})["valid"])
+    def test_independence_assertion_requires_human_review(self):
+        claim = {"claim_id": "c2", "text": "independent", "status": "SUPPORTED",
+                 "independence_asserted": True,
+                 "evidence": [{"source_id": "s1", "direction": "SUPPORTS", "locator": "p.1", "independence_cluster_id": "study-1"},
+                              {"source_id": "s2", "direction": "SUPPORTS", "locator": "p.2", "independence_cluster_id": "study-2"}]}
+        self.assertFalse(validate_document({"claims": [claim]})["valid"])
+        for evidence in claim["evidence"]:
+            evidence["independence_reviewed"] = True
+        self.assertTrue(validate_document({"claims": [claim]})["valid"])
+
     def test_retraction_target_claim_requires_locator_and_direction(self):
         claim = {"claim_id": "c1", "text": "paper retracted", "status": "REFUTED",
                  "evidence": [{"source_id": "notice", "direction": "CONTRADICTS", "locator": ""}]}

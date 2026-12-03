@@ -30,6 +30,8 @@ def validate_receipt(item, index=0):
 
     if status in {"SUCCEEDED", "PARTIAL", "FAILED"} and not _nonempty(item.get("executed_at")):
         errors.append(f"{prefix}: {status} requires executed_at")
+    if status in {"SUCCEEDED", "PARTIAL"} and not _nonempty(item.get("retrieved_at")):
+        errors.append(f"{prefix}: {status} requires retrieved_at distinct from publication date")
     if status in {"NOT_RUN", "BLOCKED"} and not _nonempty(item.get("reason")):
         errors.append(f"{prefix}: {status} requires reason")
     if status == "FAILED" and not _nonempty(item.get("error")):
@@ -120,6 +122,12 @@ def validate_claim(item, index=0):
         errors.append(f"{prefix}: REFUTED requires directly linked REFUTES evidence")
     if status == "MIXED" and not {"SUPPORTS", "REFUTES"}.issubset(directions):
         errors.append(f"{prefix}: MIXED requires both SUPPORTS and REFUTES evidence")
+    if item.get("independence_asserted") is True:
+        clusters = [ev.get("independence_cluster_id") for ev in evidence if isinstance(ev, dict)]
+        if len(clusters) != len(evidence) or any(not _nonempty(x) for x in clusters):
+            errors.append(f"{prefix}: independence assertion requires a reviewed cluster ID for every evidence item")
+        elif len(set(clusters)) < 2:
+            errors.append(f"{prefix}: multiple URLs/source IDs in one evidence cluster are not independent corroboration")
     return errors
 
 

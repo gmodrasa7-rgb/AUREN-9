@@ -46,9 +46,9 @@ def require_v3(con):
     triggers = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
     if not {"memories_ai", "memories_au", "memories_ad", "change_events_no_update", "change_events_no_delete"}.issubset(triggers):
         raise RuntimeError("UNSUPPORTED_SCHEMA_TRIGGERS: required FTS or append-only triggers missing")
-    quick = con.execute("PRAGMA quick_check(1)").fetchone()[0]
+    quick = con.execute("PRAGMA integrity_check(1)").fetchone()[0]
     if quick != "ok":
-        raise RuntimeError("DATABASE_QUICK_CHECK_FAILED: " + str(quick))
+        raise RuntimeError("DATABASE_INTEGRITY_CHECK_FAILED: " + str(quick))
     fk_errors = list(con.execute("PRAGMA foreign_key_check"))
     if fk_errors:
         raise RuntimeError("DATABASE_FOREIGN_KEY_CHECK_FAILED: " + repr(fk_errors[:10]))

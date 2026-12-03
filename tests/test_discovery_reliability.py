@@ -22,6 +22,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertEqual(params['per-page'],['50'])
   self.assertIn('is_retracted',params['select'][0])
   self.assertIn('pull_notice_works',params['select'][0])
+  self.assertEqual(params['include_pulled'],['true'])
   self.assertTrue(rows[0]['provider_status']['is_retracted'])
   self.assertEqual(rows[0]['doi'],'10.1234/abc')
  def test_crossref_requests_update_metadata(self):
@@ -54,7 +55,9 @@ class DiscoveryReliabilityTests(unittest.TestCase):
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')
-  self.assertEqual(discovery._provider_status_observation('crossref',{'update-to':[{'type':'correction'}]})[0],'CORRECTED')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'update-to':[{'DOI':'10.1234/original','type':'retraction'}]})[0],'UNKNOWN')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'updated-by':[{'DOI':'10.1234/notice','type':'retraction'}]})[0],'RETRACTED')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'updated-by':[{'DOI':'10.1234/notice','type':'correction'}]})[0],'CORRECTED')
   self.assertIsNone(discovery._provider_status_observation('crossref',{})[0])
  def test_cache_and_request_state_tables_exist(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
@@ -62,5 +65,16 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
     names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
    self.assertTrue({'provider_http_cache','provider_request_state'} <= names)
+
+ def test_crossref_relation_direction_is_notice_to_original(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO sources(source_id,canonical_url,doi,title) VALUES('original','https://doi.org/10.1234/original','10.1234/original','Original')")
+    con.execute("INSERT INTO sources(source_id,canonical_url,doi,title) VALUES('notice','https://doi.org/10.1234/notice','10.1234/notice','Retraction notice')")
+    con.row_factory=sqlite3.Row
+    discovery._record_crossref_relations(con,'notice',{'update-to':[{'DOI':'10.1234/original','type':'retraction'}]})
+    relation=con.execute('SELECT from_source_id,to_source_id,relation_type FROM source_relations').fetchone()
+   self.assertEqual(tuple(relation),('notice','original','RETRACTS'))
 
 if __name__=='__main__': unittest.main()

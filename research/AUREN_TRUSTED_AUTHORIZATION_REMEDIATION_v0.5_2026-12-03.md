@@ -167,3 +167,17 @@ The first run after adding the expected tombstone-GC counterexample failed:
 - Run #434, ID `47001205013`, exact head `9d300298d70ec0100aa1346d1b091d07d0ef97d1` (report-only follow-up): SUCCESS. Inspected job: unit tests and Python compilation both succeeded.
 
 The failure #428 is preserved as a test-harness synchronization defect, not deleted or reclassified as success. The correction validates that the synthetic model detects a duplicate-effect path after both durable tombstones are removed and a replacement worker receives a newer fence. It does not prove a real provider behaves identically; that remains a provider contract/integration question.
+
+
+## 11. Latest branch-head verification
+
+After the 16-scenario model, harness and audit addenda were committed, the current branch head was `23c596e1e044ca109466fd8097b531f9c089035a`.
+
+- GitHub Actions run #437 (`47001275263`) for that exact head: SUCCESS.
+- Inspected `test` job: `Run unit tests` SUCCESS; `Compile Python tools` SUCCESS.
+- Test log confirms `test_committed_research_model_scenarios` passed; the harness assertion requires the exact `tests=16/16 PASS; expected_counterexamples=1` output and expected tombstone-GC counterexample label.
+- PR #36: OPEN / DRAFT / UNMERGED.
+- Compare against main: DIVERGED, 58 commits ahead / 2 behind. Main SHA remains `51e8eeab788b79ce5ec4f18391ca0b5fb50eda2f`.
+- No main or production changes.
+
+This CI result closes the Python research-model validation gap for the current 16-scenario code at that exact head. TLA+ SANY/TLC remain NOT_RUN, and real provider atomicity, complete multi-sink closure, independent witness, anti-rollback and operational liveness remain unproven.

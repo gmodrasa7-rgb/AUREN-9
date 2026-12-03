@@ -128,6 +128,20 @@ class ContinuityAdapterTests(unittest.TestCase):
         con.close()
         self.assertEqual(count, 0)
 
+    def test_forget_event_failure_rolls_back_redaction(self):
+        con = sqlite3.connect(self.db)
+        con.execute("""CREATE TRIGGER fail_forget_event BEFORE INSERT ON change_events
+                       WHEN NEW.action='MEMORY_FORGOTTEN' BEGIN SELECT RAISE(ABORT,'injected forget failure'); END""")
+        con.commit()
+        con.close()
+        args = type("Args", (), {"db":self.db,"memory_id":"mem_active","reason":"user requested forgetting"})()
+        with self.assertRaises(sqlite3.IntegrityError):
+            auren_continuity.forget_memory(args)
+        con = sqlite3.connect(self.db)
+        row = con.execute("SELECT title,body,status FROM memory_items WHERE memory_id='mem_active'").fetchone()
+        con.close()
+        self.assertEqual(row, ("AUREN continuity","checkpoint retrieval active","ACTIVE"))
+
     def test_missing_database_is_never_created(self):
         missing = str(Path(self.tmp.name) / "must-not-create.sqlite")
         with self.assertRaises(FileNotFoundError):

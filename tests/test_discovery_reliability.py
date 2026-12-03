@@ -113,6 +113,25 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     stored=con.execute('SELECT request_url,response_sha256 FROM provider_http_cache').fetchone()
    self.assertNotIn('secret',stored[0])
    self.assertEqual(len(stored[1]),64)
+ def test_crossref_cursor_responses_are_not_cached_past_cursor_expiry(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   def response(payload):
+    item=MagicMock()
+    item.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+    return item
+   url='https://api.crossref.org/works?cursor=*&rows=2'
+   with patch.object(discovery,'_acquire_provider_slot'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[response({'message':{'items':[1]}}),response({'message':{'items':[2]}})]) as request:
+     one=discovery.get_json(url,5,db_path=tmp.name,provider='crossref')
+     two=discovery.get_json(url,5,db_path=tmp.name,provider='crossref')
+   self.assertEqual(request.call_count,2)
+   self.assertNotEqual(one,two)
+   with sqlite3.connect(tmp.name) as con:
+    count=con.execute('SELECT count(*) FROM provider_http_cache WHERE provider="crossref"').fetchone()[0]
+   self.assertEqual(count,0)
+
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')

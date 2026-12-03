@@ -80,7 +80,7 @@ Adversarial tests added:
 12. PARTIAL without an incompleteness reason.
 13. MIXED without both evidence directions.
 14. Valid complete receipt baseline.
-Additional provider tests cover OpenAlex count-based partial detection and Crossref total-results completion.
+Additional provider tests cover OpenAlex count-based partial detection and Crossref total-results completion. A separate test rejects independence assertions unless every cluster assignment is explicitly marked human-reviewed.
 
 ## 4. ANALYZE: evidence classes
 
@@ -136,7 +136,7 @@ CI now compiles tools/auren_receipt.py in addition to the existing CLI modules. 
 
 ## 7. VALIDATE: pending exact-head result
 
-Exact-head GitHub Actions run #47144215340 on commit `89acaebe59245e23899da53bf6cfb46c2ca996ed`: 52 unit tests passed (`OK`); Python compilation including `tools/auren_receipt.py` passed. The job cleanup/final run conclusion was still in progress at the last inspection; the test and compile steps themselves were both successful.
+Exact-head GitHub Actions run #47144584762 on commit `43ed4ffd2c58f09d55fd7f6cab8ce764db62e7fd`: 53 unit tests passed (`OK`); Python compilation including `tools/auren_receipt.py` passed; overall conclusion SUCCESS.
 Required checks:
 - exact latest commit SHA;
 - GitHub Actions conclusion;

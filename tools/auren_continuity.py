@@ -92,6 +92,44 @@ def save_checkpoint(args):
                       "event_id": event_id, "updated_at_utc": record["updated_at_utc"]},
                      ensure_ascii=False, indent=2))
 
+def revise_memory(args):
+    if args.memory_type not in {"SEMANTIC", "EPISODIC", "PROCEDURAL", "NEGATIVE", "TEMPORAL"}:
+        raise SystemExit("invalid memory_type")
+    if not args.reason.strip() or not args.title.strip() or not args.body.strip():
+        raise SystemExit("reason, title and body must be non-empty")
+    new_id = "mem_" + uuid.uuid4().hex[:20]
+    now = utc_now()
+    con = connect(args.db)
+    try:
+        require_v3(con)
+        con.execute("BEGIN IMMEDIATE")
+        old = con.execute("SELECT memory_id,status FROM memory_items WHERE memory_id=?", (args.old_id,)).fetchone()
+        if old is None:
+            raise RuntimeError("memory not found")
+        if old["status"] != "ACTIVE":
+            raise RuntimeError("only ACTIVE memory can be revised")
+        con.execute("UPDATE memory_items SET status='SUPERSEDED',updated_at=? WHERE memory_id=? AND status='ACTIVE'",
+                    (now, args.old_id))
+        con.execute(
+            """INSERT INTO memory_items(memory_id,memory_type,title,body,status,scope,valid_from)
+               VALUES(?,?,?,?,'ACTIVE',?,?)""",
+            (new_id, args.memory_type, args.title, args.body, args.scope, now))
+        relation = {"supersedes_memory_id": args.old_id, "new_memory_id": new_id,
+                    "reason": args.reason, "scope": args.scope, "updated_at_utc": now}
+        con.execute(
+            """INSERT INTO change_events(event_id,entity_type,entity_id,action,before_json,after_json,reason)
+               VALUES(?,?,?,?,?,?,?)""",
+            ("evt_" + uuid.uuid4().hex[:20], "memory", new_id, "MEMORY_REVISED",
+             json.dumps({"memory_id": args.old_id, "status": "ACTIVE"}),
+             json.dumps(relation, ensure_ascii=False, sort_keys=True), args.reason))
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+    print(json.dumps({"revised": True, **relation}, ensure_ascii=False, indent=2))
+
 def resume(args):
     con = connect(args.db, readonly=True)
     try:
@@ -130,6 +168,15 @@ def main():
     p.add_argument("--db", default="data/auren.sqlite")
     p.add_argument("--record-json", required=True)
     p.set_defaults(func=save_checkpoint)
+    p = sub.add_parser("revise-memory", help="supersede one active memory and create its replacement atomically")
+    p.add_argument("--db", default="data/auren.sqlite")
+    p.add_argument("--old-id", required=True)
+    p.add_argument("--memory-type", required=True)
+    p.add_argument("--title", required=True)
+    p.add_argument("--body", required=True)
+    p.add_argument("--scope", default="")
+    p.add_argument("--reason", required=True)
+    p.set_defaults(func=revise_memory)
     p = sub.add_parser("resume", help="read a checkpoint and retrieve valid active memories")
     p.add_argument("--db", default="data/auren.sqlite")
     p.add_argument("--task-id", required=True)

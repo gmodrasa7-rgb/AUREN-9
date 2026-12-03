@@ -3,13 +3,13 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v6: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
+- SQLite schema v7: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
 - Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
 - Adaptive research-session ledger (schema v4) with append-only query-resolution ledger (schema v5): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
 - Source audit ledger (schema v6): append-only source lineage, SHA-256 metadata snapshots, and human-reviewed correction/retraction observations.
-- Discovery captures OpenAlex retraction/pulled flags and Crossref update/relation metadata; candidate acceptance creates pending status observations without auto-changing canonical source status.
-- Retrieval evaluation utility: `python tools/auren_eval.py` calculates Recall@k, Precision@k, F1@k, MRR, nDCG@k, and contradiction recall against a human-labelled gold set.
+- Discovery includes OpenAlex pulled works in search and distinguishes retraction from withdrawal/removal; Crossref notice→original DOI direction is preserved. Candidate acceptance creates pending status observations without auto-changing canonical source status.
+- Retrieval evaluation utility: `python tools/auren_eval.py` calculates retrieval, contradiction, source-independence, citation-support, and benchmark claim-label metrics when their corresponding human labels exist.
 - Bounded exponential retry/backoff, persistent six-hour SQLite response cache, and cross-process provider request pacing for OpenAlex/Crossref.
 - GitHub Actions CI for unit tests and Python compilation.
 

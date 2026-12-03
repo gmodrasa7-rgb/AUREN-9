@@ -22,7 +22,7 @@ A successful unit test or CI run proves only the tested code and fixtures at the
 - MemOps (2026): evaluates lifecycle operations and structured traces (trigger, target, scope, state transition, supporting evidence), rather than relying only on final answer accuracy.
 - BEMULA (2026): evaluates whether explicit forgetting removes the requested information while preserving unrelated information.
 - MemoryAgentBench / LongMemEval: useful complementary tests for retrieval, updates, long-range understanding, transfer and selective forgetting.
-- SQLite isolation documentation: SQLite transactions are serializable; writes are serialized and rollback/atomicity depend on transaction boundaries.
+- SQLite isolation documentation: SQLite transactions are serializable and writes are serialized. Full integrity_check and foreign_key_check cover different failure classes. The SQLite backup API provides consistent snapshots. SQLite core secure_delete alone does not necessarily erase FTS5 shadow-table remnants; FTS5 has its own secure-delete setting, with version-compatibility implications.
 - GitHub Actions secure-use guidance: least-privilege token permissions, trusted workflow boundaries and immutable action references reduce CI supply-chain risk.
 
 Benchmarks are evaluation instruments, not proofs that a deployed system cannot fail. Synthetic benchmark performance must not be presented as proof of household-data safety.
@@ -45,13 +45,13 @@ Benchmarks are evaluation instruments, not proofs that a deployed system cannot 
 The adapter currently:
 - refuses to create a missing database;
 - requires exact v1-v3 migration history and required schema objects;
-- runs SQLite quick_check and foreign_key_check before use;
+- runs SQLite integrity_check and foreign_key_check before use;
 - stores task checkpoints and append-only change events in one transaction;
 - retrieves only ACTIVE, valid memories with exact task-scope equality;
 - atomically marks an old memory SUPERSEDED and inserts a replacement;
 - provides a forget-memory command that redacts one memory row, sets status REJECTED, and excludes its content from FTS retrieval; its audit event stores identifiers/status only, not the original text.
 
-The forget command is **logical forgetting only**. It is not physical or cryptographic erasure. It does not scan or remove duplicates in tasks, decisions, sources, source candidates, exports, logs, backups, WAL files, external model contexts or other stores. Do not describe it as complete deletion.
+The forget command is **logical forgetting only**. It is not physical or cryptographic erasure. It does not scan or remove duplicates in tasks, decisions, sources, source candidates, exports, logs, backups, WAL files, external model contexts or other stores. SQLite documents that FTS5 can retain old index entries in shadow tables after logical deletion unless its own secure-delete mode is enabled; the core secure_delete pragma alone is insufficient for FTS5. Because that mode has format-version compatibility requirements, this adapter does not enable it automatically. Do not describe the current command as complete or forensic deletion.
 
 The v3 schema still lacks normalized memory-to-source and memory-to-memory relation tables, explicit domain/lifecycle metadata beyond existing status/scope, and a verified deletion manifest. The revision relation is currently recorded in change_events JSON, not a foreign-key-enforced relation. A normalized schema extension requires a single reconciled migration lineage first.
 
@@ -65,7 +65,7 @@ A future memory runtime or schema change is not releasable until all gates pass 
 - G4 Scope and time: prove zero cross-scope retrieval; test timezone boundaries, future-dated, expired and superseded facts.
 - G5 Mutation: test corrections, competing facts, idempotency, repeated updates, stale-event order and concurrent writers.
 - G6 Forgetting: test target removal, unrelated-memory preservation, duplicate discovery, FTS/index cleanup, re-ingestion blocking, and residual copies across every supported store.
-- G7 Recovery: create backup, restore into a clean environment, verify canonical hashes, schema integrity, FTS consistency and event-chain continuity.
+- G7 Recovery: create a consistent snapshot with SQLite Online Backup API or VACUUM INTO, restore into a clean environment, verify canonical hashes, full integrity_check, foreign_key_check, FTS5 integrity-check and event-chain continuity.
 - G8 Benchmark: run a versioned, privacy-sanitized subset of Memora, MemOps, BEMULA, MemoryAgentBench and LongMemEval; publish per-category precision/recall, stale-use rate, forget efficacy, preservation rate, scope-leak rate, recovery success and abstention calibration.
 - G9 CI provenance: pin workflow actions to immutable full commit SHAs or an approved dependency lockfile; use read-only default GITHUB_TOKEN permissions; keep untrusted pull-request code away from privileged secrets.
 - G10 Exact-head verification: rerun the full suite after the last code or documentation commit and record the exact SHA, workflow run URL, conclusion and test counts. A prior commit's green check does not certify a later commit.
@@ -82,6 +82,6 @@ Any failed or NOT_RUN gate means HOLD. No automatic merge or production migratio
 - Add production backup/restore and device-loss drills.
 - Add ChatGPT-to-AUREN sync only through an explicitly authorized, privacy-reviewed connector.
 
-## 7. Decision rule
+## 7. IVS-0R evidence rule\n\nEvery claimed fix must be linked to: (a) source evidence, (b) observed failure or explicit risk, (c) code/test change, (d) exact commit SHA, (e) test output, and (f) remaining uncertainty. Independent confirmation and a counterexample attempt are required before promotion. Negative results, skipped gates and unavailable data remain visible.\n\n## 8. Decision rule
 
 If the system cannot prove which source, scope, revision or lifecycle state applies, it must abstain and request review. It must never silently select an older value merely because it is easier to retrieve.

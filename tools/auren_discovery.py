@@ -260,7 +260,7 @@ def run(a):
                 raise SystemExit('query provider must match discovery --provider')
     summary=[]; total_fetched=total_new=0
     for provider in providers:
-        runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=research_inserted=0; error=''; status='RUNNING'
+        runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=research_inserted=0; error=''; status='RUNNING'; completion={}
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:

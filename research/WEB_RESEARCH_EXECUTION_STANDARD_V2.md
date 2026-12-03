@@ -141,22 +141,28 @@ Detect repeated identical queries and reuse valid cached responses within the de
 - Pin CI actions by full commit SHA, test the exact head commit, and never carry a previous commit's green CI result forward.
 - Back up databases before migration; verify integrity and foreign keys; do not migrate production databases from a draft PR.
 
-## 11. Required adversarial test cases
+## 11. Adversarial test coverage
 
-The standalone validator `tools/auren_receipt.py` now rejects or downgrades the implemented cases below; cases not listed in its test suite remain future work:
+Implemented and tested in the current branch:
+1. Provider incomplete-results flag cannot coexist with SUCCEEDED.
+2. Empty page with a next cursor cannot be SUCCEEDED.
+3. Unexhausted pagination/timeout cannot be SUCCEEDED.
+4. Missing execution or retrieval timestamp is rejected.
+5. SUPPORTED/REFUTED/MIXED claims require corresponding linked evidence and precise locators.
+6. An independence assertion requires a cluster ID and explicit human review for every evidence item; two URLs in one reviewed cluster are not independent corroboration.
+7. Empty results pass only when provider completion is verified.
+8. Duplicate attempt IDs are rejected.
+9. PARTIAL with no recorded incompleteness reason is rejected.
+10. Provider-count tests verify OpenAlex `meta.count` and Crossref `total-results`; an end-to-end test verifies an unexhausted provider count propagates PARTIAL to the session ledger.
+11. Previous CI success cannot substitute for a current execution receipt.
+12. Publication date and retrieval timestamp are stored as distinct fields.
 
-1. HTTP 200 with provider incomplete_results=true.
-2. Empty first page with a next cursor present.
-3. Requested count larger than returned count without a provider completeness explanation.
-4. Timeout after page 1 of multiple pages.
-5. A query marked SUCCEEDED with no execution timestamp.
-6. A claim marked SUPPORTED with no evidence link or locator.
-7. Two syndicated URLs incorrectly counted as independent sources (when an independence assertion is explicitly supplied, the validator requires reviewed cluster IDs and rejects one shared cluster).
-8. A correction/retraction notice attributed to the wrong target record.
-9. A recent webpage date mistaken for the original publication date.
-10. A prior CI success attributed to a later untested commit.
-11. A source absent from one database treated as proof it does not exist.
-12. A benchmark with no human labels reported as 0% accuracy.
+Not yet implemented as automated tests or guarantees:
+- verifying that a correction/retraction notice points to the correct original record across providers;
+- treating absence from one database as an unknown rather than evidence of non-existence in every downstream workflow;
+- benchmark handling that ensures missing human labels are never reported as zero across every evaluation export;
+- validating semantic claim-source entailment, source study design, shared cohorts, or true independence beyond manually reviewed cluster IDs;
+- complete cursor/offset pagination, resume, and provider-specific truncation edge cases.
 
 ## 12. Current implementation boundary and next gates
 

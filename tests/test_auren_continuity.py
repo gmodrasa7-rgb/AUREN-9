@@ -27,7 +27,7 @@ class ContinuityAdapterTests(unittest.TestCase):
     def record(self):
         return {"task_id":"task-1","title":"AUREN memory continuity","status":"RUNNING",
                 "objective":"Resume from exact state","next_action":"Run the continuity tests",
-                "source_revision":"abc123","acceptance_criteria":["checkpoint is recoverable"],
+                "source_revision":"abc123","scope":"PROJECT:AUREN","acceptance_criteria":["checkpoint is recoverable"],
                 "completed":["read schema v3"],"failed":[],"decisions":[],"unresolved":[],"blockers":[]}
 
     def test_save_and_resume_checkpoint(self):
@@ -68,6 +68,49 @@ class ContinuityAdapterTests(unittest.TestCase):
         relation = json.loads(event)
         self.assertEqual(relation["supersedes_memory_id"], "mem_active")
         self.assertTrue(relation["new_memory_id"].startswith("mem_"))
+
+    def test_revision_event_failure_rolls_back_both_memory_rows(self):
+        con = sqlite3.connect(self.db)
+        con.execute("""CREATE TRIGGER fail_memory_revision BEFORE INSERT ON change_events
+                       WHEN NEW.action='MEMORY_REVISED' BEGIN SELECT RAISE(ABORT,'injected revision failure'); END""")
+        con.commit()
+        con.close()
+        args = type("Args", (), {"db":self.db,"old_id":"mem_active",
+            "memory_type":"SEMANTIC","title":"Updated continuity","body":"replacement memory content",
+            "scope":"PROJECT:AUREN","reason":"corrected by newer evidence"})()
+        with self.assertRaises(sqlite3.IntegrityError):
+            auren_continuity.revise_memory(args)
+        con = sqlite3.connect(self.db)
+        rows = con.execute("SELECT memory_id,status FROM memory_items ORDER BY memory_id").fetchall()
+        con.close()
+        self.assertEqual(rows, [("mem_active","ACTIVE"),("mem_old","SUPERSEDED")])
+
+    def test_forget_redacts_content_and_fts(self):
+        args = type("Args", (), {"db":self.db,"memory_id":"mem_active","reason":"user requested forgetting"})()
+        auren_continuity.forget_memory(args)
+        con = sqlite3.connect(self.db)
+        row = con.execute("SELECT title,body,status,scope FROM memory_items WHERE memory_id='mem_active'").fetchone()
+        event = con.execute("SELECT before_json,after_json,reason FROM change_events WHERE action='MEMORY_FORGOTTEN'").fetchone()
+        fts = con.execute("SELECT COUNT(*) FROM research_fts WHERE research_fts MATCH 'continuity'").fetchone()[0]
+        con.close()
+        self.assertEqual(row, ("[FORGOTTEN]","[FORGOTTEN]","REJECTED",""))
+        self.assertNotIn("AUREN continuity", json.dumps(event))
+        self.assertEqual(fts, 0)
+
+    def test_resume_does_not_cross_memory_scopes(self):
+        con = sqlite3.connect(self.db)
+        con.execute("INSERT INTO memory_items(memory_id,memory_type,title,body,status,scope) VALUES(?,?,?,?,?,?)",
+                    ("mem_other","SEMANTIC","Other scope","checkpoint unrelated","ACTIVE","PERSONAL:FINANCE"))
+        con.commit()
+        con.close()
+        auren_continuity.save_checkpoint(type("Args", (), {"db":self.db,"record_json":json.dumps(self.record())})())
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            auren_continuity.resume(type("Args", (), {"db":self.db,"task_id":"task-1","query":"checkpoint","limit":10})())
+        result = json.loads(out.getvalue())
+        ids = [m["memory_id"] for m in result["retrieved_active_memories"]]
+        self.assertNotIn("mem_other", ids)
 
     def test_event_failure_rolls_back_task_write(self):
         con = sqlite3.connect(self.db)

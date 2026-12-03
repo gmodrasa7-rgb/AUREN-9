@@ -122,42 +122,105 @@ def abstract_from_inverted(inv):
     for word,positions in inv.items():
         for pos in positions: words[int(pos)]=word
     return ' '.join(words[k] for k in sorted(words))
-def openalex(query,limit,timeout,db_path=None,return_meta=False):
+def openalex(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
+    """Retrieve a bounded set of OpenAlex pages; never infer completion from page one."""
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
+    if not 1 <= max_pages <= 100: raise ValueError('max_pages must be between 1 and 100')
     params={'search':query,'per-page':limit,'include_pulled':'true','select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
     key=os.getenv('OPENALEX_API_KEY')
     mailto=os.getenv('OPENALEX_MAILTO')
-    if key: params['api_key']=key
+    if key: params['api_key']=key; params['cursor']='*'
+    else: params['page']=1
     if mailto: params['mailto']=mailto
-    data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
-    out=[]
-    for w in data.get('results',[]):
-        doi=normalize_doi(w.get('doi'))
-        loc=(w.get('primary_location') or {}).get('landing_page_url')
-        authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
-        out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'provider_status':{'is_retracted':w.get('is_retracted'),'is_pulled':w.get('is_pulled'),'pull_notice_works':w.get('pull_notice_works') or [],'updated_date':w.get('updated_date')},'raw':w})
-    meta=data.get('meta') or {}
-    total=meta.get('count') if isinstance(meta,dict) else None
-    completion={'total_results':total,'returned_count':len(out),'provider_complete':(len(out)>=total if isinstance(total,int) else None),'pages_exhausted':(len(out)>=total if isinstance(total,int) else False),'next_cursor':None,'completeness_basis':'PROVIDER_COUNT' if isinstance(total,int) and len(out)>=total else 'INCOMPLETE_OR_UNKNOWN'}
+    out=[]; seen=set(); page_receipts=[]; total=None; next_cursor=None
+    complete=False; next_page=None; error=''
+    for page_no in range(1,max_pages+1):
+        try:
+            data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
+        except Exception as exc:
+            error=type(exc).__name__+': '+str(exc)[:300]
+            if not page_receipts: raise
+            break
+        results=data.get('results',[])
+        meta=data.get('meta') or {}
+        if isinstance(meta,dict) and isinstance(meta.get('count'),int): total=meta['count']
+        page_receipts.append({'page':page_no,'returned_count':len(results)})
+        for w in results:
+            pid=w.get('id') or ''
+            if pid and pid in seen: continue
+            if pid: seen.add(pid)
+            doi=normalize_doi(w.get('doi'))
+            loc=(w.get('primary_location') or {}).get('landing_page_url')
+            authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
+            out.append({'provider':'openalex','provider_id':pid,'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else pid),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'provider_status':{'is_retracted':w.get('is_retracted'),'is_pulled':w.get('is_pulled'),'pull_notice_works':w.get('pull_notice_works') or [],'updated_date':w.get('updated_date')},'raw':w})
+        if key:
+            next_cursor=meta.get('next_cursor') if isinstance(meta,dict) else None
+            if next_cursor:
+                params['cursor']=next_cursor
+            elif not results:
+                complete=True
+                break
+            else:
+                error='OpenAlex cursor returned no continuation before an empty terminal page'
+                break
+        else:
+            if isinstance(total,int) and len(out)>=total:
+                complete=True
+                break
+            next_page=page_no+1
+            if page_no*limit>=10000:
+                error='OpenAlex basic paging limit reached at 10,000 results; cursor paging requires an API key'
+                break
+            params['page']=next_page
+    if not complete and not error:
+        error=f'max_pages={max_pages} reached; continuation remains'
+    completion={'total_results':total,'returned_count':len(out),'provider_complete':True if complete else False,
+      'pages_exhausted':complete,'truncated':not complete,'next_cursor':next_cursor if key else None,
+      'next_page':next_page,'pages':page_receipts,'completeness_basis':'DOCUMENTED_TERMINAL' if complete else 'INCOMPLETE_OR_UNKNOWN','error_reason':error}
     return (out,completion) if return_meta else out
-def crossref(query,limit,timeout,db_path=None,return_meta=False):
-    if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
-    params={'query.bibliographic':query,'rows':limit,'select':'DOI,title,author,published,URL,type,container-title,update-to,updated-by,relation,created,deposited,indexed'}
+
+def crossref(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
+    """Retrieve Crossref cursor pages with a bounded request budget."""
+    if not 1 <= limit <= 1000: raise ValueError('limit must be between 1 and 1000')
+    if not 1 <= max_pages <= 100: raise ValueError('max_pages must be between 1 and 100')
+    params={'query.bibliographic':query,'rows':limit,'select':'DOI,title,author,published,URL,type,container-title,update-to,updated-by,relation,created,deposited,indexed','cursor':'*'}
     mailto=os.getenv('CROSSREF_MAILTO')
     if mailto: params['mailto']=mailto
-    data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='crossref')
-    out=[]
-    for w in data.get('message',{}).get('items',[]):
-        doi=normalize_doi(w.get('DOI'))
-        date=w.get('published',{}).get('date-parts',[[None]])[0]
-        year=str(date[0]) if date and date[0] else ''
-        authors=', '.join(' '.join(filter(None,[a.get('given'),a.get('family')])) for a in w.get('author',[])[:8])
-        title=(w.get('title') or ['Untitled'])[0]
-        out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'provider_status':{'update_to':w.get('update-to') or [],'updated_by':w.get('updated-by') or [],'relation':w.get('relation') or {},'deposited':w.get('deposited') or {},'indexed':w.get('indexed') or {}},'raw':w})
-    message=data.get('message') or {}
-    total=message.get('total-results') if isinstance(message,dict) else None
-    completion={'total_results':total,'returned_count':len(out),'provider_complete':(len(out)>=total if isinstance(total,int) else None),'pages_exhausted':(len(out)>=total if isinstance(total,int) else False),'next_cursor':None,'completeness_basis':'PROVIDER_COUNT' if isinstance(total,int) and len(out)>=total else 'INCOMPLETE_OR_UNKNOWN'}
+    out=[]; seen=set(); page_receipts=[]; total=None; next_cursor=None
+    complete=False; error=''
+    for page_no in range(1,max_pages+1):
+        try:
+            data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='crossref')
+        except Exception as exc:
+            error=type(exc).__name__+': '+str(exc)[:300]
+            if not page_receipts: raise
+            break
+        message=data.get('message') or {}
+        items=message.get('items',[])
+        if isinstance(message.get('total-results'),int): total=message['total-results']
+        page_receipts.append({'page':page_no,'returned_count':len(items)})
+        for w in items:
+            doi=normalize_doi(w.get('DOI'))
+            pid=doi or w.get('URL','')
+            if pid and pid in seen: continue
+            if pid: seen.add(pid)
+            date=w.get('published',{}).get('date-parts',[[None]])[0]
+            year=str(date[0]) if date and date[0] else ''
+            authors=', '.join(' '.join(filter(None,[a.get('given'),a.get('family')])) for a in w.get('author',[])[:8])
+            title=(w.get('title') or ['Untitled'])[0]
+            out.append({'provider':'crossref','provider_id':pid,'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'provider_status':{'update_to':w.get('update-to') or [],'updated_by':w.get('updated-by') or [],'relation':w.get('relation') or {},'deposited':w.get('deposited') or {},'indexed':w.get('indexed') or {}},'raw':w})
+        next_cursor=message.get('next-cursor')
+        if len(items)<limit or not next_cursor:
+            complete=True
+            break
+        params['cursor']=next_cursor
+    if not complete and not error:
+        error=f'max_pages={max_pages} reached; Crossref cursor remains'
+    completion={'total_results':total,'returned_count':len(out),'provider_complete':True if complete else False,
+      'pages_exhausted':complete,'truncated':not complete,'next_cursor':next_cursor if not complete else None,
+      'pages':page_receipts,'completeness_basis':'DOCUMENTED_TERMINAL' if complete else 'INCOMPLETE_OR_UNKNOWN','error_reason':error}
     return (out,completion) if return_meta else out
+
 def canonical_fingerprint(item):
     doi=normalize_doi(item.get('doi')) or ''
     if doi:
@@ -199,12 +262,12 @@ def run(a):
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:
-            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True)
+            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=a.max_pages) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=a.max_pages)
             fetched=len(items)
             if completion['provider_complete'] is not True:
                 total=completion['total_results']
                 error=(f"Incomplete provider coverage: returned {fetched} of {total} records" if isinstance(total,int) else "Provider total-result count unavailable; pagination completeness unverified")
-                error += "; only the first bounded page is currently retrieved"
+                error += "; bounded pagination stopped before documented terminal state: "+str(completion.get("error_reason") or "unknown")
                 status='PARTIAL'
             with connect(a.db) as con:
                 for item in items:
@@ -225,7 +288,7 @@ def run(a):
             error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
-        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error})
+        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})
         total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     if a.session:
@@ -328,12 +391,13 @@ def reject_candidate(a):
     print(json.dumps({'status':'REJECTED','candidate_id':a.candidate_id},ensure_ascii=False))
 def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(required=True)
-    q=s.add_parser('discover'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--query',required=True); q.add_argument('--provider',choices=['openalex','crossref','all'],default='all'); q.add_argument('--limit',type=int,default=10); q.add_argument('--timeout',type=int,default=20); q.add_argument('--session'); q.add_argument('--query-id'); q.set_defaults(func=run)
+    q=s.add_parser('discover'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--query',required=True); q.add_argument('--provider',choices=['openalex','crossref','all'],default='all'); q.add_argument('--limit',type=int,default=10); q.add_argument('--max-pages',type=int,default=5); q.add_argument('--timeout',type=int,default=20); q.add_argument('--session'); q.add_argument('--query-id'); q.set_defaults(func=run)
     q=s.add_parser('list'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--status',choices=['PENDING','ACCEPTED','REJECTED','DUPLICATE'],default='PENDING'); q.add_argument('--limit',type=int,default=20); q.set_defaults(func=list_candidates)
     q=s.add_parser('accept'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--candidate-id',required=True); q.set_defaults(func=accept_candidate)
     q=s.add_parser('reject'); q.add_argument('--db',default='data/auren.sqlite'); q.add_argument('--candidate-id',required=True); q.set_defaults(func=reject_candidate)
     a=p.parse_args()
     if hasattr(a,'limit') and not 1<=a.limit<=25: p.error('--limit must be between 1 and 25')
+    if hasattr(a,'max_pages') and not 1<=a.max_pages<=100: p.error('--max-pages must be between 1 and 100')
     if hasattr(a,'timeout') and not 3<=a.timeout<=60: p.error('--timeout must be between 3 and 60 seconds')
     a.func(a)
 if __name__=='__main__': main()

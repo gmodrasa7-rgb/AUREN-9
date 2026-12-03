@@ -51,7 +51,8 @@ class AdaptiveResearchTests(unittest.TestCase):
    q=self.run_cli(db,'add-query','--session',sid,'--query','shared study','--provider','all')
    args=SimpleNamespace(db=str(db),provider='all',session=sid,query_id=q['query_id'],query='shared study',limit=5,timeout=5)
    output=io.StringIO()
-   with patch.object(discovery,'openalex',return_value=[item]), patch.object(discovery,'crossref',return_value=[dict(item,provider='crossref',provider_id='10.5555/shared')]), patch.object(discovery.time,'sleep'), contextlib.redirect_stdout(output):
+   complete={'total_results':1,'returned_count':1,'provider_complete':True,'pages_exhausted':True,'next_cursor':None,'completeness_basis':'PROVIDER_COUNT'}
+   with patch.object(discovery,'openalex',return_value=([item],complete)), patch.object(discovery,'crossref',return_value=([dict(item,provider='crossref',provider_id='10.5555/shared')],complete)), patch.object(discovery.time,'sleep'), contextlib.redirect_stdout(output):
     discovery.run(args)
    payload=json.loads(output.getvalue())
    self.assertEqual(payload['session_totals']['fetched'],2)

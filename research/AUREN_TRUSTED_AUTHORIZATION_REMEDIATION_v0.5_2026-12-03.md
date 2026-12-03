@@ -155,3 +155,15 @@ Latest commits:
 - test harness assertion update: `450b6ef61bf3bcae31faead8a08168bcba298157`
 
 CI for the latest model/test commits has not yet been observed at report time. Until the exact head's workflow completes and logs are inspected, these latest changes remain CI PENDING. The earlier run #408 validates the prior cache-expiry correction only, not this newer 16-scenario revision.
+
+
+## 10. CI evidence for 16-scenario model and preserved failure
+
+The first run after adding the expected tombstone-GC counterexample failed:
+- Run #428, ID `47001175255`, head `d62850ca92a09a6131a225515a7daedc41aa7a34`: FAILURE.
+- Cause confirmed in logs: the test harness still asserted the old `tests=15/15 PASS` string, while the model correctly emitted `tests=16/16 PASS; expected_counterexamples=1`. The new counterexample was reproduced; the harness expectation had not yet been updated.
+- Corrective commit: `450b6ef61bf3bcae31faead8a08168bcba298157`, which now asserts both the 16/16 count and the exact `EXPECTED_COUNTEREXAMPLE` label.
+- Run #430, ID `47001180228`, exact head `450b6ef61bf3bcae31faead8a08168bcba298157`: SUCCESS. Inspected job: unit tests and Python compilation both succeeded.
+- Run #434, ID `47001205013`, exact head `9d300298d70ec0100aa1346d1b091d07d0ef97d1` (report-only follow-up): SUCCESS. Inspected job: unit tests and Python compilation both succeeded.
+
+The failure #428 is preserved as a test-harness synchronization defect, not deleted or reclassified as success. The correction validates that the synthetic model detects a duplicate-effect path after both durable tombstones are removed and a replacement worker receives a newer fence. It does not prove a real provider behaves identically; that remains a provider contract/integration question.

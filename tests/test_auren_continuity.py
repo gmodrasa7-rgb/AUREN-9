@@ -55,6 +55,20 @@ class ContinuityAdapterTests(unittest.TestCase):
         self.assertIn("mem_active", ids)
         self.assertNotIn("mem_old", ids)
 
+    def test_revision_supersedes_old_memory_atomically(self):
+        args = type("Args", (), {"db":self.db,"old_id":"mem_active",
+            "memory_type":"SEMANTIC","title":"Updated continuity","body":"replacement memory content",
+            "scope":"PROJECT:AUREN","reason":"corrected by newer evidence"})()
+        auren_continuity.revise_memory(args)
+        con = sqlite3.connect(self.db)
+        old_status = con.execute("SELECT status FROM memory_items WHERE memory_id='mem_active'").fetchone()[0]
+        event = con.execute("SELECT after_json FROM change_events WHERE action='MEMORY_REVISED'").fetchone()[0]
+        con.close()
+        self.assertEqual(old_status, "SUPERSEDED")
+        relation = json.loads(event)
+        self.assertEqual(relation["supersedes_memory_id"], "mem_active")
+        self.assertTrue(relation["new_memory_id"].startswith("mem_"))
+
     def test_event_failure_rolls_back_task_write(self):
         con = sqlite3.connect(self.db)
         con.execute("""CREATE TRIGGER fail_continuity_event BEFORE INSERT ON change_events

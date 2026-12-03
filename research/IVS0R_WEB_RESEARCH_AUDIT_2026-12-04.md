@@ -170,3 +170,51 @@ MODIFY: branch-level validator and conservative provider-completion accounting.
 KEEP: append-only evidence ledger, pending candidate queue, human adjudication, negative-result preservation, no automatic promotion.
 HOLD: main integration, production migration, general web crawling, claims of saturation or measured quality gains.
 KILL: unconditional success marking based only on successful first-page retrieval.
+
+## 13. Follow-up execution: bounded pagination (2026-12-04)
+
+Research re-check:
+- OpenAlex official paging documentation: https://help.openalex.org/api/paging/
+- Basic paging supports per_page up to 100 and only the first 10,000 results.
+- Cursor paging requires a free API key after the first cursor page.
+- OpenAlex documents the terminal condition as next_cursor=null with an empty results array; it warns against using cursor paging to bulk-download the entire dataset.
+- Crossref official REST API guidance: https://www.crossref.org/documentation/retrieve-metadata/rest-api/tips-for-using-the-crossref-rest-api/ and https://api.crossref.org/swagger-ui/index.html
+- Crossref rows may be up to 1,000; cursor paging begins with cursor=* and continues with next-cursor; a short page is the documented terminal condition; cursors expire after five minutes; 429 responses require backoff.
+
+Implemented on this branch:
+- tools/auren_discovery.py now retrieves multiple OpenAlex basic pages when no API key is configured, bounded by --max-pages (default 5); it stops at provider total, page budget, or the documented 10,000-result basic-paging boundary.
+- When OPENALEX_API_KEY is configured, code uses OpenAlex cursor paging and conservatively requires the documented empty terminal page before marking provider complete.
+- Crossref now uses cursor paging and stops on a short page or missing continuation cursor.
+- Page counts, returned counts, next page/cursor, and terminal/partial reason are exposed in the run summary.
+- If a later page fails after earlier pages were retrieved, collected pages are returned as PARTIAL rather than discarded as a false success.
+- Crossref cursor responses are excluded from persistent HTTP cache because replaying cached responses can hand the caller an expired cursor.
+- --max-pages is validated between 1 and 100. Provider page size remains bounded by API limits.
+
+Adversarial tests added:
+- OpenAlex page 1 to page 2 until provider count is exhausted.
+- OpenAlex max-page budget yields PARTIAL with next-page continuation.
+- Crossref cursor handoff and short terminal page.
+- Crossref max-page budget yields PARTIAL with next cursor.
+- Crossref cursor responses bypass persistent cache.
+- First-page provider exception produces a structured FAILED summary instead of UnboundLocalError.
+
+Observed CI failure and recovery:
+- GitHub Actions run #486 / ID 47220149707 on code before the two corrective commits: 57 tests ran; 3 errors.
+- Two test_adaptive_research errors: a first-page provider exception left completion undefined while constructing the run summary. Fixed by initializing an empty completion record before the provider call.
+- One new Crossref fixture error: a Python f-string referenced an undefined i. Fixed the fixture to use a literal DOI.
+- The cache-expiry test was added after that failed run.
+- These failures are preserved; they are not reported as a green validation.
+- Latest code/test head at the time of this update: 39f362a1560ded3c6cd95718e896128a8008f40b.
+- Exact-head CI for this latest commit has NOT yet been observed. Do not claim pagination change is CI-validated until a workflow run on this exact SHA succeeds.
+
+Still HOLD:
+- Durable automatic resume/checkpoint storage after process/device interruption. Crossref cursor expiry makes naive long-term resume unsafe; resume needs an expiry-aware checkpoint and a safe restart/reconciliation strategy.
+- AUREN receipt-validator integration into the SQLite query/session ledger. Current pagination metadata is exposed in discovery summary but is not yet stored as a complete append-only per-page receipt record.
+- OpenAlex cursor paging beyond 10,000 requires a configured free API key; no key was created or transmitted.
+- Live provider integration tests, broad web-search/browser ingestion, and a human-labelled quality benchmark.
+- No production DB migration, main merge, automatic candidate promotion, or private-data transfer.
+
+IVS-0R decision:
+- MODIFY: bounded multi-page provider retrieval and conservative terminal-state handling.
+- KEEP: incomplete/failed retrieval remains PARTIAL/FAILED; cached Crossref cursor tokens are not replayed.
+- HOLD: durable resume, append-only SQLite receipt integration, live provider test, benchmark, PR base/schema reconciliation, and main merge.

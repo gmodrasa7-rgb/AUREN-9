@@ -34,3 +34,13 @@ Snapshots store SHA-256 and byte length, not copyrighted full text. Keep permitt
 - Unit tests cover schema creation, append-only protection, and no automatic retraction promotion.
 - No live provider status check, full-text fetch, search saturation proof, or scientific quality score is claimed.
 - Existing adaptive search session functionality remains the preferred base; do not recreate it.
+
+
+## Provider reliability controls (schema v7)
+
+- Provider JSON GET responses are cached in SQLite for six hours by default (environment variable AUREN_PROVIDER_CACHE_TTL, in seconds). Cache keys are SHA-256 of the exact request URL; stored display URLs redact API keys and tokens.
+- SQLite BEGIN IMMEDIATE reservations coordinate a conservative single in-flight request per provider across local processes, with provider-specific minimum intervals. This is local-database coordination, not a distributed lock across separate devices or databases.
+- Crossref uses a conservative 1 request/second public interval or 0.34 seconds with CROSSREF_MAILTO; OpenAlex uses 0.1 seconds without a key or 1/30 seconds with a key. These are ceilings chosen below documented provider limits, not a guarantee against provider-side policy changes.
+- Retry-After and bounded exponential retry remain active. Cache failures do not silently return expired data.
+- On candidate acceptance, explicit OpenAlex/Crossref update metadata is copied into source_status_checks as a pending observation. OpenAlex is_pulled=true alone maps to UNKNOWN, never automatically to RETRACTED. Crossref retraction/correction relations are recorded for human review.
+- schema.sql applies schema v7 additively. Existing local databases still require backup, migration, PRAGMA integrity_check, and PRAGMA foreign_key_check.

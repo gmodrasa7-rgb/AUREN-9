@@ -64,8 +64,9 @@ Correction:
 
 Validation:
 - GitHub accepted the update and returned commit `0d4dce17b66d8fa41c93c921487d9f189302b611`.
-- The post-change CI run has not yet been observed at report time. The previous #370 SUCCESS is for the parent commit, not this correction.
-- Therefore the new code correction is committed but CI validation is PENDING. Do not report 15/15 for the updated file until the new head's workflow completes and its steps are inspected.
+- Post-correction GitHub Actions run #408 (`47000918684`) completed SUCCESS for exact commit `0d4dce17b66d8fa41c93c921487d9f189302b611`.
+- Inspected job `test`: `Run unit tests` SUCCESS; log shows `test_committed_research_model_scenarios` PASS and the suite reports `Ran 9 tests ... OK`. That unittest imports the exact committed model file and asserts its internal runner prints `tests=15/15 PASS`. `Compile Python tools` SUCCESS.
+- Therefore the updated response-cache expiry scenario is CI-executed. This validates the synthetic model/test only, not any real provider or distributed guarantee.
 
 ## 4. TLA+ status and tool acquisition
 
@@ -132,3 +133,8 @@ A production design must not claim a stronger guarantee than its sink/provider c
 - Strict provider-side revocation, global closure, exactly-once external effects and production safety: NOT PROVEN.
 - PR #36 remains OPEN / DRAFT / UNMERGED.
 - No main, production, runtime, DB, schema, provider, credentials, permissions or automation changes.
+
+
+## 8. Post-correction CI evidence addendum
+
+The model correction commit `0d4dce17b66d8fa41c93c921487d9f189302b611` was tested by GitHub Actions run #408 (`47000918684`). The run completed SUCCESS. The `test` job's unit-test and Python compilation steps both succeeded. The log confirms the committed-model integration unittest passed and the suite completed 9 tests with OK. The integration test asserts the research model runner's 15 internal scenarios report 15/15 PASS. The earlier #370 run remains evidence for its own earlier head only.

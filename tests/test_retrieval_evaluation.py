@@ -15,6 +15,24 @@ class RetrievalEvaluationTests(unittest.TestCase):
   result=ev.score({'gold_relevant':[],'retrieved':['a'],'gold_contradictions':[]},5)
   self.assertIsNone(result['recall_at_k'])
   self.assertIsNone(result['contradiction_recall'])
+ def test_independence_citation_and_claim_metrics(self):
+  case={'query_id':'q2','gold_relevant':['a','b'],'retrieved':['a','a','b'],
+        'source_cluster_by_id':{'a':'study-1','b':'study-1'},
+        'gold_citation_pairs':[{'claim_id':'c1','source_id':'a'},{'claim_id':'c2','source_id':'b'}],
+        'retrieved_citation_pairs':[{'claim_id':'c1','source_id':'a'}],
+        'gold_claim_labels':{'c1':'SUPPORTED','c2':'CONTRADICTED'},
+        'predicted_claim_labels':{'c1':'SUPPORTED','c2':'SUPPORTED'}}
+  result=ev.score(case,3)
+  self.assertEqual(result['retrieved_unique_count'],2)
+  self.assertAlmostEqual(result['source_independence_ratio'],0.5)
+  self.assertEqual(result['citation_precision'],1.0)
+  self.assertEqual(result['citation_recall'],0.5)
+  self.assertEqual(result['claim_label_accuracy'],0.5)
+ def test_unlabelled_evidence_metrics_are_null(self):
+  result=ev.score({'retrieved':['a']},5)
+  self.assertIsNone(result['source_independence_ratio'])
+  self.assertIsNone(result['citation_precision'])
+  self.assertIsNone(result['claim_label_accuracy'])
  def test_empty_cases(self):
   result=ev.evaluate([],10)
   self.assertEqual(result['case_count'],0)

@@ -1,4 +1,4 @@
-import json, subprocess, sys, tempfile, unittest
+import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 TOOL=ROOT/'tools'/'auren_research.py'
@@ -60,6 +60,31 @@ class AdaptiveResearchTests(unittest.TestCase):
    report=self.run_cli(db,'report','--session',sid)
    self.assertEqual(report['results']['total'],1)
    self.assertEqual(report['queries']['executed'],1)
+
+
+ def test_unexhausted_provider_counts_mark_session_partial(self):
+  import contextlib, importlib.util, io
+  from types import SimpleNamespace
+  from unittest.mock import patch
+  spec=importlib.util.spec_from_file_location('auren_discovery_partial',ROOT/'tools'/'auren_discovery.py')
+  discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
+  item={'provider':'openalex','provider_id':'W123','doi':'10.5555/shared','title':'Shared study','url':'https://doi.org/10.5555/shared','year':'2025','authors':'A Author','abstract':'Abstract','raw':{'id':'W123'}}
+  partial={'total_results':200,'returned_count':1,'provider_complete':False,'pages_exhausted':False,'next_cursor':None,'completeness_basis':'INCOMPLETE_OR_UNKNOWN'}
+  with tempfile.TemporaryDirectory() as d:
+   db=Path(d)/'a.sqlite'
+   sid=self.run_cli(db,'create','--question','Partial provider coverage')['session_id']
+   q=self.run_cli(db,'add-query','--session',sid,'--query','partial provider coverage','--provider','all')
+   args=SimpleNamespace(db=str(db),provider='all',session=sid,query_id=q['query_id'],query='partial provider coverage',limit=5,timeout=5)
+   output=io.StringIO()
+   with patch.object(discovery,'openalex',return_value=([item],partial)), patch.object(discovery,'crossref',return_value=([dict(item,provider='crossref')],partial)), patch.object(discovery.time,'sleep'), contextlib.redirect_stdout(output):
+    discovery.run(args)
+   payload=json.loads(output.getvalue())
+   self.assertEqual([x['status'] for x in payload['runs']],['PARTIAL','PARTIAL'])
+   with sqlite3.connect(db) as con:
+    status=con.execute('SELECT status FROM research_queries WHERE query_id=?',(q['query_id'],)).fetchone()[0]
+    ingestion={x[0] for x in con.execute('SELECT status FROM ingestion_runs')}
+   self.assertEqual(status,'PARTIAL')
+   self.assertEqual(ingestion,{'PARTIAL'})
 
 
  def test_duplicate_query_guard_only_collapses_exact_normalized_same_role_provider(self):

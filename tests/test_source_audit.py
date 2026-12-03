@@ -27,6 +27,8 @@ class SourceAuditTests(unittest.TestCase):
   self.assertEqual(self.db.execute("SELECT reviewer_decision FROM source_status_checks WHERE check_id='c1'").fetchone()[0],'PENDING')
   with self.assertRaises(sqlite3.IntegrityError): self.db.execute("UPDATE source_status_checks SET observed_status='ACTIVE' WHERE check_id='c1'")
   with self.assertRaises(sqlite3.IntegrityError): self.db.execute("UPDATE source_status_checks SET check_id='c2' WHERE check_id='c1'")
-  self.db.execute("UPDATE source_status_checks SET reviewer_decision='REJECTED' WHERE check_id='c1'")
+  self.db.execute("UPDATE source_status_checks SET reviewer_decision='REJECTED',reviewed_at='2026-12-03T00:00:00Z' WHERE check_id='c1'")
   self.assertEqual(self.db.execute("SELECT reviewer_decision FROM source_status_checks WHERE check_id='c1'").fetchone()[0],'REJECTED')
+  with self.assertRaises(sqlite3.IntegrityError):
+   self.db.execute("UPDATE source_status_checks SET reviewer_decision='ACCEPTED',reviewed_at='2026-12-03T00:01:00Z' WHERE check_id='c1'")
 if __name__=='__main__': unittest.main()

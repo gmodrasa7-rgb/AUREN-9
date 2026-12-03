@@ -60,6 +60,14 @@ class Provider:
 
     def commit(self, req: Request) -> Receipt:
         key_id = (req.scope, req.principal, req.idem_key)
+        # 0. Fast-path replay is still bound to the original operation and payload.
+        cached = self.response_cache.get(key_id)
+        if cached is not None:
+            if cached.op_id != req.op_id or cached.payload_hash != req.payload_hash:
+                raise Reject("idempotency key rebound to different operation or payload")
+            self._same_identity(cached, req)
+            return cached
+
         # 1. Resolve an already committed operation before checking a new fence.
         # This is a receipt replay only; it cannot create another effect.
         op_key = (req.scope, req.op_id)

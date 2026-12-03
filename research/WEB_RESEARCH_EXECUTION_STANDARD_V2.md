@@ -143,7 +143,7 @@ Detect repeated identical queries and reuse valid cached responses within the de
 
 ## 11. Required adversarial test cases
 
-A future automated receipt validator must reject or downgrade:
+The standalone validator `tools/auren_receipt.py` now rejects or downgrades the implemented cases below; cases not listed in its test suite remain future work:
 
 1. HTTP 200 with provider incomplete_results=true.
 2. Empty first page with a next cursor present.
@@ -151,7 +151,7 @@ A future automated receipt validator must reject or downgrade:
 4. Timeout after page 1 of multiple pages.
 5. A query marked SUCCEEDED with no execution timestamp.
 6. A claim marked SUPPORTED with no evidence link or locator.
-7. Two syndicated URLs incorrectly counted as independent sources.
+7. Two syndicated URLs incorrectly counted as independent sources (when an independence assertion is explicitly supplied, the validator requires reviewed cluster IDs and rejects one shared cluster).
 8. A correction/retraction notice attributed to the wrong target record.
 9. A recent webpage date mistaken for the original publication date.
 10. A prior CI success attributed to a later untested commit.
@@ -165,7 +165,7 @@ Implemented in the current research branch (subject to its own CI and review): q
 Still not implemented or not proven:
 - a unified receipt validator enforcing the state rules above;
 - general web-search/browser provider ingestion into AUREN;
-- complete cursor paging for all relevant provider endpoints;
+- complete cursor/offset paging and resume for all relevant provider endpoints;
 - automated claim-to-source entailment validation;
 - a human-labelled, independently reviewed gold benchmark;
 - source-independence labels at scale;
@@ -173,4 +173,4 @@ Still not implemented or not proven:
 - distributed coordination across devices;
 - measured recall/precision and operational gains on representative user tasks.
 
-Do not describe these as solved until code, tests, and a reproducible run prove them. The next safe implementation unit is a standalone receipt schema + validator + adversarial tests, followed by integration with the existing session ledger. No schema migration or automatic claim promotion is required for that step.
+Do not describe these as solved until code, tests, and a reproducible run prove them. The standalone validator is a first implementation unit; the next safe unit is to integrate validated receipts with the existing session ledger and implement provider pagination with resume. No schema migration or automatic claim promotion is required for that step.

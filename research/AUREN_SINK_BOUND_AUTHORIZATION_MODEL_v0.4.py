@@ -43,6 +43,7 @@ class Provider:
         self.min_epoch: Dict[str, int] = {}
         self.fence: Dict[str, int] = {}
         self.key_index: Dict[Tuple[str, str, str], Tuple[str, str, Receipt]] = {}
+        self.response_cache: Dict[Tuple[str, str, str], Receipt] = {}
         self.operation_ledger: Dict[Tuple[str, str], Tuple[str, Receipt]] = {}
         self.effects: Dict[Tuple[str, str], list] = {}
 
@@ -53,12 +54,12 @@ class Provider:
         self.min_epoch[scope] = epoch
 
     def expire_idempotency_cache(self, scope, principal, key):
-        # Cache expiry does not erase the durable operation tombstone or key binding.
-        # The response cache expires; durable key binding remains.
-        # A repeated key can only resolve to its original operation tombstone.
-        pass
+        # Expire only the disposable response cache. Durable operation and key
+        # tombstones remain authoritative for late retries.
+        self.response_cache.pop((scope, principal, key), None)
 
     def commit(self, req: Request) -> Receipt:
+        key_id = (req.scope, req.principal, req.idem_key)
         # 1. Resolve an already committed operation before checking a new fence.
         # This is a receipt replay only; it cannot create another effect.
         op_key = (req.scope, req.op_id)
@@ -68,16 +69,17 @@ class Provider:
             if prior_hash != req.payload_hash:
                 raise Reject("operation ID reused with different payload")
             self._same_identity(prior_receipt, req)
+            self.response_cache[key_id] = prior_receipt
             return prior_receipt
 
         # 2. Enforce key binding even if the response cache has expired.
-        key_id = (req.scope, req.principal, req.idem_key)
         prior_key = self.key_index.get(key_id)
         if prior_key is not None:
             prior_op_id, prior_hash, prior_receipt = prior_key
             if prior_op_id != req.op_id or prior_hash != req.payload_hash:
                 raise Reject("idempotency key rebound to different operation or payload")
             self._same_identity(prior_receipt, req)
+            self.response_cache[key_id] = prior_receipt
             return prior_receipt
 
         # 3. All checks below are atomic with the protected effect commit.
@@ -100,6 +102,7 @@ class Provider:
         self.effects.setdefault(seq_key, []).append((req.op_id, req.payload_hash))
         self.operation_ledger[op_key] = (req.payload_hash, receipt)
         self.key_index[key_id] = (req.op_id, req.payload_hash, receipt)
+        self.response_cache[key_id] = receipt
         self.fence[fence_key] = req.worker_fence
         return receipt
 
@@ -256,8 +259,14 @@ def run_tests():
 
     def expired_response_cache_does_not_duplicate_effect():
         p=Provider(); c=Controller(p); r=mk(c); first=c.dispatch(r)
+        key_id=(r.scope,r.principal,r.idem_key)
+        assert key_id in p.response_cache
         p.expire_idempotency_cache(r.scope,r.principal,r.idem_key)
+        assert key_id not in p.response_cache
+        assert (r.scope,r.op_id) in p.operation_ledger
+        assert key_id in p.key_index
         assert p.commit(r) == first
+        assert key_id in p.response_cache
         assert len(p.effects[("scope1","r1")]) == 1
 
     def lost_response_reconciles_without_repeating_effect():

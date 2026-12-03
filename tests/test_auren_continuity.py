@@ -1,0 +1,81 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools import auren_continuity
+
+SCHEMA = Path(__file__).resolve().parents[1] / "database" / "schema.sql"
+
+class ContinuityAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "test.sqlite")
+        con = sqlite3.connect(self.db)
+        con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        con.execute("INSERT INTO memory_items(memory_id,memory_type,title,body,status,scope) VALUES(?,?,?,?,?,?)",
+                    ("mem_active", "SEMANTIC", "AUREN continuity", "checkpoint retrieval active", "ACTIVE", "PROJECT:AUREN"))
+        con.execute("INSERT INTO memory_items(memory_id,memory_type,title,body,status,scope) VALUES(?,?,?,?,?,?)",
+                    ("mem_old", "SEMANTIC", "Old checkpoint", "checkpoint retrieval obsolete", "SUPERSEDED", "PROJECT:AUREN"))
+        con.commit()
+        con.close()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def record(self):
+        return {"task_id":"task-1","title":"AUREN memory continuity","status":"RUNNING",
+                "objective":"Resume from exact state","next_action":"Run the continuity tests",
+                "source_revision":"abc123","acceptance_criteria":["checkpoint is recoverable"],
+                "completed":["read schema v3"],"failed":[],"decisions":[],"unresolved":[],"blockers":[]}
+
+    def test_save_and_resume_checkpoint(self):
+        args = type("Args", (), {"db":self.db,"record_json":json.dumps(self.record())})()
+        auren_continuity.save_checkpoint(args)
+        con = sqlite3.connect(self.db)
+        task = con.execute("SELECT status,checkpoint,next_action FROM tasks WHERE task_id='task-1'").fetchone()
+        events = con.execute("SELECT COUNT(*) FROM change_events WHERE entity_type='task' AND entity_id='task-1'").fetchone()[0]
+        con.close()
+        self.assertEqual(task[0], "RUNNING")
+        self.assertEqual(json.loads(task[1])["source_revision"], "abc123")
+        self.assertEqual(task[2], "Run the continuity tests")
+        self.assertEqual(events, 1)
+
+    def test_resume_excludes_superseded_memory(self):
+        args = type("Args", (), {"db":self.db,"record_json":json.dumps(self.record())})()
+        auren_continuity.save_checkpoint(args)
+        captured = []
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            auren_continuity.resume(type("Args", (), {"db":self.db,"task_id":"task-1","query":"checkpoint","limit":10})())
+        result = json.loads(out.getvalue())
+        ids = [m["memory_id"] for m in result["retrieved_active_memories"]]
+        self.assertIn("mem_active", ids)
+        self.assertNotIn("mem_old", ids)
+
+    def test_event_failure_rolls_back_task_write(self):
+        con = sqlite3.connect(self.db)
+        con.execute("""CREATE TRIGGER fail_continuity_event BEFORE INSERT ON change_events
+                       WHEN NEW.entity_type='task' BEGIN SELECT RAISE(ABORT,'injected event failure'); END""")
+        con.commit()
+        con.close()
+        args = type("Args", (), {"db":self.db,"record_json":json.dumps(self.record())})()
+        with self.assertRaises(sqlite3.IntegrityError):
+            auren_continuity.save_checkpoint(args)
+        con = sqlite3.connect(self.db)
+        count = con.execute("SELECT COUNT(*) FROM tasks WHERE task_id='task-1'").fetchone()[0]
+        con.close()
+        self.assertEqual(count, 0)
+
+    def test_unknown_schema_history_fails_closed(self):
+        con = sqlite3.connect(self.db)
+        con.execute("INSERT INTO schema_migrations(version,description) VALUES(4,'unexpected')")
+        con.commit()
+        with self.assertRaises(RuntimeError):
+            auren_continuity.require_v3(con)
+        con.close()
+
+if __name__ == "__main__":
+    unittest.main()

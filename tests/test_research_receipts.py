@@ -52,7 +52,7 @@ class IVS0RReceiptGateTests(unittest.TestCase):
         self.assertTrue(validate_document({"claims": [claim]})["valid"])
     def test_retraction_target_claim_requires_locator_and_direction(self):
         claim = {"claim_id": "c1", "text": "paper retracted", "status": "REFUTED",
-                 "evidence": [{"source_id": "notice", "direction": "REFUTES", "locator": ""}]}
+                 "evidence": [{"source_id": "notice", "direction": "CONTRADICTS", "locator": ""}]}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])
 
     def test_published_date_and_retrieval_date_are_not_conflated(self):

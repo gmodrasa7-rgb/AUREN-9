@@ -7,7 +7,7 @@ from pathlib import Path
 
 QUERY_STATES = {"PLANNED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "NOT_RUN", "BLOCKED"}
 CLAIM_STATES = {"SUPPORTED", "REFUTED", "MIXED", "UNRESOLVED"}
-DIRECTIONS = {"SUPPORTS", "REFUTES", "QUALIFIES"}
+DIRECTIONS = {"SUPPORTS", "CONTRADICTS", "QUALIFIES"}
 
 
 def _nonempty(value):
@@ -118,10 +118,10 @@ def validate_claim(item, index=0):
             errors.append(f"{prefix}: evidence[{j}] missing precise locator")
     if status == "SUPPORTED" and "SUPPORTS" not in directions:
         errors.append(f"{prefix}: SUPPORTED requires directly linked SUPPORTS evidence")
-    if status == "REFUTED" and "REFUTES" not in directions:
-        errors.append(f"{prefix}: REFUTED requires directly linked REFUTES evidence")
-    if status == "MIXED" and not {"SUPPORTS", "REFUTES"}.issubset(directions):
-        errors.append(f"{prefix}: MIXED requires both SUPPORTS and REFUTES evidence")
+    if status == "REFUTED" and "CONTRADICTS" not in directions:
+        errors.append(f"{prefix}: REFUTED requires directly linked CONTRADICTS evidence")
+    if status == "MIXED" and not {"SUPPORTS", "CONTRADICTS"}.issubset(directions):
+        errors.append(f"{prefix}: MIXED requires both SUPPORTS and CONTRADICTS evidence")
     if item.get("independence_asserted") is True:
         clusters = [ev.get("independence_cluster_id") for ev in evidence if isinstance(ev, dict)]
         if len(clusters) != len(evidence) or any(not _nonempty(x) for x in clusters):

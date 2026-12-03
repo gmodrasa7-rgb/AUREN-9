@@ -1,23 +1,24 @@
 name: AUREN-9 tests
 on:
   push:
-    branches: [main]
+    branches: [main, feature/web-research-reliability-v1-20261203]
   pull_request:
-    branches: [main]
+    branches: [main, feature/adaptive-research-engine-v1-20261117]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_research.py
+        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_research.py tools/auren_source_audit.py tools/auren_eval.py tools/auren_receipt.py

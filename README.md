@@ -3,10 +3,15 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v5: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
+- SQLite schema v7: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
-- Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
+- Bounded metadata discovery from OpenAlex and Crossref; provider total counts are checked and incomplete/unknown single-page coverage is recorded PARTIAL; new records remain PENDING.
 - Adaptive research-session ledger (schema v4) with append-only query-resolution ledger (schema v5): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
+- Source audit ledger (schema v6): append-only source lineage, SHA-256 metadata snapshots, and human-reviewed correction/retraction observations.
+- Discovery includes OpenAlex pulled works in search and distinguishes retraction from withdrawal/removal; Crossref notice→original DOI direction is preserved. Candidate acceptance creates pending status observations without auto-changing canonical source status.
+- Retrieval evaluation utility: `python tools/auren_eval.py` calculates retrieval, contradiction, source-independence, citation-support, and benchmark claim-label metrics when their corresponding human labels exist.
+- IVS-0R receipt gate: `python tools/auren_receipt.py --input receipt.json` validates query completion states and claim-evidence links/locators; independence assertions require reviewed source-cluster IDs.
+- Bounded exponential retry/backoff, persistent six-hour SQLite response cache, and cross-process provider request pacing for OpenAlex/Crossref.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
@@ -38,6 +43,23 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - Use the [web-first research strategy](research/WEB_FIRST_RESEARCH_STRATEGY_KO.md) for query roles, citation expansion, counter-evidence, conservative stopping review, and efficiency measurement.
 - Web search is not mandatory for pure calculation, formal proof, creative work, or cases where external information adds no value.
 - Search frequency is not a quality metric; claims require source attribution and the search ledger does not prove literature saturation.
+- Use [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md) for completion states, query receipts, claim-to-evidence traceability, source independence, stopping rules, failure recovery, privacy, and adversarial tests.
+- See the [IVS-0R web research audit (2026-12-04)](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md) for recovered failures, competing hypotheses, reverse/reverse-again analysis, exact changes, validation gates, and HOLD decisions.
+
+## Web research reliability (schema v7)
+
+The adaptive research-session ledger (v4-v5) is extended by schema v6-v7:
+- Append-only source lineage relations (same-study reports, versions, citations, corrections, retractions).
+- SHA-256 content snapshots that store hashes and byte lengths rather than copyrighted full text.
+- Provider correction/retraction observations kept separate from canonical source status; human review is required.
+- Persistent provider response cache (six-hour default) with API-key redaction and SQLite-coordinated local request pacing.
+- Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
+- Provider-reported total count is compared with returned records; one-page results remain PARTIAL when the total is not exhausted or unavailable.
+- Source audit CLI: `python tools/auren_source_audit.py --help`.
+
+Run `python tools/auren_kb.py init`, `python tools/auren_kb.py check`, and the full unittest suite after backing up an existing database. Schema changes are additive; no source status or claim is automatically promoted.
+
+See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Retrieval Evaluation Protocol v1](research/RETRIEVAL_EVALUATION_PROTOCOL_V1.md), and [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md), plus the [IVS-0R audit](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md).
 
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.

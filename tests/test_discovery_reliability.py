@@ -1,0 +1,160 @@
+import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+from urllib.error import HTTPError
+from email.message import Message
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('auren_discovery_under_test',ROOT/'tools'/'auren_discovery.py')
+discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
+class DiscoveryReliabilityTests(unittest.TestCase):
+ def test_doi_normalization(self):
+  values=['https://doi.org/10.1234/ABC','http://dx.doi.org/10.1234/ABC','doi:10.1234/ABC','<10.1234/ABC>']
+  self.assertEqual({discovery.normalize_doi(x) for x in values},{'10.1234/abc'})
+ def test_retry_after_seconds_and_http_date(self):
+  self.assertEqual(discovery._retry_delay('4',0),4)
+  self.assertGreaterEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),1)
+  self.assertLessEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
+ def test_openalex_requests_retraction_fields_and_retains_observation(self):
+  payload={'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test','is_retracted':True,'is_pulled':True,'pull_notice_works':[{'id':'W2','link_type':'retraction'}],'updated_date':'2026-12-01'}]}
+  with patch.object(discovery,'get_json',return_value=payload) as get:
+   rows=discovery.openalex('test',50,5)
+  params=urllib.parse.parse_qs(urllib.parse.urlsplit(get.call_args.args[0]).query)
+  self.assertEqual(params['per-page'],['50'])
+  self.assertIn('is_retracted',params['select'][0])
+  self.assertIn('pull_notice_works',params['select'][0])
+  self.assertEqual(params['include_pulled'],['true'])
+  self.assertTrue(rows[0]['provider_status']['is_retracted'])
+  self.assertEqual(rows[0]['doi'],'10.1234/abc')
+ def test_crossref_requests_update_metadata(self):
+  payload={'message':{'items':[{'DOI':'10.1234/ABC','title':['Test'],'update-to':[{'DOI':'10.1234/XYZ','type':'retraction'}],'updated-by':[],'relation':{'has-update':[]}}]}}
+  with patch.object(discovery,'get_json',return_value=payload) as get:
+   rows=discovery.crossref('test',40,5)
+  params=urllib.parse.parse_qs(urllib.parse.urlsplit(get.call_args.args[0]).query)
+  self.assertIn('update-to',params['select'][0])
+  self.assertEqual(rows[0]['provider_status']['update_to'][0]['DOI'],'10.1234/XYZ')
+ def test_openalex_completion_metadata_marks_unpaged_results_partial(self):
+  payload={'meta':{'count':250,'page':1,'per_page':50},'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test'}]}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.openalex('test',50,5,return_meta=True)
+  self.assertEqual(len(rows),1)
+  self.assertFalse(meta['provider_complete'])
+  self.assertFalse(meta['pages_exhausted'])
+ def test_crossref_completion_metadata_uses_total_results(self):
+  payload={'message':{'total-results':1,'items':[{'DOI':'10.1234/ABC','title':['Test']}]}}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.crossref('test',10,5,return_meta=True)
+  self.assertEqual(len(rows),1)
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
+
+ def test_openalex_paginates_until_provider_total_is_exhausted(self):
+  payloads=[
+   {'meta':{'count':2,'page':1,'per_page':1},'results':[{'id':'W1','title':'one'}]},
+   {'meta':{'count':2,'page':2,'per_page':1},'results':[{'id':'W2','title':'two'}]},
+  ]
+  with patch.dict(discovery.os.environ,{},clear=True):
+   with patch.object(discovery,'get_json',side_effect=payloads) as get:
+    rows,meta=discovery.openalex('test',1,5,return_meta=True,max_pages=3)
+  self.assertEqual([x['provider_id'] for x in rows],['W1','W2'])
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
+  self.assertEqual(len(meta['pages']),2)
+  pages=[urllib.parse.parse_qs(urllib.parse.urlsplit(c.args[0]).query)['page'][0] for c in get.call_args_list]
+  self.assertEqual(pages,['1','2'])
+
+ def test_openalex_page_budget_exhaustion_is_partial(self):
+  payload={'meta':{'count':250,'page':1,'per_page':100},'results':[{'id':f'W{i}'} for i in range(100)]}
+  with patch.dict(discovery.os.environ,{},clear=True):
+   with patch.object(discovery,'get_json',return_value=payload):
+    rows,meta=discovery.openalex('test',100,5,return_meta=True,max_pages=1)
+  self.assertEqual(len(rows),100)
+  self.assertFalse(meta['provider_complete'])
+  self.assertEqual(meta['next_page'],2)
+  self.assertTrue(meta['error_reason'])
+
+ def test_crossref_uses_cursor_and_stops_on_short_terminal_page(self):
+  payloads=[
+   {'message':{'total-results':3,'items':[{'DOI':'10.1/a'},{'DOI':'10.1/b'}],'next-cursor':'cursor-2'}},
+   {'message':{'total-results':3,'items':[{'DOI':'10.1/c'}],'next-cursor':'cursor-3'}},
+  ]
+  with patch.object(discovery,'get_json',side_effect=payloads) as get:
+   rows,meta=discovery.crossref('test',2,5,return_meta=True,max_pages=4)
+  self.assertEqual(len(rows),3)
+  self.assertTrue(meta['provider_complete'])
+  self.assertTrue(meta['pages_exhausted'])
+  cursors=[urllib.parse.parse_qs(urllib.parse.urlsplit(c.args[0]).query)['cursor'][0] for c in get.call_args_list]
+  self.assertEqual(cursors,['*','cursor-2'])
+
+ def test_crossref_page_budget_exhaustion_preserves_cursor_as_partial(self):
+  payload={'message':{'total-results':10,'items':[{'DOI':'10.1/only'}],'next-cursor':'cursor-2'}}
+  with patch.object(discovery,'get_json',return_value=payload):
+   rows,meta=discovery.crossref('test',1,5,return_meta=True,max_pages=1)
+  self.assertEqual(len(rows),1)
+  self.assertFalse(meta['provider_complete'])
+  self.assertEqual(meta['next_cursor'],'cursor-2')
+
+ def test_provider_limit_is_bounded(self):
+  with self.assertRaises(ValueError): discovery.openalex('test',101,5)
+  with self.assertRaises(ValueError): discovery.crossref('test',0,5)
+
+ def test_persistent_cache_avoids_repeat_provider_request(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   payload={'ok':True}
+   response=MagicMock()
+   response.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+   with patch.object(discovery.urllib.request,'urlopen',return_value=response) as request:
+    first=discovery.get_json('https://api.openalex.org/test?api_key=secret',5,db_path=tmp.name,provider='openalex')
+    second=discovery.get_json('https://api.openalex.org/test?api_key=secret',5,db_path=tmp.name,provider='openalex')
+   self.assertEqual(first,second)
+   self.assertEqual(request.call_count,1)
+   with sqlite3.connect(tmp.name) as con:
+    stored=con.execute('SELECT request_url,response_sha256 FROM provider_http_cache').fetchone()
+   self.assertNotIn('secret',stored[0])
+   self.assertEqual(len(stored[1]),64)
+ def test_crossref_cursor_responses_are_not_cached_past_cursor_expiry(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   def response(payload):
+    item=MagicMock()
+    item.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+    return item
+   url='https://api.crossref.org/works?cursor=*&rows=2'
+   with patch.object(discovery,'_acquire_provider_slot'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[response({'message':{'items':[1]}}),response({'message':{'items':[2]}})]) as request:
+     one=discovery.get_json(url,5,db_path=tmp.name,provider='crossref')
+     two=discovery.get_json(url,5,db_path=tmp.name,provider='crossref')
+   self.assertEqual(request.call_count,2)
+   self.assertNotEqual(one,two)
+   with sqlite3.connect(tmp.name) as con:
+    count=con.execute('SELECT count(*) FROM provider_http_cache WHERE provider="crossref"').fetchone()[0]
+   self.assertEqual(count,0)
+
+ def test_provider_status_mapping_is_conservative(self):
+  self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
+  self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'update-to':[{'DOI':'10.1234/original','type':'retraction'}]})[0],'UNKNOWN')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'updated-by':[{'DOI':'10.1234/notice','type':'retraction'}]})[0],'RETRACTED')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'updated-by':[{'DOI':'10.1234/notice','type':'correction'}]})[0],'CORRECTED')
+  self.assertIsNone(discovery._provider_status_observation('crossref',{})[0])
+ def test_cache_and_request_state_tables_exist(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+   self.assertTrue({'provider_http_cache','provider_request_state'} <= names)
+
+ def test_crossref_relation_direction_is_notice_to_original(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO sources(source_id,canonical_url,doi,title) VALUES('original','https://doi.org/10.1234/original','10.1234/original','Original')")
+    con.execute("INSERT INTO sources(source_id,canonical_url,doi,title) VALUES('notice','https://doi.org/10.1234/notice','10.1234/notice','Retraction notice')")
+    con.row_factory=sqlite3.Row
+    discovery._record_crossref_relations(con,'notice',{'update-to':[{'DOI':'10.1234/original','type':'retraction'}]})
+    relation=con.execute('SELECT from_source_id,to_source_id,relation_type FROM source_relations').fetchone()
+   self.assertEqual(tuple(relation),('notice','original','RETRACTS'))
+
+if __name__=='__main__': unittest.main()

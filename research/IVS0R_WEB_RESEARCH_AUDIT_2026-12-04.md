@@ -218,3 +218,8 @@ IVS-0R decision:
 - MODIFY: bounded multi-page provider retrieval and conservative terminal-state handling.
 - KEEP: incomplete/failed retrieval remains PARTIAL/FAILED; cached Crossref cursor tokens are not replayed.
 - HOLD: durable resume, append-only SQLite receipt integration, live provider test, benchmark, PR base/schema reconciliation, and main merge.
+
+### Correction after CI failure review
+- The adaptive-research tests call `discovery.run()` programmatically with a legacy argument object that has no `max_pages` attribute. The run path now uses a backward-compatible default of 5 pages when that attribute is absent.
+- Latest code/test commit: `0af56d4cd83b8aaa0b8d4285d21e16573b9635a7`.
+- This compatibility correction is not yet covered by a newly observed green exact-head CI run. The prior run #486 remains a failure record, not a validation result.

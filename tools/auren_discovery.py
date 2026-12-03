@@ -122,7 +122,7 @@ def abstract_from_inverted(inv):
     for word,positions in inv.items():
         for pos in positions: words[int(pos)]=word
     return ' '.join(words[k] for k in sorted(words))
-def openalex(query,limit,timeout,db_path=None):
+def openalex(query,limit,timeout,db_path=None,return_meta=False):
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
     params={'search':query,'per-page':limit,'include_pulled':'true','select':'id,doi,title,publication_year,authorships,primary_location,abstract_inverted_index,is_retracted,is_pulled,pull_notice_works,updated_date'}
     key=os.getenv('OPENALEX_API_KEY')
@@ -136,8 +136,11 @@ def openalex(query,limit,timeout,db_path=None):
         loc=(w.get('primary_location') or {}).get('landing_page_url')
         authors=', '.join((x.get('author') or {}).get('display_name','') for x in w.get('authorships',[])[:8])
         out.append({'provider':'openalex','provider_id':w.get('id',''),'doi':doi,'title':w.get('title') or 'Untitled','url':loc or (('https://doi.org/'+doi) if doi else w.get('id','')),'year':str(w.get('publication_year') or ''),'authors':authors,'abstract':abstract_from_inverted(w.get('abstract_inverted_index')),'provider_status':{'is_retracted':w.get('is_retracted'),'is_pulled':w.get('is_pulled'),'pull_notice_works':w.get('pull_notice_works') or [],'updated_date':w.get('updated_date')},'raw':w})
-    return out
-def crossref(query,limit,timeout,db_path=None):
+    meta=data.get('meta') or {}
+    total=meta.get('count') if isinstance(meta,dict) else None
+    completion={'total_results':total,'returned_count':len(out),'provider_complete':(len(out)>=total if isinstance(total,int) else None),'pages_exhausted':(len(out)>=total if isinstance(total,int) else False),'next_cursor':None,'completeness_basis':'PROVIDER_COUNT' if isinstance(total,int) and len(out)>=total else 'INCOMPLETE_OR_UNKNOWN'}
+    return (out,completion) if return_meta else out
+def crossref(query,limit,timeout,db_path=None,return_meta=False):
     if not 1 <= limit <= 100: raise ValueError('limit must be between 1 and 100')
     params={'query.bibliographic':query,'rows':limit,'select':'DOI,title,author,published,URL,type,container-title,update-to,updated-by,relation,created,deposited,indexed'}
     mailto=os.getenv('CROSSREF_MAILTO')
@@ -151,7 +154,10 @@ def crossref(query,limit,timeout,db_path=None):
         authors=', '.join(' '.join(filter(None,[a.get('given'),a.get('family')])) for a in w.get('author',[])[:8])
         title=(w.get('title') or ['Untitled'])[0]
         out.append({'provider':'crossref','provider_id':doi or w.get('URL',''),'doi':doi,'title':title,'url':(('https://doi.org/'+doi) if doi else w.get('URL','')),'year':year,'authors':authors,'abstract':w.get('abstract',''),'provider_status':{'update_to':w.get('update-to') or [],'updated_by':w.get('updated-by') or [],'relation':w.get('relation') or {},'deposited':w.get('deposited') or {},'indexed':w.get('indexed') or {}},'raw':w})
-    return out
+    message=data.get('message') or {}
+    total=message.get('total-results') if isinstance(message,dict) else None
+    completion={'total_results':total,'returned_count':len(out),'provider_complete':(len(out)>=total if isinstance(total,int) else None),'pages_exhausted':(len(out)>=total if isinstance(total,int) else False),'next_cursor':None,'completeness_basis':'PROVIDER_COUNT' if isinstance(total,int) and len(out)>=total else 'INCOMPLETE_OR_UNKNOWN'}
+    return (out,completion) if return_meta else out
 def canonical_fingerprint(item):
     doi=normalize_doi(item.get('doi')) or ''
     if doi:
@@ -193,8 +199,13 @@ def run(a):
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:
-            items=openalex(a.query,a.limit,a.timeout,a.db) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db)
+            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True)
             fetched=len(items)
+            if completion['provider_complete'] is not True:
+                total=completion['total_results']
+                error=(f"Incomplete provider coverage: returned {fetched} of {total} records" if isinstance(total,int) else "Provider total-result count unavailable; pagination completeness unverified")
+                error += "; only the first bounded page is currently retrieved"
+                status='PARTIAL'
             with connect(a.db) as con:
                 for item in items:
                     if not item['url'] or not item['provider_id']: continue
@@ -209,7 +220,7 @@ def run(a):
                             cur2=con.execute('INSERT OR IGNORE INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?)',
                              (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item['doi'] or '',item['title'],item['year'],fp))
                             research_inserted+=cur2.rowcount
-            status='SUCCEEDED'
+            if status!='PARTIAL': status='SUCCEEDED'
         except Exception as exc:
             error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
         with connect(a.db) as con:
@@ -218,7 +229,7 @@ def run(a):
         total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     if a.session:
-        final_status='FAILED' if all(x['status']=='FAILED' for x in summary) else ('PARTIAL' if any(x['status']=='FAILED' for x in summary) else 'EXECUTED')
+        final_status='FAILED' if all(x['status']=='FAILED' for x in summary) else ('PARTIAL' if any(x['status'] in ('FAILED','PARTIAL') for x in summary) else 'EXECUTED')
         errors='; '.join(x['provider']+': '+x['error'] for x in summary if x['error'])
         with connect(a.db) as con:
             con.execute('UPDATE research_queries SET status=?,result_count=?,new_result_count=?,error=?,executed_at=? WHERE query_id=? AND status="PLANNED"',

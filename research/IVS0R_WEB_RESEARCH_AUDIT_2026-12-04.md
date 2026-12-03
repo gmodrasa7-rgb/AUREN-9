@@ -136,7 +136,7 @@ CI now compiles tools/auren_receipt.py in addition to the existing CLI modules. 
 
 ## 7. VALIDATE: pending exact-head result
 
-Expected automated coverage is the prior 35 tests plus 14 receipt-gate tests and 2 provider-completeness tests, subject to the actual CI log. Do not report the expected count as a result until the run completes.
+Exact-head GitHub Actions run #47144215340 on commit `89acaebe59245e23899da53bf6cfb46c2ca996ed`: 52 unit tests passed (`OK`); Python compilation including `tools/auren_receipt.py` passed. The job cleanup/final run conclusion was still in progress at the last inspection; the test and compile steps themselves were both successful.
 Required checks:
 - exact latest commit SHA;
 - GitHub Actions conclusion;

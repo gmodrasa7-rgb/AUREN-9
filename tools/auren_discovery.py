@@ -35,8 +35,10 @@ def _cache_read(db_path,url,now=None):
     key=hashlib.sha256(url.encode('utf-8')).hexdigest()
     try:
         with connect(db_path) as con:
-            row=con.execute('SELECT response_json FROM provider_http_cache WHERE cache_key=? AND expires_at>?',(key,now)).fetchone()
-        return json.loads(row['response_json']) if row else None
+            row=con.execute('SELECT response_json,response_sha256 FROM provider_http_cache WHERE cache_key=? AND expires_at>?',(key,now)).fetchone()
+        if not row: return None
+        if hashlib.sha256(row['response_json'].encode('utf-8')).hexdigest()!=row['response_sha256']: return None
+        return json.loads(row['response_json'])
     except (sqlite3.Error,ValueError,TypeError):
         return None
 

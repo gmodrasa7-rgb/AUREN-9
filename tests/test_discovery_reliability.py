@@ -1,6 +1,6 @@
-import importlib.util, json, unittest, urllib.parse
+import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
 from email.message import Message
 ROOT=Path(__file__).resolve().parents[1]
@@ -34,4 +34,33 @@ class DiscoveryReliabilityTests(unittest.TestCase):
  def test_provider_limit_is_bounded(self):
   with self.assertRaises(ValueError): discovery.openalex('test',101,5)
   with self.assertRaises(ValueError): discovery.crossref('test',0,5)
+
+ def test_persistent_cache_avoids_repeat_provider_request(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   payload={'ok':True}
+   response=MagicMock()
+   response.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+   with patch.object(discovery.urllib.request,'urlopen',return_value=response) as request:
+    first=discovery.get_json('https://api.openalex.org/test?api_key=secret',5,db_path=tmp.name,provider='openalex')
+    second=discovery.get_json('https://api.openalex.org/test?api_key=secret',5,db_path=tmp.name,provider='openalex')
+   self.assertEqual(first,second)
+   self.assertEqual(request.call_count,1)
+   with sqlite3.connect(tmp.name) as con:
+    stored=con.execute('SELECT request_url,response_sha256 FROM provider_http_cache').fetchone()
+   self.assertNotIn('secret',stored[0])
+   self.assertEqual(len(stored[1]),64)
+ def test_provider_status_mapping_is_conservative(self):
+  self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
+  self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')
+  self.assertEqual(discovery._provider_status_observation('crossref',{'update-to':[{'type':'correction'}]})[0],'CORRECTED')
+  self.assertIsNone(discovery._provider_status_observation('crossref',{})[0])
+ def test_cache_and_request_state_tables_exist(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+   self.assertTrue({'provider_http_cache','provider_request_state'} <= names)
+
 if __name__=='__main__': unittest.main()

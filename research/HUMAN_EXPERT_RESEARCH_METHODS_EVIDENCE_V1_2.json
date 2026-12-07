@@ -1,13 +1,13 @@
 {
   "framework": "HRIF",
   "version": "1.2.0",
-  "status": "DOCUMENTED_PROPOSAL",
+  "status": "EXPERIMENTAL_SPECIFICATION_CANDIDATE",
   "date": "2026-12-07",
   "repository": "gmodrasa7-rgb/AUREN-9",
   "branch": "feature/hrif-validator-v1.2-20261207",
   "parent_candidate": {
     "pull_request": 60,
-    "head_sha": "a70476b3eeeb88730bba89cd7613351e464f48a2",
+    "head_sha": "f103ef2e5b04173a4110b9ace007d949567396ce",
     "merge_status": "OPEN_NOT_MERGED",
     "relationship": "STACKED_IMPLEMENTATION_CANDIDATE"
   },

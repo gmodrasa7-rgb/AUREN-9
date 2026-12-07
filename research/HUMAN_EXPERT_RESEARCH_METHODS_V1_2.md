@@ -98,7 +98,9 @@ A 30-task, three-domain pilot is only for protocol debugging and variance estima
 
 `tools/auren_hrif.py` validates claim-axis records and benchmark manifests. It is intentionally standard-library only and does not fetch sources, verify publisher/source-document integrity, judge scientific truth, or modify SQLite.
 
-Use `python tools/auren_hrif.py --input manifest.json --task-set frozen_tasks.json` to validate the manifest and recompute the SHA-256 over the exact task-set bytes. Without `--task-set`, only hash syntax is checked.\n\nThe validator can detect:
+Use `python tools/auren_hrif.py --input manifest.json --task-set frozen_tasks.json` to validate the manifest and recompute the SHA-256 over the exact task-set bytes. Without `--task-set`, only hash syntax is checked.
+
+The validator can detect:
 - missing or contradictory evidence axes;
 - scalar L1-L5 status use;
 - unregistered or unfrozen benchmark task sets;

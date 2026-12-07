@@ -235,5 +235,45 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         self.assertFalse(result["valid"])
 
 
+    def test_best_of_n_requires_disclosed_n_attempts_per_condition(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "BEST_OF_2"
+        manifest["selection_rule_preregistered"] = True
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_budget_variation_within_condition_blocks_comparison(self):
+        manifest = base_manifest()
+        manifest["attempts"].append({
+            "attempt_id": "h2",
+            "condition": "HUMAN_ONLY",
+            "status": "COMPLETED",
+            "budget": {
+                "wall_time_seconds": 7200,
+                "compute_units": 1,
+                "token_budget": 100000,
+                "monetary_cost": 0,
+                "human_review_minutes": 30,
+            },
+        })
+        manifest["budgets_comparable"] = False
+        manifest["comparative_claim_allowed"] = False
+        result = validate_benchmark(manifest)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertFalse(result["budgets_comparable"])
+
+    def test_missing_human_review_budget_is_rejected(self):
+        manifest = base_manifest()
+        del manifest["attempts"][0]["budget"]["human_review_minutes"]
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_unknown_claim_axis_is_rejected(self):
+        claim = base_claim()
+        claim["axes"]["confidence_score"] = 5
+        self.assertTrue(any("unknown axes" in e for e in validate_claim_axes(claim)))
+
+    def test_non_object_document_is_rejected(self):
+        self.assertFalse(validate_document(["not", "an", "object"])["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()

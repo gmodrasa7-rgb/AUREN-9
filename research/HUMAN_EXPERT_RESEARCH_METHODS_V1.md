@@ -249,6 +249,10 @@ Each candidate requires a separate design, tests, and evidence before promotion.
 9. Fendt, M., Muth, X. & Edelsbrunner, P. A. (2025). Judging a text by its author — A meta-analysis of interventions to foster source credibility assessment. Learning and Individual Differences, 124, 102782. DOI: 10.1016/j.lindif.2025.102782. https://doi.org/10.1016/j.lindif.2025.102782
 10. Waghmare, K. & Ziegel, J. (2026). Proper Scoring Rules for Estimation and Forecast Evaluation. Annual Review of Statistics and Its Application, 13, 271–296. DOI: 10.1146/annurev-statistics-042424-050626. https://doi.org/10.1146/annurev-statistics-042424-050626
 11. PRISMA 2020 statement and explanation: https://www.prisma-statement.org/ and https://www.bmj.com/content/372/bmj.n71
+12. Zhang, L. et al. (2026). How Is Automated Research Evaluated? A Survey of Benchmarks and Evaluation Practices. Findings of the Association for Computational Linguistics: IJCNLP-AACL 2026, 2913–2951. https://aclanthology.org/2026.findings-aacl.148/
+13. Ding, T., Nannapaneni, A., Liu, B. & Zhang, L. (2026). Autonomous Research Agents: A Survey of AI Scientists and the Verification Gap. arXiv:2608.05179 (preprint). https://arxiv.org/abs/2608.05179
+14. Lin, L. et al. (2026). Reproducible study identification and selection in systematic reviews: barriers and paths forward. BMJ Open. DOI: 10.1136/bmjopen-2026-123460. https://doi.org/10.1136/bmjopen-2026-123460
+15. OWASP GenAI Security Project. LLM01:2026 Prompt Injection. https://genai.owasp.org/llm2026/llm012026-prompt-injection/
 
 ## 11. Change history
 

@@ -95,7 +95,8 @@
       "limitations": [
         "causal identification depends on assumptions and available data"
       ],
-      "decision": "ADOPT_WITH_EXPLICIT_ASSUMPTIONS"
+      "decision": "ADOPT_WITH_EXPLICIT_ASSUMPTIONS",
+      "publication": "Proceedings of Machine Learning Research, Volume 6 (2010), pp. 69–78"
     },
     {
       "id": "HRIF-S005",
@@ -132,7 +133,8 @@
       "limitations": [
         "experience and stable cue environment required; not a universal decision algorithm"
       ],
-      "decision": "CONDITIONAL_USE"
+      "decision": "CONDITIONAL_USE",
+      "publication": "In: Decision Making in Action: Models and Methods, Chapter 6, Ablex Publishing (1993)"
     },
     {
       "id": "HRIF-S007",
@@ -173,7 +175,8 @@
       "limitations": [
         "task-specific results; not proof that every structured method fails"
       ],
-      "decision": "RESTRICT_ACH_AND_TEST_LAYOUTS"
+      "decision": "RESTRICT_ACH_AND_TEST_LAYOUTS",
+      "publication": "Cognitive Research: Principles and Implications, 9, Article 37 (2024); DOI 10.1186/s41235-024-00560-y"
     },
     {
       "id": "HRIF-S009",

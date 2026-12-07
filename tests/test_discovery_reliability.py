@@ -228,6 +228,19 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
    self.assertTrue({'provider_http_cache','provider_request_state','provider_request_leases'} <= names)
 
+ def test_schema_v8_migration_is_idempotent(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("DROP TABLE provider_request_leases")
+    migration=(ROOT/'database'/'schema_v8.sql').read_text(encoding='utf-8')
+    con.executescript(migration)
+    con.executescript(migration)
+    columns={row[1] for row in con.execute("PRAGMA table_info(provider_request_leases)")}
+    version=con.execute("SELECT count(*) FROM schema_migrations WHERE version=8").fetchone()[0]
+   self.assertTrue({'provider','next_allowed_at','lease_until','lease_token','updated_at'} <= columns)
+   self.assertEqual(version,1)
+
  def test_crossref_relation_direction_is_notice_to_original(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
    with sqlite3.connect(tmp.name) as con:

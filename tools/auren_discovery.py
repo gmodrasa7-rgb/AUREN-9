@@ -94,7 +94,8 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     else: interval=1.0
     last_error=None
     for attempt in range(max_attempts):
-        lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)\n        retry_after_delay=0\n        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
+        lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)
+        retry_after_delay=0\n        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
                 payload=json.loads(res.read().decode('utf-8'))
@@ -102,7 +103,10 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
                 return payload
         except urllib.error.HTTPError as exc:
             last_error=exc
-            if exc.code==429:\n                retry_after_delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)\n            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise\n            delay=retry_after_delay or _retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+            if exc.code==429:
+                retry_after_delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
+            delay=retry_after_delay or _retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise

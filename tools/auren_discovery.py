@@ -17,12 +17,16 @@ def _redacted_url(value):
         parts = urllib.parse.urlsplit(value)
         safe_query = [
             (key, "[REDACTED]" if key.lower() in {
-                "api_key", "apikey", "token", "access_token", "authorization", "key"
+                "api_key", "apikey", "token", "access_token", "authorization", "key", "mailto", "x-api-key", "client_secret", "password"
             } else item)
             for key, item in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
         ]
+        host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = "[" + host + "]"
+        port = ":" + str(parts.port) if parts.port else ""
         return urllib.parse.urlunsplit((
-            parts.scheme, parts.netloc, parts.path,
+            parts.scheme, host + port, parts.path,
             urllib.parse.urlencode(safe_query), ""
         ))
     except (TypeError, ValueError):

@@ -35,7 +35,7 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - [HRIF changelog](research/HRIF_CHANGELOG.md)
 - Status: DOCUMENTED_PROPOSAL; documentation-only, not implemented or independently benchmark-validated.
 - ACH is optional only; lateral source evaluation, PRESS-style search review, causal assumptions, forecast scoring, conditional expert intuition, and scientific-integrity checks are specified with evidence limits.
-- HRIF is a methodology-document version and does not change SQLite schema v8 or claim automatic canonical promotion.
+- HRIF is a methodology-document version and does not change the current main-branch SQLite schema v3. PR #60 separately proposes schema v8 and remains unmerged. HRIF does not claim automatic canonical promotion.
 
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.

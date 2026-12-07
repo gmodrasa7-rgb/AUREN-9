@@ -26,7 +26,7 @@ These are separate dimensions, not ranks or a weighted composite. Each claim mus
 
 Conservative consistency rules:
 - REPRODUCED requires independently reviewed reproduction evidence. Same-lineage reruns remain EXECUTED or SAME_LINEAGE.
-- FIELD_VALIDATED requires an executed artifact and documented real-world observations; it does not itself establish causal identification.
+- empirical_basis describes study design and context, not claim truth. Field observations or interventions do not automatically establish causal identification or claim support.
 - NOVELTY_SUPPORTED_AFTER_REVIEW requires independent review and a declared prior-art search scope. It is not a global proof that no prior art exists.
 - Never infer claim_status from artifact_status, test status, publication venue, citation count, or an AI judge score.
 

@@ -1,0 +1,501 @@
+{
+  "framework": "HRIF",
+  "version": "1.2.0",
+  "status": "DOCUMENTED_PROPOSAL",
+  "date": "2026-12-07",
+  "repository": "gmodrasa7-rgb/AUREN-9",
+  "branch": "feature/hrif-validator-v1.2-20261207",
+  "parent_candidate": {
+    "pull_request": 60,
+    "head_sha": "a70476b3eeeb88730bba89cd7613351e464f48a2",
+    "merge_status": "OPEN_NOT_MERGED",
+    "relationship": "STACKED_IMPLEMENTATION_CANDIDATE"
+  },
+  "evidence_records": [
+    {
+      "id": "HRIF-S001",
+      "authors": [
+        "Sam Wineburg",
+        "Sarah McGrew"
+      ],
+      "year": 2019,
+      "title": "Lateral Reading and the Nature of Expertise: Reading Less and Learning More When Evaluating Digital Information",
+      "doi": "10.1177/016146811912101102",
+      "url": "https://doi.org/10.1177/016146811912101102",
+      "design": "observational expert-novice comparison",
+      "sample": {
+        "fact_checkers": 10,
+        "historians": 10,
+        "students": 25
+      },
+      "supports": [
+        "lateral source evaluation as a teachable practice"
+      ],
+      "limitations": [
+        "small sample",
+        "specific web-evaluation tasks",
+        "not universal domain proof"
+      ],
+      "decision": "ADOPT_WITH_SCOPE"
+    },
+    {
+      "id": "HRIF-S002",
+      "authors": [
+        "Jessie McGowan",
+        "Margaret Sampson",
+        "Douglas M. Salzwedel",
+        "Elise Cogo",
+        "Vicki Foerster",
+        "Carol Lefebvre"
+      ],
+      "year": 2016,
+      "title": "PRESS Peer Review of Electronic Search Strategies: 2015 Guideline Statement",
+      "doi": "10.1016/j.jclinepi.2016.01.021",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27005575/",
+      "design": "systematic review, expert survey, consensus development",
+      "supports": [
+        "structured peer review of search strategy"
+      ],
+      "limitations": [
+        "guideline for search strategy review, not proof of exhaustive retrieval"
+      ],
+      "decision": "ADOPT_FOR_CONSEQUENTIAL_SEARCHES"
+    },
+    {
+      "id": "HRIF-S003",
+      "authors": [
+        "Amos Tversky",
+        "Daniel Kahneman"
+      ],
+      "year": 1974,
+      "title": "Judgment under Uncertainty: Heuristics and Biases",
+      "doi": "10.1126/science.185.4157.1124",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/17835457/",
+      "design": "experimental research and theoretical synthesis",
+      "supports": [
+        "diagnostic prompts for representativeness, availability, anchoring"
+      ],
+      "limitations": [
+        "bias checklist is not a direct bias detector or universal debiasing intervention"
+      ],
+      "decision": "ADOPT_AS_DIAGNOSTIC"
+    },
+    {
+      "id": "HRIF-S004",
+      "authors": [
+        "Judea Pearl"
+      ],
+      "year": 2010,
+      "title": "Causal Inference",
+      "url": "https://proceedings.mlr.press/v6/pearl10a.html",
+      "design": "theoretical/methodological synthesis",
+      "supports": [
+        "distinguishing observation, intervention, and counterfactual queries"
+      ],
+      "limitations": [
+        "causal identification depends on assumptions and available data"
+      ],
+      "decision": "ADOPT_WITH_EXPLICIT_ASSUMPTIONS"
+    },
+    {
+      "id": "HRIF-S005",
+      "authors": [
+        "Philip E. Tetlock",
+        "Barbara A. Mellers",
+        "et al."
+      ],
+      "year": 2014,
+      "title": "Forecasting Tournaments: Tools for Increasing Transparency and Improving the Quality of Debate",
+      "doi": "10.1177/0963721414534257",
+      "url": "https://doi.org/10.1177/0963721414534257",
+      "design": "forecasting tournament research synthesis",
+      "supports": [
+        "prospective probabilistic forecasts and comparative scoring"
+      ],
+      "limitations": [
+        "forecasting performance is domain/task dependent and does not validate causal claims"
+      ],
+      "decision": "ADOPT_FOR_RESOLVABLE_EVENTS"
+    },
+    {
+      "id": "HRIF-S006",
+      "authors": [
+        "Gary A. Klein"
+      ],
+      "year": 1993,
+      "title": "A Recognition-Primed Decision (RPD) Model of Rapid Decision Making",
+      "url": "https://www.shadowboxtraining.com/wp-content/uploads/2024/09/Klein-et-al-1993-Decision-Making-in-Action-Models-and-Methods.pdf",
+      "design": "naturalistic decision-making model",
+      "supports": [
+        "recognition and mental simulation in experienced operational contexts"
+      ],
+      "limitations": [
+        "experience and stable cue environment required; not a universal decision algorithm"
+      ],
+      "decision": "CONDITIONAL_USE"
+    },
+    {
+      "id": "HRIF-S007",
+      "authors": [
+        "Mandeep K. Dhami",
+        "Ian K. Belton",
+        "David R. Mandel"
+      ],
+      "year": 2019,
+      "title": "The analysis of competing hypotheses in intelligence analysis",
+      "doi": "10.1002/acp.3550",
+      "url": "https://doi.org/10.1002/acp.3550",
+      "design": "randomized experiment with 50 practicing intelligence analysts",
+      "supports": [
+        "mixed evidence and potential inconsistency/error costs of ACH"
+      ],
+      "limitations": [
+        "single task and sample context"
+      ],
+      "decision": "RESTRICT_ACH_TO_OPTIONAL_AID"
+    },
+    {
+      "id": "HRIF-S008",
+      "authors": [
+        "Mandeep K. Dhami",
+        "Ian K. Belton",
+        "Peter De Werd",
+        "Velichka Hadzhieva",
+        "Lars Wicke"
+      ],
+      "year": 2024,
+      "title": "Effects of task structure and confirmation bias in alternative hypotheses evaluation",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11169332/",
+      "design": "two studies; Study 1 N=161, Study 2 N=62 military analysts",
+      "supports": [
+        "standard ACH matrix layout did not reduce confirmation bias in Study 1"
+      ],
+      "limitations": [
+        "task-specific results; not proof that every structured method fails"
+      ],
+      "decision": "RESTRICT_ACH_AND_TEST_LAYOUTS"
+    },
+    {
+      "id": "HRIF-S009",
+      "authors": [
+        "Marvin Fendt",
+        "Xenia Muth",
+        "Peter Adriaan Edelsbrunner"
+      ],
+      "year": 2025,
+      "title": "Judging a text by its author — A meta-analysis of interventions to foster source credibility assessment",
+      "doi": "10.1016/j.lindif.2025.102782",
+      "url": "https://doi.org/10.1016/j.lindif.2025.102782",
+      "design": "meta-analysis of 64 controlled experimental studies",
+      "result": {
+        "overall_effect_hedges_g": 0.42,
+        "p_value": "<0.001",
+        "prediction_interval_95": [
+          -0.33,
+          1.17
+        ]
+      },
+      "supports": [
+        "source credibility interventions effective on average; lateral reading largest among compared approaches"
+      ],
+      "limitations": [
+        "substantial heterogeneity; prediction interval includes negative effects"
+      ],
+      "decision": "ADOPT_WITH_HETEROGENEITY_WARNING"
+    },
+    {
+      "id": "HRIF-S010",
+      "authors": [
+        "Kartik Waghmare",
+        "Johanna Ziegel"
+      ],
+      "year": 2026,
+      "title": "Proper Scoring Rules for Estimation and Forecast Evaluation",
+      "doi": "10.1146/annurev-statistics-042424-050626",
+      "url": "https://doi.org/10.1146/annurev-statistics-042424-050626",
+      "design": "review",
+      "supports": [
+        "proper scoring rules for forecast evaluation"
+      ],
+      "limitations": [
+        "metric selection must match forecast type and decision context"
+      ],
+      "decision": "ADOPT_SCORING_PRINCIPLES"
+    },
+    {
+      "id": "HRIF-S011",
+      "authors": [
+        "Liulei Zhang",
+        "Dejing Zhou",
+        "Chuyue Huang",
+        "Guanhua Chen",
+        "Yutong Yao",
+        "Lidia S. Chao",
+        "Chi Man Vong",
+        "Derek F. Wong"
+      ],
+      "year": 2026,
+      "title": "How Is Automated Research Evaluated? A Survey of Benchmarks and Evaluation Practices",
+      "url": "https://aclanthology.org/2026.findings-aacl.148/",
+      "publication": "Findings of the Association for Computational Linguistics: IJCNLP-AACL 2026, pages 2913-2951",
+      "design": "survey of evaluation benchmarks and practices",
+      "scope": [
+        "literature synthesis",
+        "research ideation",
+        "executable workflows",
+        "scholarly writing",
+        "automatic peer review",
+        "end-to-end research"
+      ],
+      "supports": [
+        "output checks, process checks, and human studies are complementary",
+        "evaluator calibration is property-specific",
+        "resource budgets and attempt selection affect interpretation",
+        "claim strength should be matched to evidence"
+      ],
+      "limitations": [
+        "selective review rather than exhaustive systematic review",
+        "benchmark-specific evidence and metrics are not interchangeable"
+      ],
+      "decision": "ADOPT_CLAIM_STRENGTH_AND_EVALUATION_DIMENSIONS"
+    },
+    {
+      "id": "HRIF-S012",
+      "authors": [
+        "Tianyu Ding",
+        "Aditya Nannapaneni",
+        "Bingfan Liu",
+        "Ling Zhang"
+      ],
+      "year": 2026,
+      "title": "Autonomous Research Agents: A Survey of AI Scientists and the Verification Gap",
+      "url": "https://arxiv.org/abs/2608.05179",
+      "publication": "arXiv preprint",
+      "design": "structured survey and full-text coding of autonomous research systems",
+      "sample": {
+        "candidate_works": 125,
+        "included_works": 35,
+        "full_text_coded_entries": 26,
+        "runnable_systems": 24
+      },
+      "result": {
+        "code_release_percent": 83,
+        "seeds_or_execution_traces_percent": 38,
+        "novelty_verification_method_percent": 38,
+        "externally_validated_in_loop_oracle_found": 0
+      },
+      "supports": [
+        "artifact availability is not equivalent to reproducibility",
+        "seed and trace disclosure are often missing in the coded corpus",
+        "novelty verification is weakly documented in the coded corpus"
+      ],
+      "limitations": [
+        "preprint",
+        "corpus is computational AI/ML research and is not a prevalence estimate for all science",
+        "second-coder reliability for interpretive dimensions was limited"
+      ],
+      "decision": "ADOPT_AUDITABILITY_GAP_AS_RISK_SIGNAL"
+    },
+    {
+      "id": "HRIF-S013",
+      "authors": [
+        "Lifeng Lin",
+        "Xing Xing",
+        "Chong Wu",
+        "Yiqun Chen",
+        "Jiayi Tong",
+        "Deborah Jean McClelland",
+        "Zhao Chen"
+      ],
+      "year": 2026,
+      "title": "Reproducible study identification and selection in systematic reviews: barriers and paths forward",
+      "doi": "10.1136/bmjopen-2026-123460",
+      "url": "https://doi.org/10.1136/bmjopen-2026-123460",
+      "publication": "BMJ Open",
+      "design": "methods discussion and practice-oriented documentation proposal; externally peer reviewed",
+      "supports": [
+        "preserve exact executed search histories and source-specific exports",
+        "record deduplication and record-level screening decisions",
+        "document AI tool/model versions, validation, and human overrides",
+        "search reproducibility differs from selection reproducibility"
+      ],
+      "limitations": [
+        "practice-oriented proposal, not a validated new reporting standard",
+        "focused on systematic-review study identification and selection"
+      ],
+      "decision": "ADOPT_MINIMUM_REPRODUCIBILITY_RECORD"
+    },
+    {
+      "id": "HRIF-S014",
+      "authors": [
+        "OWASP GenAI Security Project"
+      ],
+      "year": 2026,
+      "title": "LLM01:2026 Prompt Injection",
+      "url": "https://genai.owasp.org/llm2026/llm012026-prompt-injection/",
+      "publication": "OWASP GenAI Security Project security guidance",
+      "design": "security risk taxonomy and mitigation guidance",
+      "supports": [
+        "retrieved documents and tool outputs are untrusted inputs",
+        "prompt injection can persist through memory/RAG and chain through tools",
+        "architectural least privilege and tool-boundary validation limit blast radius"
+      ],
+      "limitations": [
+        "security guidance, not a controlled effectiveness trial",
+        "no single mitigation guarantees prompt-injection prevention"
+      ],
+      "decision": "ADOPT_AS_THREAT_MODEL_AND_DEFENSE_IN_DEPTH"
+    },
+    {
+      "id": "HRIF-S015",
+      "authors": [
+        "Vinoth Nageshwaran",
+        "Soundararajan Ezekiel",
+        "Tin T. Tran",
+        "V. Lakshmi Narasimhan et al."
+      ],
+      "year": 2026,
+      "title": "Large language model agent evaluation and benchmarking: a systematic survey, meta-taxonomy, and critical research roadmap",
+      "doi": "10.1007/s10462-026-11678-4",
+      "url": "https://doi.org/10.1007/s10462-026-11678-4",
+      "publication": "Artificial Intelligence Review; accepted peer-reviewed early access, 15 September 2026",
+      "design": "PRISMA-ScR systematic mapping review and validity-centered benchmark analysis",
+      "sample": {
+        "primary_studies": 259,
+        "living_review_corpus": 294,
+        "prominent_benchmarks_hand_verified": 17,
+        "benchmark_interrater_kappa": 0.77
+      },
+      "supports": [
+        "benchmark scores require interpretation by capability, scoring paradigm, and environment topology",
+        "data contamination, nondeterminism, and execution cost jointly threaten validity",
+        "benchmark reporting needs cost-aware reliability infrastructure"
+      ],
+      "limitations": [
+        "mapping sample is not a census of the field",
+        "primary arm used one audited automated screening pass; supplementary arm used human double-screening kappa 0.65",
+        "broad-map attribute shares are provisional heuristic estimates"
+      ],
+      "decision": "ADOPT_VALIDITY_CENTERED_MULTIDIMENSIONAL_BENCHMARK_DESIGN"
+    },
+    {
+      "id": "HRIF-S016",
+      "authors": [
+        "Ziming Luo",
+        "Atoosa Kasirzadeh",
+        "Nihar B. Shah"
+      ],
+      "year": 2026,
+      "title": "The more you automate, the less you see: Hidden pitfalls of autonomous AI scientists",
+      "doi": "10.1073/pnas.2610214123",
+      "url": "https://doi.org/10.1073/pnas.2610214123",
+      "publication": "Proceedings of the National Academy of Sciences, 123(41), e2610214123; published 5 October 2026",
+      "design": "systematic analysis and controlled experiments on two representative open-source AI scientist systems",
+      "supports": [
+        "benchmark selection, data leakage, metric misuse, and post-hoc selection bias can invalidate AI research evaluation",
+        "final manuscripts can conceal methodological flaws",
+        "full workflow artifacts, logs, traces, and code improve auditability"
+      ],
+      "limitations": [
+        "two representative systems and a machine-learning research testbed do not establish prevalence across all disciplines",
+        "controlled findings require domain-specific replication"
+      ],
+      "decision": "ADOPT_PROCESS_AUDIT_AND_PRECOMMITTED_SELECTION_RULES"
+    },
+    {
+      "id": "HRIF-S017",
+      "authors": [
+        "Ravi Shankar",
+        "Amaevia Lim",
+        "Xu Qian"
+      ],
+      "year": 2026,
+      "title": "Performance of large language models in data extraction for evidence synthesis: A systematic review",
+      "doi": "10.1016/j.jbi.2026.105086",
+      "url": "https://doi.org/10.1016/j.jbi.2026.105086",
+      "publication": "Journal of Biomedical Informatics, 181, Article 105086; published 1 September 2026",
+      "design": "systematic review; two independent reviewers; PROBAST+AI and TRIPOD-LLM appraisal",
+      "sample": {
+        "included_studies": 27
+      },
+      "result": {
+        "overall_accuracy_range_percent": [
+          47,
+          99.9
+        ],
+        "categorical_string_accuracy_range_percent": [
+          74,
+          96
+        ],
+        "numerical_accuracy_range_percent": [
+          47,
+          88
+        ],
+        "omission_error_share_percent": [
+          60,
+          74
+        ],
+        "hallucination_rate_range_percent": [
+          0.08,
+          6
+        ]
+      },
+      "supports": [
+        "LLM data extraction performance varies materially by task and data granularity",
+        "human-verified dual-extraction workflows are better supported than autonomous extraction"
+      ],
+      "limitations": [
+        "substantial heterogeneity prevented meta-analysis",
+        "most included studies did not quantitatively assess efficiency",
+        "inference settings and model-version documentation were sometimes incomplete"
+      ],
+      "decision": "ADOPT_HUMAN_VERIFIED_ASSISTIVE_EXTRACTION"
+    },
+    {
+      "id": "HRIF-S018",
+      "authors": [
+        "Yongjie Wang",
+        "Xinyue Zhang",
+        "Kunhong Yao",
+        "Zhiwei Zeng",
+        "Kaisong Song",
+        "Jun Lin",
+        "Zhiqi Shen"
+      ],
+      "year": 2026,
+      "title": "Search-Time Contamination in Deep Research Agents: Measuring Performance Inflation in Public Benchmark Evaluation",
+      "url": "https://arxiv.org/abs/2606.05241",
+      "publication": "arXiv preprint, 3 June 2026",
+      "design": "contamination taxonomy and empirical analysis across six public benchmarks",
+      "sample": {
+        "public_benchmarks": 6
+      },
+      "result": {
+        "maximum_reported_performance_inflation_percentage": 4
+      },
+      "supports": [
+        "search-time retrieval can expose benchmark metadata, question context, and explicit answers",
+        "public benchmark evaluation needs isolated sandboxes, transparent search trajectories, and controlled benchmark access"
+      ],
+      "limitations": [
+        "preprint, not peer-reviewed at time of record",
+        "up to 4% is the maximum reported inflation in evaluated settings, not a universal correction factor",
+        "study focus includes medical benchmarks with high public exposure"
+      ],
+      "decision": "ADOPT_SEARCH_TIME_CONTAMINATION_CONTROLS"
+    }
+  ],
+  "implementation_boundary": {
+    "documentation_only": true,
+    "runtime_changes": false,
+    "schema_changes": false,
+    "canonical_claim_promotion": false,
+    "end_to_end_benchmark_run": false
+  },
+  "version_notes": {
+    "1.0.0": "Initial expert-method evidence ledger with 10 records",
+    "1.1.0": "Added 2026 evaluation, research-agent verification, reproducibility, and OWASP sources; 14 records",
+    "1.2.0": "Added agent benchmark systematic survey, PNAS controlled study of AI scientist pitfalls, LLM data extraction systematic review, and search-time contamination preprint; 18 records; scalar L1-L5 retired in favor of orthogonal axes"
+  },
+  "evidence_model": "ORTHOGONAL_AXES_NOT_SCALAR_L1_L5"
+}

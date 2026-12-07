@@ -397,14 +397,14 @@ def validate_claim_evidence_links(claim, ledger, index=0):
         else:
             seen_ids.add(evidence_id)
         relation = link.get("relation")
-        if relation not in {"SUPPORTS", "CONTRADICTS", "CONTEXT"}:
+        if not isinstance(relation, str) or relation not in {"SUPPORTS", "CONTRADICTS", "CONTEXT"}:
             errors.append(f"{lp}: relation must be SUPPORTS, CONTRADICTS, or CONTEXT")
         else:
             relations.add(relation)
         if not _nonempty(link.get("rationale")):
             errors.append(f"{lp}: rationale required; citation presence alone is not support")
     required = {"SUPPORTED": {"SUPPORTS"}, "REFUTED": {"CONTRADICTS"},
-                "MIXED": {"SUPPORTS", "CONTRADICTS"}}.get(claim_status, set())
+                "MIXED": {"SUPPORTS", "CONTRADICTS"}}.get(claim_status, set()) if isinstance(claim_status, str) else set()
     missing = required - relations
     if missing:
         errors.append(f"{prefix}: claim_status {claim_status} requires evidence relation(s) {sorted(missing)}")
@@ -413,7 +413,7 @@ def validate_claim_evidence_links(claim, ledger, index=0):
         errors.append(f"{prefix}: counter_evidence_review object required")
     else:
         status = review.get("status")
-        if status not in {"SEARCHED", "NOT_SEARCHED", "NOT_APPLICABLE"}:
+        if not isinstance(status, str) or status not in {"SEARCHED", "NOT_SEARCHED", "NOT_APPLICABLE"}:
             errors.append(f"{prefix}: counter_evidence_review.status must be SEARCHED, NOT_SEARCHED, or NOT_APPLICABLE")
         elif status == "SEARCHED":
             if not _nonempty(review.get("scope")) or not _nonempty(review.get("outcome")):

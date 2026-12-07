@@ -28,14 +28,15 @@ python -m unittest discover -s tests -v
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 
-## Human Expert Research Intelligence Framework (HRIF) v1.0.0
+## Human Expert Research Intelligence Framework (HRIF) v1.1.0
 
-- [HRIF v1.0.0 specification](research/HUMAN_EXPERT_RESEARCH_METHODS_V1.md)
+- [HRIF v1.1.0 specification](research/HUMAN_EXPERT_RESEARCH_METHODS_V1.md)
 - [HRIF evidence ledger](research/HUMAN_EXPERT_RESEARCH_METHODS_EVIDENCE_V1.json)
 - [HRIF changelog](research/HRIF_CHANGELOG.md)
-- Status: DOCUMENTED_PROPOSAL; documentation-only, not implemented or independently benchmark-validated.
+- [HRIF benchmark protocol v0.1](research/HRIF_BENCHMARK_PROTOCOL_V0_1.md)
+- Status: DOCUMENTED_PROPOSAL; documentation-only, not implemented or independently benchmark-validated; benchmark protocol v0.1 is design-only.
 - ACH is optional only; lateral source evaluation, PRESS-style search review, causal assumptions, forecast scoring, conditional expert intuition, and scientific-integrity checks are specified with evidence limits.
-- HRIF is a methodology-document version and does not change the current main-branch SQLite schema v3. PR #60 separately proposes schema v8 and remains unmerged. HRIF does not claim automatic canonical promotion.
+- HRIF 1.1.0 is a methodology-document version and does not change the current main-branch SQLite schema v3. PR #60 separately proposes schema v8 and remains unmerged. HRIF does not claim automatic canonical promotion.
 
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.

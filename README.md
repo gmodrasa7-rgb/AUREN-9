@@ -64,7 +64,7 @@ See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Ret
 ## Human Expert Research Intelligence Framework (HRIF) v1.2.0
 
 - [HRIF v1.2.0 specification](research/HUMAN_EXPERT_RESEARCH_METHODS_V1_2.md)
-- [HRIF evidence ledger v1.2.0](research/HUMAN_EXPERT_RESEARCH_METHODS_EVIDENCE_V1_2.json) — 18 evidence records
+- [HRIF evidence ledger v1.2.0](research/HUMAN_EXPERT_RESEARCH_METHODS_EVIDENCE_V1_2.json) — 20 evidence records
 - [HRIF benchmark protocol v0.2](research/HRIF_BENCHMARK_PROTOCOL_V0_2.md)
 - [HRIF changelog](research/HRIF_CHANGELOG.md)
 - Deterministic manifest/claim-axis validator: `python tools/auren_hrif.py --input hrif-manifest.json --task-set frozen_tasks.json`

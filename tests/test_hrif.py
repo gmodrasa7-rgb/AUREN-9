@@ -352,6 +352,19 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         }
         self.assertTrue(validate_evidence_ledger(ledger)["valid"])
 
+    def test_evidence_ledger_accepts_doi_when_publication_field_is_absent(self):
+        ledger = {
+            "version": "1.2.0", "status": "CANDIDATE",
+            "evidence_records": [{
+                "id": "S-DOI", "title": "Legacy record", "year": 2019,
+                "authors": ["A. Researcher"], "doi": "10.1234/example",
+                "url": "https://doi.org/10.1234/example", "design": "study",
+                "supports": ["bounded claim"], "limitations": ["scope"],
+                "decision": "ADOPT_WITH_SCOPE"
+            }]
+        }
+        self.assertTrue(validate_evidence_ledger(ledger)["valid"])
+
     def test_evidence_ledger_rejects_duplicate_ids_and_invalid_urls(self):
         record = {
             "id": "S-001", "title": "Example", "year": 2026,

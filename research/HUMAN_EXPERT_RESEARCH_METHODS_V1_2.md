@@ -61,7 +61,7 @@ Before the first scored run, preserve:
 - task-order and condition-assignment randomization plan;
 - declared resource budgets and stop rules.
 
-A hash is only a byte-identity check; the actual frozen task set and hash-generation procedure must be independently retained.
+A hash is a byte-identity check. HRIF can recompute it from the exact frozen task-set file when `--task-set` is supplied; retain the file and the resulting verification report.
 
 ### 4.2 Search-time contamination
 Public tasks are vulnerable when an agent can retrieve benchmark metadata, question context, or explicit answers while solving the task. Record:
@@ -98,7 +98,7 @@ A 30-task, three-domain pilot is only for protocol debugging and variance estima
 
 `tools/auren_hrif.py` validates claim-axis records and benchmark manifests. It is intentionally standard-library only and does not fetch sources, verify SHA-256 against source bytes, judge scientific truth, or modify SQLite.
 
-The validator can detect:
+Use `python tools/auren_hrif.py --input manifest.json --task-set frozen_tasks.json` to validate the manifest and recompute the SHA-256 over the exact task-set bytes. Without `--task-set`, only hash syntax is checked.\n\nThe validator can detect:
 - missing or contradictory evidence axes;
 - scalar L1-L5 status use;
 - unregistered or unfrozen benchmark task sets;

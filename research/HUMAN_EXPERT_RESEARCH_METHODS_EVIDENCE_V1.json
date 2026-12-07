@@ -1,0 +1,141 @@
+{
+  "framework": "HRIF",
+  "version": "1.0.0",
+  "status": "DOCUMENTED_PROPOSAL",
+  "date": "2026-12-07",
+  "repository": "gmodrasa7-rgb/AUREN-9",
+  "branch": "research/human-expert-methods-v1-20261207",
+  "parent_candidate": {
+    "pull_request": 60,
+    "head_sha": "5572a153bfde953ff80d30ba7ad51da353440a53",
+    "merge_status": "NOT_MERGED"
+  },
+  "evidence_records": [
+    {
+      "id": "HRIF-S001",
+      "authors": ["Sam Wineburg", "Sarah McGrew"],
+      "year": 2019,
+      "title": "Lateral Reading and the Nature of Expertise: Reading Less and Learning More When Evaluating Digital Information",
+      "doi": "10.1177/016146811912101102",
+      "url": "https://doi.org/10.1177/016146811912101102",
+      "design": "observational expert-novice comparison",
+      "sample": {"fact_checkers": 10, "historians": 10, "students": 25},
+      "supports": ["lateral source evaluation as a teachable practice"],
+      "limitations": ["small sample", "specific web-evaluation tasks", "not universal domain proof"],
+      "decision": "ADOPT_WITH_SCOPE"
+    },
+    {
+      "id": "HRIF-S002",
+      "authors": ["Jessie McGowan", "Margaret Sampson", "Douglas M. Salzwedel", "Elise Cogo", "Vicki Foerster", "Carol Lefebvre"],
+      "year": 2016,
+      "title": "PRESS Peer Review of Electronic Search Strategies: 2015 Guideline Statement",
+      "doi": "10.1016/j.jclinepi.2016.01.021",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/27005575/",
+      "design": "systematic review, expert survey, consensus development",
+      "supports": ["structured peer review of search strategy"],
+      "limitations": ["guideline for search strategy review, not proof of exhaustive retrieval"],
+      "decision": "ADOPT_FOR_CONSEQUENTIAL_SEARCHES"
+    },
+    {
+      "id": "HRIF-S003",
+      "authors": ["Amos Tversky", "Daniel Kahneman"],
+      "year": 1974,
+      "title": "Judgment under Uncertainty: Heuristics and Biases",
+      "doi": "10.1126/science.185.4157.1124",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/17835457/",
+      "design": "experimental research and theoretical synthesis",
+      "supports": ["diagnostic prompts for representativeness, availability, anchoring"],
+      "limitations": ["bias checklist is not a direct bias detector or universal debiasing intervention"],
+      "decision": "ADOPT_AS_DIAGNOSTIC"
+    },
+    {
+      "id": "HRIF-S004",
+      "authors": ["Judea Pearl"],
+      "year": 2010,
+      "title": "Causal Inference",
+      "url": "https://proceedings.mlr.press/v6/pearl10a.html",
+      "design": "theoretical/methodological synthesis",
+      "supports": ["distinguishing observation, intervention, and counterfactual queries"],
+      "limitations": ["causal identification depends on assumptions and available data"],
+      "decision": "ADOPT_WITH_EXPLICIT_ASSUMPTIONS"
+    },
+    {
+      "id": "HRIF-S005",
+      "authors": ["Philip E. Tetlock", "Barbara A. Mellers", "et al."],
+      "year": 2014,
+      "title": "Forecasting Tournaments: Tools for Increasing Transparency and Improving the Quality of Debate",
+      "doi": "10.1177/0963721414534257",
+      "url": "https://doi.org/10.1177/0963721414534257",
+      "design": "forecasting tournament research synthesis",
+      "supports": ["prospective probabilistic forecasts and comparative scoring"],
+      "limitations": ["forecasting performance is domain/task dependent and does not validate causal claims"],
+      "decision": "ADOPT_FOR_RESOLVABLE_EVENTS"
+    },
+    {
+      "id": "HRIF-S006",
+      "authors": ["Gary A. Klein"],
+      "year": 1993,
+      "title": "A Recognition-Primed Decision (RPD) Model of Rapid Decision Making",
+      "url": "https://www.shadowboxtraining.com/wp-content/uploads/2024/09/Klein-et-al-1993-Decision-Making-in-Action-Models-and-Methods.pdf",
+      "design": "naturalistic decision-making model",
+      "supports": ["recognition and mental simulation in experienced operational contexts"],
+      "limitations": ["experience and stable cue environment required; not a universal decision algorithm"],
+      "decision": "CONDITIONAL_USE"
+    },
+    {
+      "id": "HRIF-S007",
+      "authors": ["Mandeep K. Dhami", "Ian K. Belton", "David R. Mandel"],
+      "year": 2019,
+      "title": "The analysis of competing hypotheses in intelligence analysis",
+      "doi": "10.1002/acp.3550",
+      "url": "https://doi.org/10.1002/acp.3550",
+      "design": "randomized experiment with 50 practicing intelligence analysts",
+      "supports": ["mixed evidence and potential inconsistency/error costs of ACH"],
+      "limitations": ["single task and sample context"],
+      "decision": "RESTRICT_ACH_TO_OPTIONAL_AID"
+    },
+    {
+      "id": "HRIF-S008",
+      "authors": ["Mandeep K. Dhami", "Ian K. Belton", "Peter De Werd", "Velichka Hadzhieva", "Lars Wicke"],
+      "year": 2024,
+      "title": "Effects of task structure and confirmation bias in alternative hypotheses evaluation",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11169332/",
+      "design": "two studies; Study 1 N=161, Study 2 N=62 military analysts",
+      "supports": ["standard ACH matrix layout did not reduce confirmation bias in Study 1"],
+      "limitations": ["task-specific results; not proof that every structured method fails"],
+      "decision": "RESTRICT_ACH_AND_TEST_LAYOUTS"
+    },
+    {
+      "id": "HRIF-S009",
+      "authors": ["Marvin Fendt", "Xenia Muth", "Peter Adriaan Edelsbrunner"],
+      "year": 2025,
+      "title": "Judging a text by its author — A meta-analysis of interventions to foster source credibility assessment",
+      "doi": "10.1016/j.lindif.2025.102782",
+      "url": "https://doi.org/10.1016/j.lindif.2025.102782",
+      "design": "meta-analysis of 64 controlled experimental studies",
+      "result": {"overall_effect_hedges_g": 0.42, "p_value": "<0.001", "prediction_interval_95": [-0.33, 1.17]},
+      "supports": ["source credibility interventions effective on average; lateral reading largest among compared approaches"],
+      "limitations": ["substantial heterogeneity; prediction interval includes negative effects"],
+      "decision": "ADOPT_WITH_HETEROGENEITY_WARNING"
+    },
+    {
+      "id": "HRIF-S010",
+      "authors": ["Kartik Waghmare", "Johanna Ziegel"],
+      "year": 2026,
+      "title": "Proper Scoring Rules for Estimation and Forecast Evaluation",
+      "doi": "10.1146/annurev-statistics-042424-050626",
+      "url": "https://doi.org/10.1146/annurev-statistics-042424-050626",
+      "design": "review",
+      "supports": ["proper scoring rules for forecast evaluation"],
+      "limitations": ["metric selection must match forecast type and decision context"],
+      "decision": "ADOPT_SCORING_PRINCIPLES"
+    }
+  ],
+  "implementation_boundary": {
+    "documentation_only": true,
+    "runtime_changes": false,
+    "schema_changes": false,
+    "canonical_claim_promotion": false,
+    "end_to_end_benchmark_run": false
+  }
+}

@@ -70,7 +70,7 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Code changes: staged in clean-main PR #60; source-tree read-back matched all 40 tracked files from the original v3 stack.
 - Canonical promotion: HOLD pending independent review and migration rehearsal.
 - Final provider safety hardening v3 head `603d7f2b740b3b748627e35faaab516cd976de24`: push run `47811597240` SUCCESS and pull_request run `47811586959` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed.
-- Clean-main integration PR #60 CI: final tested head `b49107ac00c9944184fa4470ca1dfc5944bd7cb5`, run `47816273037` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
+- Clean-main integration PR #60 CI: final tested head `5572a153bfde953ff80d30ba7ad51da353440a53`, run `47816486746` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
 - Synthetic migration from the exact main schema-v3 fixture to schema v8 passed with preservation checks for existing records, FTS, integrity and foreign keys. Synthetic backup/verify/restore and legacy v1 manifest compatibility also passed. No live user database was migrated.
 - Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.
 
@@ -87,15 +87,15 @@ Corrective change staged in PR #60:
 - Updated README and database README from stale schema v3/v7 labels to v8, documented backup/restore commands and local-only limitation.
 - CI compiles all files under `tools/` with `compileall`, not only a hand-picked list.
 
-Final clean-main PR #60 head `b49107ac00c9944184fa4470ca1dfc5944bd7cb5`:
-- 31 changed files, 42 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
-- GitHub Actions run `47816273037` SUCCESS.
+Final clean-main PR #60 head `5572a153bfde953ff80d30ba7ad51da353440a53`:
+- 31 changed files, 47 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
+- GitHub Actions run `47816486746` SUCCESS.
 - 97 unit tests passed, including exact schema-v3-to-v8 preservation and backup-manifest compatibility; immutable-action verifier passed; all Python tools compiled.
-- PR #60 is marked ready for review. Main merge is still HOLD pending independent approval and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.
+- PR #60 is marked ready for review. At the 2026-12-07 live connector check it remained open with zero submitted reviews and zero inline review threads. Main merge is still HOLD pending independent approval and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.
 
 ### Corrected current status
 - Source-tree comparison against original v3 stack: all 40 tracked source files matched at the earlier read-back point; later changes in this clean-main branch are additive audit corrections described above.
-- Current clean-main CI: run `47816273037`, 97 tests, success.
+- Current clean-main CI: run `47816486746`, 97 tests, success.
 - Canonical promotion: HOLD.
 - Real user DB migration/restore: NOT RUN.
 - Google Drive backup/synchronization: NOT AVAILABLE (connector disabled by administrator).

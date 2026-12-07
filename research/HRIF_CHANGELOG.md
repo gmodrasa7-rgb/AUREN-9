@@ -38,3 +38,12 @@ Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 
 
 - Added claim-to-evidence traceability: ledger ID integrity, relation/rationale fields, status-to-relation consistency, and explicit counter-evidence search scope/outcome. Structural only; no automatic truth adjudication.
+
+
+## Claim-evidence traceability extension — 2026-12-07
+- Added claim-to-ledger ID validation, unique-link checks, relation/rationale requirements, and status-consistent evidence relations.
+- SUPPORTED/REFUTED/MIXED claims require a documented counter-evidence search scope and outcome; HYPOTHESIS/UNRESOLVED may explicitly mark the review not applicable.
+- Added regression coverage for valid links, dangling IDs, mixed evidence, missing counter-evidence search, missing ledger, and malformed JSON types.
+- First CI attempt exposed one missing gate: a SUPPORTED claim could declare NOT_SEARCHED. The validator was tightened to require SEARCHED for SUPPORTED/REFUTED/MIXED; the failure is preserved in Actions history.
+- Latest source hardening commit: 1264afe5cd4937e546820fd3ddae3f2163072a56. Exact-head CI has not yet been observed; no promotion or merge.
+- This extension validates traceability metadata only. It does not prove the source actually supports the claim or that counter-evidence searching was exhaustive.

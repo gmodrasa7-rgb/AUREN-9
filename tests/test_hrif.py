@@ -343,5 +343,18 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         self.assertTrue(result["valid"], result["errors"])
 
 
+    def test_selection_rule_must_be_preregistered_even_when_all_attempts_are_used(self):
+        manifest = base_manifest()
+        manifest["selection_rule_preregistered"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_unknown_selection_rule_is_rejected(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "PICK_TOP_THREE_AFTER_SCORING"
+        result = validate_benchmark(manifest)
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("selection_rule must be" in error for error in result["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()

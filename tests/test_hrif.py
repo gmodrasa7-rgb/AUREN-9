@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.auren_hrif import main, validate_benchmark, validate_claim_axes, validate_document, verify_task_set_hash
+from tools.auren_hrif import main, validate_benchmark, validate_claim_axes, validate_document, validate_evidence_ledger, verify_task_set_hash
 
 
 def base_manifest():
@@ -337,6 +337,60 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
             with patch("sys.argv", ["auren_hrif.py", "--input", str(manifest_file), "--task-set", str(task_file)]):
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(main(), 1)
+
+    def test_evidence_ledger_accepts_well_formed_records(self):
+        ledger = {
+            "version": "1.2.0",
+            "status": "EXPERIMENTAL_SPECIFICATION_CANDIDATE",
+            "evidence_records": [{
+                "id": "S-001", "title": "Example study", "year": 2026,
+                "authors": ["A. Researcher"], "url": "https://example.org/paper",
+                "publication": "Peer-reviewed proceedings", "design": "systematic review",
+                "supports": ["bounded claim"], "limitations": ["scope limitation"],
+                "decision": "ADOPT_WITH_SCOPE"
+            }]
+        }
+        self.assertTrue(validate_evidence_ledger(ledger)["valid"])
+
+    def test_evidence_ledger_rejects_duplicate_ids_and_invalid_urls(self):
+        record = {
+            "id": "S-001", "title": "Example", "year": 2026,
+            "authors": ["A. Researcher"], "url": "http://example.org/paper",
+            "publication": "Proceedings", "design": "review",
+            "supports": ["claim"], "limitations": ["limitation"], "decision": "ADOPT"
+        }
+        ledger = {"version": "1.2.0", "status": "CANDIDATE",
+                  "evidence_records": [record, dict(record)]}
+        result = validate_evidence_ledger(ledger)
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("duplicate evidence record id" in e for e in result["errors"]))
+        self.assertTrue(any("absolute HTTPS URL" in e for e in result["errors"]))
+
+    def test_evidence_ledger_rejects_boolean_year_and_missing_limitations(self):
+        record = {
+            "id": "S-002", "title": "Example", "year": True,
+            "authors": ["A. Researcher"], "url": "https://example.org/paper",
+            "publication": "Proceedings", "design": "review",
+            "supports": ["claim"], "limitations": [], "decision": "ADOPT"
+        }
+        result = validate_evidence_ledger({"version": "1.2", "status": "CANDIDATE",
+                                           "evidence_records": [record]})
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("year must be an integer" in e for e in result["errors"]))
+        self.assertTrue(any("limitations must be" in e for e in result["errors"]))
+
+    def test_document_validates_evidence_ledger(self):
+        ledger = {
+            "version": "1.2.0", "status": "CANDIDATE",
+            "evidence_records": [{
+                "id": "S-001", "title": "Example", "year": 2026,
+                "authors": ["A. Researcher"], "url": "https://example.org/paper",
+                "publication": "Proceedings", "design": "review",
+                "supports": ["claim"], "limitations": ["limitation"], "decision": "ADOPT"
+            }]
+        }
+        result = validate_document({"evidence_ledger": ledger})
+        self.assertTrue(result["valid"], result["errors"])
 
     def test_document_combines_claim_and_benchmark_validation(self):
         result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})

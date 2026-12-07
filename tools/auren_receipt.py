@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 QUERY_STATES = {"PLANNED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "NOT_RUN", "BLOCKED"}
@@ -12,6 +13,20 @@ DIRECTIONS = {"SUPPORTS", "CONTRADICTS", "QUALIFIES"}
 
 def _nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def _parse_aware_timestamp(value):
+    """Return an offset-aware ISO-8601 datetime, or None for invalid/ambiguous input."""
+    if not _nonempty(value):
+        return None
+    try:
+        normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def validate_receipt(item, index=0):
@@ -32,6 +47,17 @@ def validate_receipt(item, index=0):
         errors.append(f"{prefix}: {status} requires executed_at")
     if status in {"SUCCEEDED", "PARTIAL"} and not _nonempty(item.get("retrieved_at")):
         errors.append(f"{prefix}: {status} requires retrieved_at distinct from publication date")
+    if status in {"SUCCEEDED", "PARTIAL", "FAILED"}:
+        executed = _parse_aware_timestamp(item.get("executed_at"))
+        if executed is None:
+            errors.append(f"{prefix}: executed_at must be a valid timezone-aware ISO-8601 timestamp")
+        retrieved_value = item.get("retrieved_at")
+        if retrieved_value is not None:
+            retrieved = _parse_aware_timestamp(retrieved_value)
+            if retrieved is None:
+                errors.append(f"{prefix}: retrieved_at must be a valid timezone-aware ISO-8601 timestamp")
+            elif executed is not None and retrieved < executed:
+                errors.append(f"{prefix}: retrieved_at cannot precede executed_at")
     if status in {"NOT_RUN", "BLOCKED"} and not _nonempty(item.get("reason")):
         errors.append(f"{prefix}: {status} requires reason")
     if status == "FAILED" and not _nonempty(item.get("error")):
@@ -48,14 +74,26 @@ def validate_receipt(item, index=0):
                     continue
                 number = page.get("page")
                 count = page.get("returned_count")
-                if not isinstance(number, int) or number < 1:
+                if type(number) is not int or number < 1:
                     errors.append(f"{prefix}: page[{pno}] has invalid page number")
                 elif number in seen:
                     errors.append(f"{prefix}: duplicate page number {number}")
+                elif number != pno + 1:
+                    errors.append(f"{prefix}: pages must be sequential from 1; expected {pno + 1}, got {number}")
                 else:
                     seen.add(number)
-                if not isinstance(count, int) or count < 0:
+                if type(count) is not int or count < 0:
                     errors.append(f"{prefix}: page[{pno}] has invalid returned_count")
+        if isinstance(pages, list) and pages and all(
+            isinstance(p, dict) and type(p.get("returned_count")) is int and p["returned_count"] >= 0
+            for p in pages
+        ):
+            page_sum = sum(p["returned_count"] for p in pages)
+            for total_key in ("returned_count", "total_returned_count"):
+                if total_key in item and (
+                    type(item[total_key]) is not int or item[total_key] != page_sum
+                ):
+                    errors.append(f"{prefix}: {total_key} must equal the sum of page returned_count values")
         provider_complete = item.get("provider_complete")
         pages_exhausted = item.get("pages_exhausted")
         truncated = item.get("truncated")

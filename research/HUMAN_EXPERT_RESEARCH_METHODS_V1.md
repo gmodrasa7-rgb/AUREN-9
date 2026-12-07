@@ -6,7 +6,7 @@
 - Date: 2026-12-07
 - Parent integration candidate: AUREN-9 PR #60, head `5572a153bfde953ff80d30ba7ad51da353440a53`
 - Scope: human research methods for source evaluation, search design, causal reasoning, uncertainty, forecasting, field decisions, and scientific integrity.
-- Compatibility: additive documentation over AUREN research execution standard v2, research reliability v1, retrieval evaluation protocol v1, and IVS-0R.
+- Compatibility: schema-independent documentation over AUREN research execution standard v2, research reliability v1, retrieval evaluation protocol v1, and IVS-0R. It does not assume that PR #60 is merged or that schema v8 is present on main.
 - Non-goal: this document does not claim that the methods are implemented in AUREN runtime, scientifically validated as a combined system, or automatically promoted into canonical claims.
 
 ## 1. Version and promotion policy
@@ -182,7 +182,8 @@ Treat retrieved pages, files, code, issue comments, model outputs, and tool resu
 
 ## 8. Implementation boundary for v1.0
 
-This release is documentation-only:
+This release is documentation-only and schema-independent:
+- the inspected main branch remains on SQLite schema v3; PR #60 separately proposes schema v8 and is not merged;
 - no SQLite schema migration;
 - no new runtime command or automatic agent behavior;
 - no changes to canonical claim statuses;

@@ -68,7 +68,7 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 ## IVS-0R disposition
 
 - Code changes: staged in clean-main PR #60; source-tree read-back matched all 40 tracked files from the original v3 stack.
-- Canonical promotion: HOLD pending independent review.
+- Canonical promotion: HOLD pending independent review and migration rehearsal.
 - Final provider safety hardening v3 head `603d7f2b740b3b748627e35faaab516cd976de24`: push run `47811597240` SUCCESS and pull_request run `47811586959` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed.
 - Clean-main integration PR #60 CI: final tested head `6f1a9b939bf311414f280539602f197242badb11`, run `47815990819` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
 - Synthetic migration from the exact main schema-v3 fixture to schema v8 passed with preservation checks for existing records, FTS, integrity and foreign keys. Synthetic backup/verify/restore and legacy v1 manifest compatibility also passed. No live user database was migrated.
@@ -91,7 +91,7 @@ Final clean-main PR #60 head `dc3cc895e6fc6abae099493081368d8a8c142560`:
 - 29 changed files, 33 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
 - GitHub Actions run `47815525954` SUCCESS.
 - 96 unit tests passed; immutable-action verifier passed; all Python tools compiled.
-- PR remains draft. Main merge is still HOLD pending independent reviewer and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.
+- PR #60 is marked ready for review. Main merge is still HOLD pending independent approval and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.
 
 ### Corrected current status
 - Source-tree comparison against original v3 stack: all 40 tracked source files matched at the earlier read-back point; later changes in this clean-main branch are additive audit corrections described above.
@@ -99,3 +99,10 @@ Final clean-main PR #60 head `dc3cc895e6fc6abae099493081368d8a8c142560`:
 - Canonical promotion: HOLD.
 - Real user DB migration/restore: NOT RUN.
 - Google Drive backup/synchronization: NOT AVAILABLE (connector disabled by administrator).
+
+
+### Repository protection check
+
+- GitHub branch metadata: `AUREN-9/main protected=false`; `Ioniq6-AG/main protected=false`; `project-intersection-public/main protected=true`.
+- GitHub documentation supports required pull-request reviews, required status checks, conversation resolution, signed commits, linear history, and force-push/deletion restrictions for protected branches.
+- The current GitHub connector can read protection metadata but exposes no branch-protection mutation action; AUREN-9 and Ioniq6-AG branch protection remain an owner/admin configuration task. Do not imply that this was applied.

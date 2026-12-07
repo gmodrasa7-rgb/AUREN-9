@@ -3,7 +3,7 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v7: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
+- SQLite schema v8: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
 - Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
 - Bounded metadata discovery from OpenAlex and Crossref; provider total counts are checked and incomplete/unknown single-page coverage is recorded PARTIAL; new records remain PENDING.
 - Adaptive research-session ledger (schema v4) with append-only query-resolution ledger (schema v5): query roles/history, result deduplication, manual study keys, citation links, and search review diagnostics.
@@ -46,18 +46,18 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 - Use [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md) for completion states, query receipts, claim-to-evidence traceability, source independence, stopping rules, failure recovery, privacy, and adversarial tests.
 - See the [IVS-0R web research audit (2026-12-04)](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md) for recovered failures, competing hypotheses, reverse/reverse-again analysis, exact changes, validation gates, and HOLD decisions.
 
-## Web research reliability (schema v7)
+## Web research reliability (schema v8)
 
-The adaptive research-session ledger (v4-v5) is extended by schema v6-v7:
+The adaptive research-session ledger (v4-v5) is extended by schema v6-v8:
 - Append-only source lineage relations (same-study reports, versions, citations, corrections, retractions).
 - SHA-256 content snapshots that store hashes and byte lengths rather than copyrighted full text.
 - Provider correction/retraction observations kept separate from canonical source status; human review is required.
-- Persistent provider response cache (six-hour default) with API-key redaction and SQLite-coordinated local request pacing.
+- Persistent provider response cache (six-hour default) with API-key redaction; schema v8 adds fenced SQLite request leases and shared Retry-After backoff.
 - Bounded exponential retry/backoff for transient OpenAlex/Crossref HTTP and network failures.
 - Provider-reported total count is compared with returned records; one-page results remain PARTIAL when the total is not exhausted or unavailable.
 - Source audit CLI: `python tools/auren_source_audit.py --help`.
 
-Run `python tools/auren_kb.py init`, `python tools/auren_kb.py check`, and the full unittest suite after backing up an existing database. Schema changes are additive; no source status or claim is automatically promoted.
+Before schema changes, create and verify a backup with `python tools/auren_backup.py backup --db auren.sqlite --out backups/auren-backup.sqlite` and `python tools/auren_backup.py verify --backup backups/auren-backup.sqlite`. Restore only to a new path with `python tools/auren_backup.py restore --backup backups/auren-backup.sqlite --to recovery/auren-restored.sqlite`. The backup manifest records the actual maximum `schema_migrations.version` separately from SQLite `PRAGMA user_version`; restore refuses to overwrite an existing target. Then run `python tools/auren_kb.py init`, `python tools/auren_kb.py check`, and the full unittest suite. Backups remain local unless separately copied to an approved independent destination. Schema changes are additive; no source status or claim is automatically promoted.
 
 See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Retrieval Evaluation Protocol v1](research/RETRIEVAL_EVALUATION_PROTOCOL_V1.md), and [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md), plus the [IVS-0R audit](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md).
 

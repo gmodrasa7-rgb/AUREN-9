@@ -65,7 +65,7 @@ def validate_claim_axes(claim, index=0):
         errors.append(f"{prefix}: unknown axes {sorted(unknown)}")
     if axes.get("artifact_status") == "REPRODUCED" and axes.get("independence_status") != "INDEPENDENT_REVIEWED":
         errors.append(f"{prefix}: REPRODUCED requires independently reviewed reproduction status")
-    if axes.get("empirical_status") == "FIELD_VALIDATED" and axes.get("artifact_status") not in {"EXECUTED", "REPRODUCED"}:
+    if axes.get("empirical_status") == "FIELD_VALIDATED" and (not isinstance(axes.get("artifact_status"), str) or axes.get("artifact_status") not in {"EXECUTED", "REPRODUCED"}):
         errors.append(f"{prefix}: FIELD_VALIDATED requires an executed artifact")
     if axes.get("novelty_status") == "NOVELTY_SUPPORTED_AFTER_REVIEW" and axes.get("independence_status") != "INDEPENDENT_REVIEWED":
         errors.append(f"{prefix}: supported novelty requires independent review")
@@ -236,11 +236,11 @@ def validate_benchmark(manifest):
             errors.append(f"{prefix}: type must be HUMAN, LLM, or AUTOMATED")
         if not _nonempty(evaluator.get("version")):
             errors.append(f"{prefix}: evaluator version required")
-        if evaluator_type == "LLM" and evaluator.get("sole_judge") is True and prop in CONSEQUENTIAL_PROPERTIES:
+        if evaluator_type == "LLM" and evaluator.get("sole_judge") is True and isinstance(prop, str) and prop in CONSEQUENTIAL_PROPERTIES:
             errors.append(f"{prefix}: LLM cannot be sole judge of factuality, novelty, success, or utility")
-        if prop in CONSEQUENTIAL_PROPERTIES and evaluator.get("calibrated") is not True:
+        if isinstance(prop, str) and prop in CONSEQUENTIAL_PROPERTIES and evaluator.get("calibrated") is not True:
             errors.append(f"{prefix}: evaluator calibration required for consequential property")
-        if evaluator_type == "HUMAN" and prop in CONSEQUENTIAL_PROPERTIES:
+        if evaluator_type == "HUMAN" and isinstance(prop, str) and prop in CONSEQUENTIAL_PROPERTIES:
             if evaluator.get("calibrated") is True and _nonempty(evaluator.get("calibration_set_id")):
                 human_calibrated_properties.add(prop)
             else:

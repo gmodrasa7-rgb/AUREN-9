@@ -70,7 +70,7 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Code changes: staged in clean-main PR #60; source-tree read-back matched all 40 tracked files from the original v3 stack.
 - Canonical promotion: HOLD pending independent review and migration rehearsal.
 - Final provider safety hardening v3 head `603d7f2b740b3b748627e35faaab516cd976de24`: push run `47811597240` SUCCESS and pull_request run `47811586959` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed.
-- Clean-main integration PR #60 CI: final tested head `6f1a9b939bf311414f280539602f197242badb11`, run `47815990819` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
+- Clean-main integration PR #60 CI: final tested head `b49107ac00c9944184fa4470ca1dfc5944bd7cb5`, run `47816273037` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
 - Synthetic migration from the exact main schema-v3 fixture to schema v8 passed with preservation checks for existing records, FTS, integrity and foreign keys. Synthetic backup/verify/restore and legacy v1 manifest compatibility also passed. No live user database was migrated.
 - Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.
 
@@ -88,7 +88,7 @@ Corrective change staged in PR #60:
 - CI compiles all files under `tools/` with `compileall`, not only a hand-picked list.
 
 Final clean-main PR #60 head `dc3cc895e6fc6abae099493081368d8a8c142560`:
-- 29 changed files, 33 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
+- 31 changed files, 42 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
 - GitHub Actions run `47815525954` SUCCESS.
 - 96 unit tests passed; immutable-action verifier passed; all Python tools compiled.
 - PR #60 is marked ready for review. Main merge is still HOLD pending independent approval and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.

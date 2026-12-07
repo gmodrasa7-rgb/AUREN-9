@@ -376,10 +376,11 @@ def validate_claim_evidence_links(claim, ledger, index=0):
     record_ids = {r.get("id") for r in records if isinstance(r, dict) and _nonempty(r.get("id"))}
     axes = claim.get("axes", {})
     claim_status = axes.get("claim_status") if isinstance(axes, dict) else None
+    resolved_claim = isinstance(claim_status, str) and claim_status in {"SUPPORTED", "REFUTED", "MIXED"}
     links = claim.get("evidence_links")
     if not isinstance(links, list):
         return [f"{prefix}: evidence_links list required when an evidence ledger is attached"]
-    if claim_status in {"SUPPORTED", "REFUTED", "MIXED"} and not links:
+    if resolved_claim and not links:
         errors.append(f"{prefix}: non-hypothetical claim requires at least one evidence link")
     seen_ids, relations = set(), set()
     for j, link in enumerate(links):
@@ -415,14 +416,14 @@ def validate_claim_evidence_links(claim, ledger, index=0):
         status = review.get("status")
         if not isinstance(status, str) or status not in {"SEARCHED", "NOT_SEARCHED", "NOT_APPLICABLE"}:
             errors.append(f"{prefix}: counter_evidence_review.status must be SEARCHED, NOT_SEARCHED, or NOT_APPLICABLE")
-        elif claim_status in {"SUPPORTED", "REFUTED", "MIXED"} and status != "SEARCHED":
+        elif resolved_claim and status != "SEARCHED":
             errors.append(f"{prefix}: non-hypothetical claim requires SEARCHED counter-evidence review")
         elif status == "SEARCHED":
             if not _nonempty(review.get("scope")) or not _nonempty(review.get("outcome")):
                 errors.append(f"{prefix}: searched counter-evidence review requires scope and outcome")
         elif status == "NOT_SEARCHED" and not _nonempty(review.get("reason")):
             errors.append(f"{prefix}: NOT_SEARCHED requires an explicit reason")
-        elif status == "NOT_APPLICABLE" and claim_status not in {"HYPOTHESIS", "UNRESOLVED"}:
+        elif status == "NOT_APPLICABLE" and not (isinstance(claim_status, str) and claim_status in {"HYPOTHESIS", "UNRESOLVED"}):
             errors.append(f"{prefix}: NOT_APPLICABLE is limited to HYPOTHESIS or UNRESOLVED claims")
     return errors
 

@@ -33,10 +33,10 @@ def _safe_error(exc,limit=300):
         message=f"URLError: {exc.reason}"
     else:
         message=f"{type(exc).__name__}: {exc}"
-    message=re.sub(r"https?://[^\\s\\\"']+","[URL REDACTED]",message,flags=re.IGNORECASE)
+    message=re.sub(r"https?://\S+","[URL REDACTED]",message,flags=re.IGNORECASE)
     message=re.sub(
-        r"(?i)([?&](?:api[_-]?key|access[_-]?token|token|key|mailto)=)[^&\\s\\\"']+",
-        r"\\1[REDACTED]",message
+        r"(?i)([?&](?:api[_-]?key|access[_-]?token|token|key|mailto)=)[^&\s]+",
+        r"\1[REDACTED]",message
     )
     return message[:limit]
 def _redacted_url(url):

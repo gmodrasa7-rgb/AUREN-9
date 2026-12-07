@@ -112,7 +112,7 @@ def validate_benchmark(manifest):
     if not isinstance(controls, list) or any(not isinstance(c, str) or c not in CONTAMINATION_CONTROLS for c in controls):
         errors.append("manifest: contamination_controls contains invalid values")
         controls = []
-    if visibility in {"PUBLIC", "MIXED"} and not controls:
+    if isinstance(visibility, str) and visibility in {"PUBLIC", "MIXED"} and not controls:
         errors.append("manifest: public/mixed benchmark requires a documented search-time contamination control")
 
     conditions = manifest.get("conditions")
@@ -196,7 +196,7 @@ def validate_benchmark(manifest):
             errors.append(f"{prefix}: attempt started before first_scored_at")
         if status == "COMPLETED" and not _nonempty(attempt.get("outcome")) and not _nonempty(attempt.get("result_artifact")):
             errors.append(f"{prefix}: completed attempt requires outcome or result_artifact")
-        if status in {"FAILED", "INTERRUPTED"} and not _nonempty(attempt.get("failure_reason")):
+        if isinstance(status, str) and status in {"FAILED", "INTERRUPTED"} and not _nonempty(attempt.get("failure_reason")):
             errors.append(f"{prefix}: failed/interrupted attempt requires failure_reason")
         if attempt.get("excluded") is True:
             if not _nonempty(attempt.get("exclusion_reason")):

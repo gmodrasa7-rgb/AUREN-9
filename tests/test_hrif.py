@@ -32,8 +32,8 @@ def base_manifest():
         "comparative_claim_allowed": True,
         "attempts": [
             {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 25, "budget": dict(budget)},
-            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
-            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
+            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 5, "budget": dict(budget)},
+            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 15, "budget": dict(budget)},
         ],
         "evaluators": [
             {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "calibration_set_id": "cal-v1", "blinded": True},

@@ -9,7 +9,7 @@ def base_manifest():
         "compute_units": 1,
         "token_budget": 100000,
         "monetary_cost": 0,
-        "human_review_minutes": 30,
+        "human_review_budget_minutes": 60,\n        "currency": "KRW",\n        "compute_unit_definition": "normalized-compute-unit-v1",\n        "actual_human_review_minutes": 25,
     }
     return {
         "protocol_version": "0.2",
@@ -29,7 +29,7 @@ def base_manifest():
         "budgets_comparable": True,
         "comparative_claim_allowed": True,
         "attempts": [
-            {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "budget": dict(budget)},
+            {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
             {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "budget": dict(budget)},
             {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "budget": dict(budget)},
         ],
@@ -48,7 +48,7 @@ def base_claim():
             "claim_status": "SUPPORTED",
             "artifact_status": "EXECUTED",
             "independence_status": "INDEPENDENT_REVIEWED",
-            "empirical_status": "RANDOMIZED",
+            "empirical_basis": "RANDOMIZED_CONTROLLED",
             "novelty_status": "NOT_ASSESSED",
         },
     }
@@ -74,11 +74,11 @@ class HRIFClaimAxisTests(unittest.TestCase):
         claim["axes"]["independence_status"] = "SAME_LINEAGE"
         self.assertTrue(any("REPRODUCED" in e for e in validate_claim_axes(claim)))
 
-    def test_field_validation_requires_executed_artifact(self):
+    def test_empirical_basis_does_not_automatically_promote_claim_status(self):
         claim = base_claim()
-        claim["axes"]["empirical_status"] = "FIELD_VALIDATED"
-        claim["axes"]["artifact_status"] = "IMPLEMENTED_NOT_RUN"
-        self.assertTrue(any("FIELD_VALIDATED" in e for e in validate_claim_axes(claim)))
+        claim["axes"]["claim_status"] = "UNRESOLVED"
+        claim["axes"]["empirical_basis"] = "FIELD_INTERVENTIONAL"
+        self.assertEqual(validate_claim_axes(claim), [])
 
     def test_novelty_requires_independent_review(self):
         claim = base_claim()
@@ -252,7 +252,7 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
                 "compute_units": 1,
                 "token_budget": 100000,
                 "monetary_cost": 0,
-                "human_review_minutes": 30,
+                "human_review_budget_minutes": 60,\n                "currency": "KRW",\n                "compute_unit_definition": "normalized-compute-unit-v1",\n                "actual_human_review_minutes": 25,
             },
         })
         manifest["budgets_comparable"] = False
@@ -263,7 +263,7 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
 
     def test_missing_human_review_budget_is_rejected(self):
         manifest = base_manifest()
-        del manifest["attempts"][0]["budget"]["human_review_minutes"]
+        del manifest["attempts"][0]["budget"]["human_review_budget_minutes"]
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
     def test_unknown_claim_axis_is_rejected(self):

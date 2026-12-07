@@ -49,8 +49,11 @@ def score(case,k):
     return {
       'query_id':case.get('query_id',''),'gold_count':len(gold),'retrieved_unique_count':len(ranked),
       'precision_at_k':precision,'recall_at_k':recall,'f1_at_k':f1,'reciprocal_rank':rr,'ndcg_at_k':ndcg,
-      'contradiction_recall':contradiction_recall,'source_independence_ratio':independence,\n      'source_independence_ratio_labeled':independence_labelled,'source_cluster_label_coverage':cluster_coverage,
-      'citation_precision':citation_precision,'citation_recall':citation_recall,'claim_label_accuracy':claim_accuracy,\n      'claim_label_accuracy_on_judged':claim_accuracy_on_judged,'claim_label_coverage':claim_coverage,\n      'missing_claim_label_count':missing_claim_labels,'unexpected_claim_label_count':unexpected_claim_labels
+      'contradiction_recall':contradiction_recall,'source_independence_ratio':independence,
+      'source_independence_ratio_labeled':independence_labelled,'source_cluster_label_coverage':cluster_coverage,
+      'citation_precision':citation_precision,'citation_recall':citation_recall,'claim_label_accuracy':claim_accuracy,
+      'claim_label_accuracy_on_judged':claim_accuracy_on_judged,'claim_label_coverage':claim_coverage,
+      'missing_claim_label_count':missing_claim_labels,'unexpected_claim_label_count':unexpected_claim_labels
     }
 
 def mean(values):
@@ -60,7 +63,8 @@ def mean(values):
 def evaluate(cases,k):
     rows=[score(c,k) for c in cases]
     keys=['precision_at_k','recall_at_k','f1_at_k','reciprocal_rank','ndcg_at_k','contradiction_recall',
-          'source_independence_ratio','source_independence_ratio_labeled','source_cluster_label_coverage',\n          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_coverage']
+          'source_independence_ratio','source_independence_ratio_labeled','source_cluster_label_coverage',
+          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_coverage']
     return {'k':k,'case_count':len(rows),'macro_metrics':{key:mean([r[key] for r in rows]) for key in keys},
       'cases':rows,'limitations':[
        'Metrics require a manually curated, versioned benchmark; absent labels yield null rather than zero.',

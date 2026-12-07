@@ -3,6 +3,8 @@
 import argparse
 import json
 import sys
+import re
+from datetime import datetime
 from pathlib import Path
 
 QUERY_STATES = {"PLANNED", "RUNNING", "SUCCEEDED", "PARTIAL", "FAILED", "NOT_RUN", "BLOCKED"}
@@ -12,6 +14,18 @@ DIRECTIONS = {"SUPPORTS", "CONTRADICTS", "QUALIFIES"}
 
 def _nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def _parse_timestamp(value):
+    if not _nonempty(value):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed
 
 
 def validate_receipt(item, index=0):
@@ -30,8 +44,21 @@ def validate_receipt(item, index=0):
 
     if status in {"SUCCEEDED", "PARTIAL", "FAILED"} and not _nonempty(item.get("executed_at")):
         errors.append(f"{prefix}: {status} requires executed_at")
-    if status in {"SUCCEEDED", "PARTIAL"} and not _nonempty(item.get("retrieved_at")):
-        errors.append(f"{prefix}: {status} requires retrieved_at distinct from publication date")
+    executed_dt = None
+    retrieved_dt = None
+    if status in {"SUCCEEDED", "PARTIAL", "FAILED"} and _nonempty(item.get("executed_at")):
+        executed_dt = _parse_timestamp(item.get("executed_at"))
+        if executed_dt is None:
+            errors.append(f"{prefix}: executed_at must be a parseable timezone-aware ISO 8601 timestamp")
+    if status in {"SUCCEEDED", "PARTIAL"}:
+        if not _nonempty(item.get("retrieved_at")):
+            errors.append(f"{prefix}: {status} requires retrieved_at distinct from publication date")
+        else:
+            retrieved_dt = _parse_timestamp(item.get("retrieved_at"))
+            if retrieved_dt is None:
+                errors.append(f"{prefix}: retrieved_at must be a parseable timezone-aware ISO 8601 timestamp")
+            elif executed_dt is not None and retrieved_dt < executed_dt:
+                errors.append(f"{prefix}: retrieved_at cannot precede executed_at")
     if status in {"NOT_RUN", "BLOCKED"} and not _nonempty(item.get("reason")):
         errors.append(f"{prefix}: {status} requires reason")
     if status == "FAILED" and not _nonempty(item.get("error")):
@@ -48,14 +75,30 @@ def validate_receipt(item, index=0):
                     continue
                 number = page.get("page")
                 count = page.get("returned_count")
-                if not isinstance(number, int) or number < 1:
+                if not isinstance(number, int) or isinstance(number, bool) or number < 1:
                     errors.append(f"{prefix}: page[{pno}] has invalid page number")
                 elif number in seen:
                     errors.append(f"{prefix}: duplicate page number {number}")
                 else:
                     seen.add(number)
-                if not isinstance(count, int) or count < 0:
+                if not isinstance(count, int) or isinstance(count, bool) or count < 0:
                     errors.append(f"{prefix}: page[{pno}] has invalid returned_count")
+            valid_numbers = sorted(x for x in seen if isinstance(x, int) and not isinstance(x, bool))
+            if valid_numbers and valid_numbers != list(range(1, len(valid_numbers) + 1)):
+                errors.append(f"{prefix}: page numbers must be contiguous and start at 1")
+            page_total = sum(
+                page.get("returned_count", 0) for page in pages
+                if isinstance(page, dict)
+                and isinstance(page.get("returned_count"), int)
+                and not isinstance(page.get("returned_count"), bool)
+                and page.get("returned_count") >= 0
+            )
+            recorded_total = item.get("returned_count")
+            if recorded_total is not None:
+                if not isinstance(recorded_total, int) or isinstance(recorded_total, bool) or recorded_total < 0:
+                    errors.append(f"{prefix}: returned_count must be a non-negative integer")
+                elif recorded_total != page_total:
+                    errors.append(f"{prefix}: returned_count does not equal the sum of page returned_count values")
         provider_complete = item.get("provider_complete")
         pages_exhausted = item.get("pages_exhausted")
         truncated = item.get("truncated")
@@ -81,9 +124,24 @@ def validate_receipt(item, index=0):
                 errors.append(f"{prefix}: SUCCEEDED cannot retain next_cursor")
             if item.get("provider_incomplete") is True:
                 errors.append(f"{prefix}: provider incomplete-results flag conflicts with SUCCEEDED")
-        if status == "PARTIAL" and provider_complete is True and pages_exhausted is True and truncated is False and next_cursor in (None, ""):
-            errors.append(f"{prefix}: PARTIAL has no recorded incompleteness reason")
+        if status == "PARTIAL":
+            has_incompleteness = (
+                provider_complete is False
+                or pages_exhausted is False
+                or truncated is True
+                or _nonempty(next_cursor)
+                or item.get("provider_incomplete") is True
+                or _nonempty(item.get("incompleteness_reason"))
+                or _nonempty(item.get("error"))
+            )
+            if not has_incompleteness:
+                errors.append(f"{prefix}: PARTIAL requires an explicit incompleteness reason")
 
+    response_hash = item.get("source_response_sha256")
+    if response_hash is not None and (
+        not isinstance(response_hash, str) or re.fullmatch(r"[0-9a-fA-F]{64}", response_hash) is None
+    ):
+        errors.append(f"{prefix}: source_response_sha256 must be a 64-character hexadecimal SHA-256 digest")
     return errors
 
 

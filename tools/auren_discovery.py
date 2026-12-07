@@ -15,12 +15,12 @@ def ensure_db(path):
 def _retry_delay(retry_after,attempt):
     """Honor Retry-After seconds or HTTP-date, with a bounded fallback."""
     if retry_after:
-        try: return min(60,max(1,int(retry_after.strip())))
+        try: return max(1,int(retry_after.strip()))
         except (TypeError,ValueError):
             try:
                 when=parsedate_to_datetime(retry_after)
                 if when.tzinfo is None: when=when.replace(tzinfo=timezone.utc)
-                return min(60,max(1,int((when-datetime.now(timezone.utc)).total_seconds())))
+                return max(1,int((when-datetime.now(timezone.utc)).total_seconds()))
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
 def _redacted_url(url):
@@ -139,6 +139,10 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
             delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
             if exc.code==429:
                 _set_provider_backoff(db_path,provider,delay)
+                # Do not retry early or sleep an unbounded workflow for long server delays.
+                # Persist the shared deadline and return the 429 to the caller instead.
+                if delay>60:
+                    raise
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise

@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest.mock import patch
 
@@ -61,7 +62,7 @@ class DiscoveryRuntimeIntegrityTests(unittest.TestCase):
                 status, error = con.execute("SELECT status,error FROM ingestion_runs").fetchone()
             self.assertEqual(status, "FAILED")
             self.assertNotIn(secret, error)
-            self.assertIn("[REDACTED]", error)
+            self.assertIn("[REDACTED]", urllib.parse.unquote(error))
 
     def test_provider_response_with_wrong_shape_is_failed(self):
         with tempfile.TemporaryDirectory() as temp:

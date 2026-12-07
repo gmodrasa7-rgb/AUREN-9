@@ -33,6 +33,23 @@ class RetrievalEvaluationTests(unittest.TestCase):
   self.assertIsNone(result['source_independence_ratio'])
   self.assertIsNone(result['citation_precision'])
   self.assertIsNone(result['claim_label_accuracy'])
+ def test_partial_source_cluster_coverage_is_explicit(self):
+  case={'retrieved':['a','b','c'],'source_cluster_by_id':{'a':'study-1'}}
+  result=ev.score(case,3)
+  self.assertEqual(result['source_cluster_label_coverage_at_k'],1/3)
+  self.assertEqual(result['source_cluster_labelled_count_at_k'],1)
+  self.assertEqual(result['source_cluster_unlabelled_count_at_k'],2)
+  self.assertIsNone(result['claim_label_coverage'])
+
+ def test_partial_claim_label_coverage_is_explicit(self):
+  case={'gold_claim_labels':{'c1':'SUPPORTED','c2':'REFUTED'},
+        'predicted_claim_labels':{'c1':'SUPPORTED','extra':'MIXED'}}
+  result=ev.score(case,10)
+  self.assertEqual(result['claim_label_accuracy'],1.0)
+  self.assertEqual(result['claim_label_coverage'],0.5)
+  self.assertEqual(result['missing_claim_label_count'],1)
+  self.assertEqual(result['unexpected_claim_label_count'],1)
+
  def test_empty_cases(self):
   result=ev.evaluate([],10)
   self.assertEqual(result['case_count'],0)

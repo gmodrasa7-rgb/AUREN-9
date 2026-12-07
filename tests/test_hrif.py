@@ -9,7 +9,10 @@ def base_manifest():
         "compute_units": 1,
         "token_budget": 100000,
         "monetary_cost": 0,
-        "human_review_budget_minutes": 60,\n        "currency": "KRW",\n        "compute_unit_definition": "normalized-compute-unit-v1",\n        "actual_human_review_minutes": 25,
+        "human_review_budget_minutes": 60,
+        "currency": "KRW",
+        "compute_unit_definition": "normalized-compute-unit-v1",
+        "actual_human_review_minutes": 25,
     }
     return {
         "protocol_version": "0.2",
@@ -30,8 +33,8 @@ def base_manifest():
         "comparative_claim_allowed": True,
         "attempts": [
             {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
-            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "budget": dict(budget)},
-            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "budget": dict(budget)},
+            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
+            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
         ],
         "evaluators": [
             {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "calibration_set_id": "cal-v1", "blinded": True},
@@ -91,6 +94,11 @@ class HRIFClaimAxisTests(unittest.TestCase):
         claim["axes"]["claim_status"] = {"unexpected": "object"}
         self.assertTrue(validate_claim_axes(claim))
 
+    def test_unknown_claim_axis_is_rejected(self):
+        claim = base_claim()
+        claim["axes"]["confidence_score"] = 5
+        self.assertTrue(any("unknown axes" in e for e in validate_claim_axes(claim)))
+
 
 class HRIFBenchmarkManifestTests(unittest.TestCase):
     def test_valid_preregistered_manifest_passes(self):
@@ -129,6 +137,11 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         manifest["frozen_at"] = "2026-12-07T10:00:00"
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
+    def test_attempt_cannot_start_before_scoring_window(self):
+        manifest = base_manifest()
+        manifest["attempts"][0]["started_at"] = "2026-12-07T10:30:00Z"
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
     def test_frozen_task_set_is_mandatory(self):
         manifest = base_manifest()
         manifest["task_set_frozen"] = False
@@ -137,6 +150,11 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
     def test_failed_attempts_must_not_be_omitted(self):
         manifest = base_manifest()
         manifest["attempts_complete"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_failed_attempt_requires_reason(self):
+        manifest = base_manifest()
+        manifest["attempts"][0]["status"] = "FAILED"
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
     def test_unequal_budgets_block_comparative_claim(self):
@@ -153,11 +171,50 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         self.assertTrue(result["valid"], result["errors"])
         self.assertFalse(result["budgets_comparable"])
 
+    def test_budget_variation_within_condition_blocks_comparison(self):
+        manifest = base_manifest()
+        budget = dict(manifest["attempts"][0]["budget"])
+        budget["wall_time_seconds"] = 7200
+        manifest["attempts"].append({
+            "attempt_id": "h2",
+            "condition": "HUMAN_ONLY",
+            "status": "COMPLETED",
+            "started_at": "2026-12-07T11:05:00Z",
+            "budget": budget,
+        })
+        manifest["budgets_comparable"] = False
+        manifest["comparative_claim_allowed"] = False
+        result = validate_benchmark(manifest)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertFalse(result["budgets_comparable"])
+
     def test_best_of_n_requires_preregistered_selection_rule(self):
         manifest = base_manifest()
         manifest["selection_rule"] = "BEST_OF_5"
         manifest["selection_rule_preregistered"] = False
         self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_best_of_n_requires_disclosed_n_attempts_per_condition(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "BEST_OF_2"
+        manifest["selection_rule_preregistered"] = True
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_best_of_n_passes_when_all_attempts_are_disclosed(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "BEST_OF_2"
+        manifest["selection_rule_preregistered"] = True
+        for condition, prefix in (("HUMAN_ONLY", "h"), ("AI_ONLY", "a"), ("HUMAN_AI_COLLABORATION", "c")):
+            manifest["attempts"].append({
+                "attempt_id": prefix + "2",
+                "condition": condition,
+                "status": "FAILED",
+                "started_at": "2026-12-07T11:05:00Z",
+                "failure_reason": "controlled retry failure",
+                "budget": dict(manifest["attempts"][0]["budget"]),
+            })
+        result = validate_benchmark(manifest)
+        self.assertTrue(result["valid"], result["errors"])
 
     def test_llm_cannot_be_sole_factuality_judge(self):
         manifest = base_manifest()
@@ -176,6 +233,14 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         manifest["evaluators"] = [
             {"property": "factuality", "type": "LLM", "version": "judge-1", "calibrated": True, "sole_judge": False}
         ]
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_nonrandomized_assignment_requires_reason(self):
+        manifest = base_manifest()
+        manifest["randomization"] = {
+            "task_order_randomized": False,
+            "condition_assignment": "NOT_RANDOMIZED_WITH_REASON",
+        }
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
     def test_attempt_ids_must_be_unique(self):
@@ -199,33 +264,6 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         claim["axes"]["claim_status"] = []
         self.assertTrue(validate_claim_axes(claim))
 
-    def test_document_combines_claim_and_benchmark_validation(self):
-        result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})
-        self.assertTrue(result["valid"], result["errors"])
-
-
-    def test_best_of_n_passes_when_all_attempts_are_disclosed(self):
-        manifest = base_manifest()
-        manifest["selection_rule"] = "BEST_OF_2"
-        manifest["selection_rule_preregistered"] = True
-        for condition, prefix in (("HUMAN_ONLY", "h"), ("AI_ONLY", "a"), ("HUMAN_AI_COLLABORATION", "c")):
-            manifest["attempts"].append({
-                "attempt_id": prefix + "2",
-                "condition": condition,
-                "status": "FAILED",
-                "budget": dict(manifest["attempts"][0]["budget"]),
-            })
-        result = validate_benchmark(manifest)
-        self.assertTrue(result["valid"], result["errors"])
-
-    def test_nonrandomized_assignment_requires_reason(self):
-        manifest = base_manifest()
-        manifest["randomization"] = {
-            "task_order_randomized": False,
-            "condition_assignment": "NOT_RANDOMIZED_WITH_REASON",
-        }
-        self.assertFalse(validate_benchmark(manifest)["valid"])
-
     def test_malformed_evaluator_property_does_not_crash(self):
         manifest = base_manifest()
         manifest["evaluators"] = [
@@ -234,45 +272,17 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         result = validate_benchmark(manifest)
         self.assertFalse(result["valid"])
 
-
-    def test_best_of_n_requires_disclosed_n_attempts_per_condition(self):
-        manifest = base_manifest()
-        manifest["selection_rule"] = "BEST_OF_2"
-        manifest["selection_rule_preregistered"] = True
-        self.assertFalse(validate_benchmark(manifest)["valid"])
-
-    def test_budget_variation_within_condition_blocks_comparison(self):
-        manifest = base_manifest()
-        manifest["attempts"].append({
-            "attempt_id": "h2",
-            "condition": "HUMAN_ONLY",
-            "status": "COMPLETED",
-            "budget": {
-                "wall_time_seconds": 7200,
-                "compute_units": 1,
-                "token_budget": 100000,
-                "monetary_cost": 0,
-                "human_review_budget_minutes": 60,\n                "currency": "KRW",\n                "compute_unit_definition": "normalized-compute-unit-v1",\n                "actual_human_review_minutes": 25,
-            },
-        })
-        manifest["budgets_comparable"] = False
-        manifest["comparative_claim_allowed"] = False
-        result = validate_benchmark(manifest)
-        self.assertTrue(result["valid"], result["errors"])
-        self.assertFalse(result["budgets_comparable"])
-
     def test_missing_human_review_budget_is_rejected(self):
         manifest = base_manifest()
         del manifest["attempts"][0]["budget"]["human_review_budget_minutes"]
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
-    def test_unknown_claim_axis_is_rejected(self):
-        claim = base_claim()
-        claim["axes"]["confidence_score"] = 5
-        self.assertTrue(any("unknown axes" in e for e in validate_claim_axes(claim)))
-
     def test_non_object_document_is_rejected(self):
         self.assertFalse(validate_document(["not", "an", "object"])["valid"])
+
+    def test_document_combines_claim_and_benchmark_validation(self):
+        result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})
+        self.assertTrue(result["valid"], result["errors"])
 
 
 if __name__ == "__main__":

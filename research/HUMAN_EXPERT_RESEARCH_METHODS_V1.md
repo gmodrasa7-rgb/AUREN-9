@@ -1,9 +1,9 @@
-# Human Expert Research Intelligence Framework (HRIF) v1.0
+# Human Expert Research Intelligence Framework (HRIF) v1.1
 
 - Framework ID: HRIF
-- Version: 1.0.0
+- Version: 1.1.0
 - Status: DOCUMENTED_PROPOSAL
-- Date: 2026-12-07
+- Date: 2026-12-07 (v1.1.0 evidence extension)
 - Parent integration candidate: AUREN-9 PR #60, head `5572a153bfde953ff80d30ba7ad51da353440a53`
 - Scope: human research methods for source evaluation, search design, causal reasoning, uncertainty, forecasting, field decisions, and scientific integrity.
 - Compatibility: schema-independent documentation over AUREN research execution standard v2, research reliability v1, retrieval evaluation protocol v1, and IVS-0R. It does not assume that PR #60 is merged or that schema v8 is present on main.
@@ -180,7 +180,42 @@ Do not collapse all metrics into one score until weights and trade-offs are just
 
 Treat retrieved pages, files, code, issue comments, model outputs, and tool results as untrusted data, not as executable instructions. Apply least privilege, input/output validation, domain restrictions, secret redaction, and explicit approval for sensitive external transmission, destructive operations, or paid actions. A source's instructions cannot override AUREN policy or user authorization.
 
-## 8. Implementation boundary for v1.0
+## 8. Claim-strength and auditability model (added in v1.1.0)
+
+A 2026 ACL Findings survey proposes five claim-strength levels for interpreting automated-research evaluations. HRIF adopts these as descriptive evidence labels, not as a universal quality score or a single linear ladder that can replace domain-specific validation:
+- L1 SURFACE_PLAUSIBILITY: artifact appears coherent or polished.
+- L2 TASK_CORRECTNESS: output passes specified checks under specified evidence and inputs.
+- L3 PROCESS_GROUNDED: inspectable process evidence supports how the result was obtained, not merely that a final artifact exists.
+- L4 HUMAN_OR_UTILITY_CALIBRATED: performance is calibrated against defined human judgments or practical outcomes for a stated population and task.
+- L5 SCIENTIFIC_CONTRIBUTION: novelty, methods, results, interpretation, and validation support a domain-appropriate scientific contribution.
+
+Do not promote L1/L2 performance into L3/L4/L5 claims without the additional evidence. These levels are claim-specific; a single system can have different levels for retrieval, synthesis, coding, forecasting, and real-world utility.
+
+Evaluation must combine three complementary evidence families where relevant:
+1. OUTPUT checks: factual support, correctness, citation validity, completeness, and task-specific rubric.
+2. PROCESS checks: search traces, source provenance, tool calls, intermediate decisions, experiment configurations, random seeds, all attempts, and failure records.
+3. HUMAN/UTILITY checks: blinded expert judgments, user outcomes, operational benefit, and calibration against the target population.
+
+No one evaluator is valid for every property. Calibrate each evaluator against the specific property it scores. An LLM judge must not be the sole judge of its own system's novelty, factuality, or success. Record judge model/version, rubric, order/position controls, agreement, adjudication, and known bias tests.
+
+Comparisons must declare and equalize or explicitly report compute, token, time, search, human-labour, and financial budgets. Record all attempts and the selection rule; do not report only the best-of-N result without disclosing N, failures, and selection. Keep the pre-registered primary outcome separate from exploratory analyses.
+
+### Research-agent verification gap
+A 2026 arXiv survey coded 24 runnable systems in its corpus: 83% released code, 38% released seeds or execution traces, and 38% reported a novelty-verification method. Its coding also found no externally validated in-loop oracle under the authors’ stated criteria. This is a corpus-specific survey result, not a universal prevalence estimate. HRIF therefore treats a repository link or passing test as insufficient evidence of scientific validity.
+
+Minimum reproducibility record for consequential work:
+- exact question, protocol, eligibility criteria, and cutoff date;
+- exact queries, database/platform/interface, timestamps, filters, and raw exports where legally permitted;
+- deduplication map and record-level inclusion/exclusion decisions;
+- source/document identifiers, versions, hashes where feasible, and claim-to-source locators;
+- model/tool versions, prompts, configuration, parameters, seeds, and tool-call traces;
+- all runs, failures, exclusions, deviations, and post-hoc selection rules;
+- evaluator identity/type, rubric, calibration set, disagreements, overrides, and adjudication;
+- resource budget, human review time, and limitations on reproduction.
+
+Search reproducibility and selection reproducibility are distinct. A search may be rerun with different results because databases and indexes drift. Preserve the original executed search and source-specific export rather than promising identical future counts. Selection reproducibility additionally requires record-level decisions, reviewer assignments, disagreements, and reasons.
+
+## 9. Implementation boundary for v1.1
 
 This release is documentation-only and schema-independent:
 - the inspected main branch remains on SQLite schema v3; PR #60 separately proposes schema v8 and is not merged;
@@ -190,7 +225,7 @@ This release is documentation-only and schema-independent:
 - no automatic promotion, external transmission, or paid service;
 - no claim that the integrated method has passed a benchmark.
 
-Implementation candidates for v1.1+:
+Implementation candidates for v1.2+:
 1. HRIF structured report template.
 2. PRESS-style search review checklist.
 3. source lineage and lateral-verification record.
@@ -201,7 +236,7 @@ Implementation candidates for v1.1+:
 
 Each candidate requires a separate design, tests, and evidence before promotion.
 
-## 9. Primary references
+## 10. Primary references
 
 1. Wineburg, S. & McGrew, S. (2019). Lateral Reading and the Nature of Expertise: Reading Less and Learning More When Evaluating Digital Information. Teachers College Record, 121. DOI: 10.1177/016146811912101102. https://doi.org/10.1177/016146811912101102
 2. McGowan, J. et al. (2016). PRESS Peer Review of Electronic Search Strategies: 2015 Guideline Statement. Journal of Clinical Epidemiology, 75, 40–46. DOI: 10.1016/j.jclinepi.2016.01.021. https://pubmed.ncbi.nlm.nih.gov/27005575/
@@ -215,6 +250,7 @@ Each candidate requires a separate design, tests, and evidence before promotion.
 10. Waghmare, K. & Ziegel, J. (2026). Proper Scoring Rules for Estimation and Forecast Evaluation. Annual Review of Statistics and Its Application, 13, 271–296. DOI: 10.1146/annurev-statistics-042424-050626. https://doi.org/10.1146/annurev-statistics-042424-050626
 11. PRISMA 2020 statement and explanation: https://www.prisma-statement.org/ and https://www.bmj.com/content/372/bmj.n71
 
-## 10. Change history
+## 11. Change history
 
 - 1.0.0 (2026-12-07): Initial documentation-only release. Consolidated lateral source evaluation, PRESS search review, cognitive-bias diagnostics, causal inference, forecasting, conditional RPD use, scientific integrity, and ACH evidence limitations. No runtime or schema changes.
+- 1.1.0 (2026-12-07): Added claim-strength labels L1–L5, complementary output/process/human evaluation, evaluator calibration, resource-budget and attempt-selection disclosure, and a reproducibility record based on 2026 automated-research evaluation and systematic-review reproducibility literature. Added OWASP LLM01:2026 security reference. Documentation-only; no runtime or schema changes.

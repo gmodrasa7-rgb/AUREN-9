@@ -263,7 +263,7 @@ def crossref(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
         try:
             data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='crossref')
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:300]
+            error=_safe_error(exc,300)
             if not page_receipts: raise
             break
         message=data.get('message') or {}

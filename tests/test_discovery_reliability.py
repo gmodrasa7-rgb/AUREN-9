@@ -3,6 +3,8 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
 from email.message import Message
+from datetime import datetime, timezone
+from threading import Event, Thread
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('auren_discovery_under_test',ROOT/'tools'/'auren_discovery.py')
 discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
@@ -230,6 +232,69 @@ class DiscoveryReliabilityTests(unittest.TestCase):
        discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=3,db_path=tmp.name,provider='openalex')
    self.assertEqual(request.call_count,1)
    backoff.assert_called_once_with(tmp.name,'openalex',120)
+
+ def test_retry_after_http_date_rounds_up(self):
+  class FrozenDateTime(datetime):
+   @classmethod
+   def now(cls,tz=None):
+    return cls(2026,12,7,0,0,0,900000,tzinfo=timezone.utc)
+  with patch.object(discovery,'datetime',FrozenDateTime):
+   self.assertEqual(discovery._retry_delay('Mon, 07 Dec 2026 00:00:02 GMT',0),2)
+
+ def test_provider_error_diagnostics_redact_urls_and_search_terms(self):
+  error=RuntimeError('failed https://api.openalex.org/works?api_key=supersecret&search=private-query')
+  message=discovery._safe_error(error)
+  self.assertNotIn('supersecret',message)
+  self.assertNotIn('private-query',message)
+  self.assertIn('[URL REDACTED]',message)
+
+ def test_provider_slot_wait_is_bounded_by_local_budget(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',?,0,'')",(time.time()+120,))
+   with self.assertRaises(TimeoutError):
+    discovery._acquire_provider_slot(tmp.name,'openalex',0,5,max_wait=0.1)
+
+ def test_concurrent_request_waits_until_current_lease_is_released(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   first=discovery._acquire_provider_slot(tmp.name,'openalex',0,5)
+   sleeping=Event()
+   wake=Event()
+   acquired=[]
+   def controlled_sleep(_seconds):
+    sleeping.set()
+    wake.wait(timeout=2)
+   def acquire():
+    acquired.append(discovery._acquire_provider_slot(tmp.name,'openalex',0,5))
+   with patch.object(discovery.time,'sleep',side_effect=controlled_sleep):
+    worker=Thread(target=acquire)
+    worker.start()
+    self.assertTrue(sleeping.wait(timeout=1))
+    self.assertEqual(acquired,[])
+    discovery._release_provider_slot(tmp.name,'openalex',first)
+    wake.set()
+    worker.join(timeout=2)
+   self.assertFalse(worker.is_alive())
+   self.assertEqual(len(acquired),1)
+   self.assertNotEqual(first,acquired[0])
+   discovery._release_provider_slot(tmp.name,'openalex',acquired[0])
+
+ def test_429_retry_after_is_persisted_on_final_attempt(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='2'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-final'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=error):
+     with patch.object(discovery,'_set_provider_backoff',wraps=discovery._set_provider_backoff) as backoff:
+      with self.assertRaises(HTTPError):
+       discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=1,db_path=tmp.name,provider='openalex')
+   backoff.assert_called_once_with(tmp.name,'openalex',2)
 
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')

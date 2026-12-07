@@ -37,7 +37,8 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 - Structural receipt validation does not prove that a provider actually returned the claimed records. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
 - This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
-- No claim is made that the new tests passed until the GitHub Actions run for this branch's exact head SHA completes.
+- First CI run exposed one legacy migration test hard-coded to expect schema v7. The test was updated to expect v8; the subsequent push and pull_request CI runs both passed for the final branch head.
+- Final recorded CI head: `652f75dc2df79561d3403ad882315a903beee408`; 71 unit tests passed and Python compilation passed.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 
 ## IVS-0R disposition

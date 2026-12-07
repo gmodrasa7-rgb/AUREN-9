@@ -1,9 +1,13 @@
 import hashlib
+import io
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
-from tools.auren_hrif import validate_benchmark, validate_claim_axes, validate_document, verify_task_set_hash
+from tools.auren_hrif import main, validate_benchmark, validate_claim_axes, validate_document, verify_task_set_hash
 
 
 def base_manifest():
@@ -310,6 +314,29 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
             result = verify_task_set_hash({"task_set_sha256": "0" * 64}, task_file)
             self.assertFalse(result["verified"])
             self.assertEqual(result["error"], "task-set SHA-256 mismatch")
+
+    def test_cli_verifies_exact_task_set_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task_file = Path(directory) / "tasks.json"
+            manifest_file = Path(directory) / "manifest.json"
+            task_file.write_bytes(b'{"tasks":[1,2,3]}')
+            manifest = {"benchmark": base_manifest()}
+            manifest["benchmark"]["task_set_sha256"] = hashlib.sha256(task_file.read_bytes()).hexdigest()
+            manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+            with patch("sys.argv", ["auren_hrif.py", "--input", str(manifest_file), "--task-set", str(task_file)]):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(), 0)
+
+    def test_cli_rejects_task_set_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task_file = Path(directory) / "tasks.json"
+            manifest_file = Path(directory) / "manifest.json"
+            task_file.write_bytes(b'{"tasks":[1,2,3]}')
+            manifest = {"benchmark": base_manifest()}
+            manifest_file.write_text(json.dumps(manifest), encoding="utf-8")
+            with patch("sys.argv", ["auren_hrif.py", "--input", str(manifest_file), "--task-set", str(task_file)]):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(), 1)
 
     def test_document_combines_claim_and_benchmark_validation(self):
         result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})

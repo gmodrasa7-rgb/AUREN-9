@@ -19,7 +19,7 @@ HRIF 1.2.0 therefore retires scalar L1-L5 scoring for claim status. Keep the pre
 1. `claim_status`: SUPPORTED / REFUTED / MIXED / UNRESOLVED / HYPOTHESIS.
 2. `artifact_status`: NOT_APPLICABLE / NOT_IMPLEMENTED / IMPLEMENTED_NOT_RUN / EXECUTED / REPRODUCED.
 3. `independence_status`: NOT_ASSESSED / SAME_LINEAGE / PARTIAL / INDEPENDENT_REVIEWED.
-4. `empirical_status`: NOT_APPLICABLE / SYNTHETIC / OBSERVATIONAL / QUASI_EXPERIMENTAL / RANDOMIZED / FIELD_VALIDATED.
+4. `empirical_basis`: NOT_APPLICABLE / SYNTHETIC / OBSERVATIONAL / QUASI_EXPERIMENTAL / RANDOMIZED_CONTROLLED / FIELD_OBSERVATIONAL / FIELD_INTERVENTIONAL.
 5. `novelty_status`: NOT_ASSESSED / PRIOR_ART_FOUND / NOVELTY_UNSUPPORTED / NOVELTY_SUPPORTED_AFTER_REVIEW.
 
 These are separate dimensions, not ranks or a weighted composite. Each claim must carry the five axes even when a dimension is NOT_APPLICABLE or NOT_ASSESSED. A system can have a reproduced software artifact while its scientific claim remains unresolved; a field observation does not automatically establish causality or novelty.
@@ -77,7 +77,7 @@ A public benchmark without a documented contamination control cannot support an 
 Preserve every attempt, including failures, interruptions, retries, and excluded runs. Declare the selection rule before scoring. Any BEST_OF_N selection must be preregistered and report all N attempts per condition. Do not report only the best run.
 
 ### 4.4 Resource parity
-Report wall time, compute, token budget, monetary cost, and human review time for each attempt. If budgets differ or vary within a condition, mark budgets_comparable=false and comparative_claim_allowed=false. Results may still be reported descriptively, but superiority claims are blocked.
+Report wall-time, compute, token, monetary, and human-review *budgets* for each attempt. Record currency and compute-unit definition. Separately record actual human-review minutes as an outcome, not as an equalized budget. If budgets differ or vary within a condition, mark budgets_comparable=false and comparative_claim_allowed=false. Results may still be reported descriptively, but superiority claims are blocked.
 
 ### 4.5 Evaluator calibration
 Record evaluator type, version, property, rubric, calibration set, blinding, inter-rater agreement, disagreements, and adjudication. For factuality, novelty, success, and utility, require calibrated human evaluation. LLM-as-judge may assist but cannot be the only authority.

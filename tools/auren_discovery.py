@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, math, os, re, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -13,16 +13,32 @@ def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
 def _retry_delay(retry_after,attempt):
-    """Honor Retry-After seconds or HTTP-date, with a bounded fallback."""
+    """Honor Retry-After without rounding an HTTP-date down to an early retry."""
     if retry_after:
         try: return max(1,int(retry_after.strip()))
         except (TypeError,ValueError):
             try:
                 when=parsedate_to_datetime(retry_after)
                 if when.tzinfo is None: when=when.replace(tzinfo=timezone.utc)
-                return max(1,int((when-datetime.now(timezone.utc)).total_seconds()))
+                return max(1,math.ceil((when-datetime.now(timezone.utc)).total_seconds()))
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
+
+
+def _safe_error(exc,limit=300):
+    """Keep diagnostic class/status while preventing URLs, API keys and query terms entering logs."""
+    if isinstance(exc,urllib.error.HTTPError):
+        message=f"HTTPError: status={exc.code}; reason={exc.reason}"
+    elif isinstance(exc,urllib.error.URLError):
+        message=f"URLError: {exc.reason}"
+    else:
+        message=f"{type(exc).__name__}: {exc}"
+    message=re.sub(r"https?://[^\\s\\\"']+","[URL REDACTED]",message,flags=re.IGNORECASE)
+    message=re.sub(
+        r"(?i)([?&](?:api[_-]?key|access[_-]?token|token|key|mailto)=)[^&\\s\\\"']+",
+        r"\\1[REDACTED]",message
+    )
+    return message[:limit]
 def _redacted_url(url):
     parts=urllib.parse.urlsplit(url)
     query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
@@ -51,9 +67,10 @@ def _cache_write(db_path,url,provider,payload,ttl):
         con.execute('INSERT OR REPLACE INTO provider_http_cache(cache_key,provider,request_url,response_json,response_sha256,expires_at,status_code) VALUES(?,?,?,?,?,?,200)',
           (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
 
-def _acquire_provider_slot(db_path,provider,interval,timeout):
-    """Acquire a provider lease and return its fencing token."""
+def _acquire_provider_slot(db_path,provider,interval,timeout,max_wait=60.0):
+    """Acquire a fenced provider lease; fail closed instead of waiting indefinitely."""
     if not db_path: return None
+    started=time.monotonic()
     while True:
         now=time.time()
         token=uuid.uuid4().hex
@@ -77,7 +94,14 @@ def _acquire_provider_slot(db_path,provider,interval,timeout):
                     (provider,now+interval,now+lease_seconds,token)
                 )
                 return token
-        time.sleep(min(wait,60))
+        elapsed=time.monotonic()-started
+        remaining=max_wait-elapsed
+        if wait>max_wait or remaining<=0:
+            raise TimeoutError(
+                f"Provider {provider} request deferred; shared lease/rate limit requires "
+                f"{math.ceil(wait)}s wait, local wait budget is {max_wait:.0f}s"
+            )
+        time.sleep(min(wait,remaining,1.0))
 
 
 def _set_provider_backoff(db_path,provider,delay):
@@ -185,7 +209,7 @@ def openalex(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
         try:
             data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:300]
+            error=_safe_error(exc,300)
             if not page_receipts: raise
             break
         results=data.get('results',[])
@@ -332,7 +356,7 @@ def run(a):
                             research_inserted+=cur2.rowcount
             if status!='PARTIAL': status='SUCCEEDED'
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
+            error=_safe_error(exc,500); status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
         summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})

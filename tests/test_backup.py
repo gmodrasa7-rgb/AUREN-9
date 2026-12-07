@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.auren_backup import create_backup, restore_backup, verify_backup
 
@@ -39,6 +40,14 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertEqual(con.execute("SELECT value FROM parent").fetchone()[0], "persisted")
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
         con.close()
+
+    def test_manifest_publication_failure_removes_incomplete_backup(self):
+        backup = self.root / "backup.sqlite"
+        with patch("tools.auren_backup.atomic_json", side_effect=OSError("simulated disk full")):
+            with self.assertRaisesRegex(OSError, "simulated disk full"):
+                create_backup(self.source, backup)
+        self.assertFalse(backup.exists())
+        self.assertFalse(Path(str(backup) + ".manifest.json").exists())
 
     def test_tampered_backup_is_rejected(self):
         backup = self.root / "backup.sqlite"

@@ -94,7 +94,15 @@ A comparison of HUMAN_ONLY, AI_ONLY, and HUMAN_AI_COLLABORATION is valid only wh
 
 A 30-task, three-domain pilot is only for protocol debugging and variance estimation. It cannot establish broad superiority. Confirmatory sample size must follow prospective power analysis and use a new, independent task set.
 
-## 6. Deterministic validator
+## 6. Claim-to-evidence traceability
+
+When a document contains both `claims` and an `evidence_ledger`, every claim must include:
+- `evidence_links`: existing ledger `evidence_id` values, relation `SUPPORTS`, `CONTRADICTS`, or `CONTEXT`, and a written rationale;
+- `counter_evidence_review`: `SEARCHED` with scope and outcome, `NOT_SEARCHED` with a reason, or `NOT_APPLICABLE` only for HYPOTHESIS/UNRESOLVED claims.
+
+SUPPORTED claims need a SUPPORTS link; REFUTED claims need CONTRADICTS; MIXED claims need both. Dangling and duplicate IDs are rejected. This is a traceability/disclosure gate only: the validator does not determine whether a source truly supports a claim, whether a search was exhaustive, or whether a claim is true. Human adjudication remains necessary.
+
+## 7. Deterministic validator
 
 `tools/auren_hrif.py` validates claim-axis records and benchmark manifests. It is intentionally standard-library only and does not fetch sources, verify publisher/source-document integrity, judge scientific truth, or modify SQLite.
 

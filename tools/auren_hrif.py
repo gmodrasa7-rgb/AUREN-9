@@ -76,7 +76,7 @@ def validate_benchmark(manifest):
 
     dataset_visibility = manifest.get("dataset_visibility")
     controls = manifest.get("contamination_controls", [])
-    if not isinstance(controls, list) or any(c not in CONTAMINATION_CONTROLS for c in controls):
+    if not isinstance(controls, list) or any(not isinstance(c, str) or c not in CONTAMINATION_CONTROLS for c in controls):
         errors.append("manifest: contamination_controls contains invalid values")
         controls = []
     if dataset_visibility == "PUBLIC" and not controls:

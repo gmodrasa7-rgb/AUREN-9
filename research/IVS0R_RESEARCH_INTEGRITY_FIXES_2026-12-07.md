@@ -61,12 +61,12 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
 - This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
 - CI on final code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
-- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run.
+- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run. This follow-up also preserved two test failures: an outdated expectation that redacted diagnostics retain a `[REDACTED]` marker, and the initial pin verifier missing `- uses:` syntax; both tests/implementation were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 
 ## IVS-0R disposition
 
 - Code changes: proposed on a separate branch.
 - Canonical promotion: HOLD.
-- Provider safety hardening v3: pending exact-head CI and independent review.
+- Final provider safety hardening v3 head `35feae4847c84b421451be75bae094b102638c93`: push run `47811342343` SUCCESS; pull_request run `47811352258` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed. Independent review remains pending.
 - Main merge: HOLD pending ancestry reconciliation, CI success, migration testing, and independent review.

@@ -2,7 +2,7 @@
 
 Status: operational specification; not a claim that all controls are implemented in code.
 Applies to: web research sessions, OpenAlex/Crossref discovery, GitHub and official-document investigations, and manually gathered web evidence.
-Compatibility: additive to the existing v3-v7 knowledge schema and the v1 reliability/evaluation documents. No schema migration is authorized by this document.
+Compatibility: additive to the existing v3-v8 knowledge schema and the v1 reliability/evaluation documents. No schema migration is authorized by this document.
 
 ## 1. Non-negotiable distinctions
 

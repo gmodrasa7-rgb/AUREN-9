@@ -60,8 +60,8 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
-- The clean-main integration candidate retains the current `main` tree as its base, including main-only commits and the existing Discourse SSRF safety implementation; the 26-file port does not overwrite `tools/auren_community_discovery.py`. Re-check this boundary if the integration diff changes.
-- CI on final code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
+- The clean-main integration candidate retains the current `main` tree as its base, including main-only commits and the existing Discourse SSRF safety implementation; the clean-main port does not overwrite `tools/auren_community_discovery.py`. Re-check this boundary if the integration diff changes.
+- CI on original provider-hardening code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
 - The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run. This follow-up also preserved two test failures: an outdated expectation that redacted diagnostics retain a `[REDACTED]` marker, and the initial pin verifier missing `- uses:` syntax; both tests/implementation were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 
@@ -70,8 +70,8 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Code changes: staged in clean-main PR #60; source-tree read-back matched all 40 tracked files from the original v3 stack.
 - Canonical promotion: HOLD pending independent review.
 - Final provider safety hardening v3 head `603d7f2b740b3b748627e35faaab516cd976de24`: push run `47811597240` SUCCESS and pull_request run `47811586959` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed.
-- Clean-main integration PR #60 CI: SUCCESS at head `f19bc1852d434cdc586e46d1cd0ecbab8c73b30b` (action-pin verifier, unit tests, Python compilation).
-- No live user database was migrated; only synthetic database fixtures were exercised.
+- Clean-main integration PR #60 CI: final tested head `6f1a9b939bf311414f280539602f197242badb11`, run `47815990819` SUCCESS; 97 unit tests passed, immutable Action SHA verifier passed, and `compileall` passed.
+- Synthetic migration from the exact main schema-v3 fixture to schema v8 passed with preservation checks for existing records, FTS, integrity and foreign keys. Synthetic backup/verify/restore and legacy v1 manifest compatibility also passed. No live user database was migrated.
 - Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.
 
 

@@ -52,34 +52,70 @@ def _cache_write(db_path,url,provider,payload,ttl):
           (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
 
 def _acquire_provider_slot(db_path,provider,interval,timeout):
-    if not db_path: return
+    """Acquire a provider lease and return its fencing token."""
+    if not db_path: return None
     while True:
         now=time.time()
+        token=uuid.uuid4().hex
         with connect(db_path) as con:
             con.execute('PRAGMA busy_timeout=10000')
             con.execute('BEGIN IMMEDIATE')
-            row=con.execute('SELECT next_allowed_at,lease_until FROM provider_request_state WHERE provider=?',(provider,)).fetchone()
+            row=con.execute(
+                'SELECT next_allowed_at,lease_until FROM provider_request_leases WHERE provider=?',
+                (provider,)
+            ).fetchone()
             next_at=float(row['next_allowed_at']) if row else 0.0
             lease=float(row['lease_until']) if row else 0.0
             wait=max(next_at,lease)-now
             if wait<=0:
-                con.execute("INSERT INTO provider_request_state(provider,next_allowed_at,lease_until) VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-                  (provider,now+interval,now+timeout+5))
-                return
+                lease_seconds=max(float(timeout)+30.0,60.0)
+                con.execute(
+                    "INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) "
+                    "VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
+                    "next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,"
+                    "lease_token=excluded.lease_token,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                    (provider,now+interval,now+lease_seconds,token)
+                )
+                return token
         time.sleep(min(wait,60))
 
-def _release_provider_slot(db_path,provider):
+
+def _set_provider_backoff(db_path,provider,delay):
+    """Publish HTTP Retry-After to every process sharing this provider database."""
     if not db_path: return
+    until=time.time()+max(0.0,float(delay))
     with connect(db_path) as con:
-        con.execute("UPDATE provider_request_state SET lease_until=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE provider=?",(provider,))
+        con.execute('PRAGMA busy_timeout=10000')
+        con.execute('BEGIN IMMEDIATE')
+        con.execute(
+            "INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) "
+            "VALUES(?,?,0,'') ON CONFLICT(provider) DO UPDATE SET "
+            "next_allowed_at=MAX(provider_request_leases.next_allowed_at,excluded.next_allowed_at),"
+            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+            (provider,until)
+        )
+
+
+def _release_provider_slot(db_path,provider,lease_token):
+    """Release only the lease still owned by this request."""
+    if not db_path or not lease_token: return
+    with connect(db_path) as con:
+        con.execute(
+            "UPDATE provider_request_leases SET lease_until=0,lease_token='',"
+            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            "WHERE provider=? AND lease_token=?",
+            (provider,lease_token)
+        )
+
 
 def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
-    """Cached JSON GET with cross-process provider pacing and bounded transient retries."""
+    """Cached JSON GET with cross-process pacing, fenced leases and shared 429 backoff."""
     host=urllib.parse.urlsplit(url).netloc.lower()
     provider=provider or ('crossref' if 'crossref' in host else 'openalex' if 'openalex' in host else host)
     ttl=max(0,int(os.getenv('AUREN_PROVIDER_CACHE_TTL','21600')))
-    # Crossref cursor tokens expire after five minutes; never replay cached cursor responses.
-    cursor_request=(provider=='crossref' and 'cursor' in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+    query_params=urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    # Any cursor is a continuation token; never persist/replay cursor-page responses.
+    cursor_request='cursor' in query_params
     if db_path and ttl and not cursor_request:
         cached=_cache_read(db_path,url)
         if cached is not None: return cached
@@ -90,7 +126,7 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     else: interval=1.0
     last_error=None
     for attempt in range(max_attempts):
-        _acquire_provider_slot(db_path,provider,interval,timeout)
+        lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)
         req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
@@ -101,12 +137,14 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
             last_error=exc
             if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
             delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+            if exc.code==429:
+                _set_provider_backoff(db_path,provider,delay)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise
             delay=_retry_delay('',attempt)
         finally:
-            _release_provider_slot(db_path,provider)
+            _release_provider_slot(db_path,provider,lease_token)
         time.sleep(delay)
     raise last_error
 def normalize_doi(value):

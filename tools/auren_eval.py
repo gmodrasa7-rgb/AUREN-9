@@ -24,8 +24,11 @@ def score(case,k):
     contradiction_recall=(len(cg & cr)/len(cg)) if cg else None
 
     clusters=case.get('source_cluster_by_id') or {}
-    labelled=[x for x in ranked[:k] if x in clusters]
+    evaluation_scope=ranked[:k]
+    labelled=[x for x in evaluation_scope
+              if isinstance(clusters.get(x),str) and clusters[x].strip()]
     independence=(len({clusters[x] for x in labelled})/len(labelled)) if labelled else None
+    cluster_coverage=(len(labelled)/len(evaluation_scope)) if evaluation_scope else None
 
     gold_pairs=_pair_set(case.get('gold_citation_pairs',[]))
     cited_pairs=_pair_set(case.get('retrieved_citation_pairs',[]))
@@ -36,11 +39,22 @@ def score(case,k):
     predicted=case.get('predicted_claim_labels') or {}
     judged=[key for key in expected if key in predicted]
     claim_accuracy=(sum(expected[key]==predicted[key] for key in judged)/len(judged)) if judged else None
+    claim_coverage=(len(judged)/len(expected)) if expected else None
+    missing_claim_labels=len(expected)-len(judged)
+    unexpected_claim_labels=len(set(predicted)-set(expected))
     return {
       'query_id':case.get('query_id',''),'gold_count':len(gold),'retrieved_unique_count':len(ranked),
       'precision_at_k':precision,'recall_at_k':recall,'f1_at_k':f1,'reciprocal_rank':rr,'ndcg_at_k':ndcg,
-      'contradiction_recall':contradiction_recall,'source_independence_ratio':independence,
-      'citation_precision':citation_precision,'citation_recall':citation_recall,'claim_label_accuracy':claim_accuracy
+      'contradiction_recall':contradiction_recall,
+      'source_independence_ratio':independence,
+      'source_cluster_label_coverage_at_k':cluster_coverage,
+      'source_cluster_labelled_count_at_k':len(labelled),
+      'source_cluster_unlabelled_count_at_k':len(evaluation_scope)-len(labelled),
+      'citation_precision':citation_precision,'citation_recall':citation_recall,
+      'claim_label_accuracy':claim_accuracy,
+      'claim_label_coverage':claim_coverage,
+      'missing_claim_label_count':missing_claim_labels,
+      'unexpected_claim_label_count':unexpected_claim_labels
     }
 
 def mean(values):
@@ -50,12 +64,13 @@ def mean(values):
 def evaluate(cases,k):
     rows=[score(c,k) for c in cases]
     keys=['precision_at_k','recall_at_k','f1_at_k','reciprocal_rank','ndcg_at_k','contradiction_recall',
-          'source_independence_ratio','citation_precision','citation_recall','claim_label_accuracy']
+          'source_independence_ratio','source_cluster_label_coverage_at_k','citation_precision','citation_recall','claim_label_accuracy','claim_label_coverage']
     return {'k':k,'case_count':len(rows),'macro_metrics':{key:mean([r[key] for r in rows]) for key in keys},
       'cases':rows,'limitations':[
        'Metrics require a manually curated, versioned benchmark; absent labels yield null rather than zero.',
        'Unjudged results are not automatically irrelevant.',
-       'Source independence requires manually curated study/cohort clusters.',
+       'Source independence ratio applies only to labelled results; source_cluster_label_coverage_at_k exposes the unlabelled fraction.',
+       'Claim-label accuracy applies only to judged claims; claim_label_coverage and missing/unexpected counts expose incomplete evaluation.',
        'Citation precision/recall require manually judged claim-source support pairs.',
        'Claim-label accuracy measures agreement with benchmark labels, not universal factual truth.',
        'No score automatically promotes a source or claim.'

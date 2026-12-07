@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, re, sqlite3, time, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -11,43 +11,6 @@ def connect(path):
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
-def _redacted_url(value):
-    """Remove credentials and secret query parameters before persisting errors."""
-    try:
-        parts = urllib.parse.urlsplit(value)
-        safe_query = [
-            (key, "[REDACTED]" if key.lower() in {
-                "api_key", "apikey", "token", "access_token", "authorization", "key", "mailto", "x-api-key", "client_secret", "password"
-            } else item)
-            for key, item in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-        ]
-        host = parts.hostname or ""
-        if ":" in host and not host.startswith("["):
-            host = "[" + host + "]"
-        port = ":" + str(parts.port) if parts.port else ""
-        return urllib.parse.urlunsplit((
-            parts.scheme, host + port, parts.path,
-            urllib.parse.urlencode(safe_query), ""
-        ))
-    except (TypeError, ValueError):
-        return "<unparseable-url>"
-
-
-def _safe_error(exc):
-    """Sanitize URLs and known API credentials before storing provider errors."""
-    message = str(exc)
-    for secret in (os.getenv("OPENALEX_API_KEY"), os.getenv("CROSSREF_MAILTO")):
-        if secret:
-            message = message.replace(secret, "[REDACTED]")
-    message = re.sub(
-        r"https?://\S+",
-        lambda match: _redacted_url(match.group(0)),
-        message,
-        flags=re.IGNORECASE,
-    )
-    return message[:500]
-
-
 def get_json(url,timeout):
     req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
     with urllib.request.urlopen(req,timeout=timeout) as res: return json.loads(res.read().decode('utf-8'))
@@ -86,44 +49,23 @@ def crossref(query,limit,timeout):
 def run(a):
     ensure_db(a.db); providers=['openalex','crossref'] if a.provider=='all' else [a.provider]; summary=[]
     for provider in providers:
-        skipped=0
         runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=0; error=''; status='RUNNING'
         with connect(a.db) as con: con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:
-            items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout)
-            if not isinstance(items, list):
-                raise TypeError("provider response must be a list")
-            fetched=len(items)
+            items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout); fetched=len(items)
             with connect(a.db) as con:
                 for item in items:
-                    if not isinstance(item, dict):
-                        skipped+=1
-                        continue
-                    required=('provider','provider_id','title','url','year','authors','abstract','raw')
-                    if any(key not in item for key in required):
-                        skipped+=1
-                        continue
-                    if item['provider'] != provider or not item['provider_id'] or not item['title'] or not item['url']:
-                        skipped+=1
-                        continue
-                    parsed=urllib.parse.urlsplit(str(item['url']))
-                    if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password:
-                        skipped+=1
-                        continue
-                    cid='cand_'+hashlib.sha256((provider+'|'+str(item['provider_id'])).encode()).hexdigest()[:24]
+                    if not item['url'] or not item['provider_id']: continue
+                    cid='cand_'+hashlib.sha256((provider+'|'+item['provider_id']).encode()).hexdigest()[:24]
                     cur=con.execute('INSERT OR IGNORE INTO source_candidates(candidate_id,provider,provider_id,doi,title,landing_url,published_at,authors,abstract,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                     (cid,provider,str(item['provider_id']),item.get('doi'),str(item['title']),str(item['url']),str(item['year']),str(item['authors']),str(item['abstract']),json.dumps(item['raw'],ensure_ascii=False)))
+                     (cid,provider,item['provider_id'],item['doi'],item['title'],item['url'],item['year'],item['authors'],item['abstract'],json.dumps(item['raw'],ensure_ascii=False)))
                     inserted+=cur.rowcount
-            if skipped:
-                status='PARTIAL'
-                error=f'{skipped} malformed or unsafe candidate(s) skipped'
-            else:
-                status='SUCCEEDED'
+            status='SUCCEEDED'
         except Exception as exc:
-            error=type(exc).__name__+': '+_safe_error(exc); status='FAILED'
+            error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
-        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'skipped':skipped,'error':error})
+        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'error':error})
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     print(json.dumps({'query':a.query,'limit_per_provider':a.limit,'runs':summary},ensure_ascii=False,indent=2))
     if all(x['status']=='FAILED' for x in summary): raise SystemExit(1)

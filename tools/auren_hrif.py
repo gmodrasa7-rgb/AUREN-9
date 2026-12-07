@@ -351,7 +351,9 @@ def validate_evidence_ledger(ledger):
         parsed = urlparse(url) if _nonempty(url) else None
         if parsed is None or parsed.scheme != "https" or not parsed.netloc:
             errors.append(f"{prefix}: url must be an absolute HTTPS URL")
-        for field in ("publication", "design", "decision"):
+        if not _nonempty(record.get("publication")) and not _nonempty(record.get("doi")):
+            errors.append(f"{prefix}: publication or DOI metadata required")
+        for field in ("design", "decision"):
             if not _nonempty(record.get(field)):
                 errors.append(f"{prefix}: {field} required")
         for field in ("supports", "limitations"):

@@ -28,6 +28,24 @@ class RetrievalEvaluationTests(unittest.TestCase):
   self.assertEqual(result['citation_precision'],1.0)
   self.assertEqual(result['citation_recall'],0.5)
   self.assertEqual(result['claim_label_accuracy'],0.5)
+ def test_unlabelled_retrieved_results_do_not_inflate_independence(self):
+  case={'query_id':'q3','gold_relevant':['a','b'],'retrieved':['a','b'],
+        'source_cluster_by_id':{'a':'study-1'}}
+  result=ev.score(case,2)
+  self.assertIsNone(result['source_independence_ratio'])
+  self.assertEqual(result['source_independence_ratio_labeled'],1.0)
+  self.assertEqual(result['source_cluster_label_coverage'],0.5)
+
+ def test_missing_expected_claim_labels_reduce_strict_accuracy(self):
+  case={'query_id':'q4','gold_claim_labels':{'c1':'SUPPORTED','c2':'CONTRADICTED'},
+        'predicted_claim_labels':{'c1':'SUPPORTED','extra':'SUPPORTED'}}
+  result=ev.score(case,5)
+  self.assertEqual(result['claim_label_accuracy'],0.5)
+  self.assertEqual(result['claim_label_accuracy_on_judged'],1.0)
+  self.assertEqual(result['claim_label_coverage'],0.5)
+  self.assertEqual(result['missing_claim_label_count'],1)
+  self.assertEqual(result['unexpected_claim_label_count'],1)
+
  def test_unlabelled_evidence_metrics_are_null(self):
   result=ev.score({'retrieved':['a']},5)
   self.assertIsNone(result['source_independence_ratio'])

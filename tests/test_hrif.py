@@ -180,6 +180,7 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
             "status": "COMPLETED",
             "started_at": "2026-12-07T11:05:00Z",
             "actual_human_review_minutes": 25,
+            "outcome": "recorded",
             "budget": budget,
         })
         manifest["budgets_comparable"] = False

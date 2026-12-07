@@ -35,3 +35,6 @@ Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 - PR #62 branch synchronized with the latest PR #60 integration head and current main history; synchronization was ancestry-only and did not alter the validated file tree.
 
 - Added HRIF-S021 to S023: 2026 lifecycle survey, peer-reviewed EMNLP Findings study of search-time contamination, and a clearly labelled benchmark-audit preprint. Their differing publication status and scope limitations are retained.
+
+
+- Added claim-to-evidence traceability: ledger ID integrity, relation/rationale fields, status-to-relation consistency, and explicit counter-evidence search scope/outcome. Structural only; no automatic truth adjudication.

@@ -5,6 +5,7 @@ Standard-library only. Structural validation is not proof of truth, novelty,
 independent replication, or real-world validity.
 """
 import argparse
+import hashlib
 import json
 import math
 import sys
@@ -287,6 +288,26 @@ def validate_benchmark(manifest):
     }
 
 
+def verify_task_set_hash(manifest, task_set_path):
+    if not isinstance(manifest, dict):
+        return {"verified": False, "error": "benchmark manifest must be an object"}
+    digest = hashlib.sha256()
+    try:
+        with Path(task_set_path).open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        return {"verified": False, "error": str(exc)}
+    actual = digest.hexdigest()
+    expected = manifest.get("task_set_sha256")
+    return {
+        "verified": isinstance(expected, str) and expected.lower() == actual,
+        "expected": expected,
+        "computed": actual,
+        "error": None if isinstance(expected, str) and expected.lower() == actual else "task-set SHA-256 mismatch"
+    }
+
+
 def validate_document(document):
     if not isinstance(document, dict):
         return {"valid": False, "errors": ["document: expected object"]}
@@ -309,6 +330,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, help="UTF-8 JSON file containing claims and/or benchmark")
     parser.add_argument("--output", help="Optional JSON report path")
+    parser.add_argument("--task-set", help="Frozen task-set file whose SHA-256 must match the manifest")
     args = parser.parse_args()
     try:
         document = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -316,6 +338,18 @@ def main():
         print(json.dumps({"valid": False, "errors": [str(exc)]}, ensure_ascii=False, indent=2))
         return 2
     result = validate_document(document)
+    if args.task_set:
+        benchmark = document.get("benchmark") if isinstance(document, dict) else None
+        hash_check = verify_task_set_hash(benchmark, args.task_set)
+        result["task_set_hash_check"] = hash_check
+        if not hash_check["verified"]:
+            result["errors"].append("task_set_hash_check: " + str(hash_check.get("error")))
+            result["valid"] = False
+    else:
+        result["task_set_hash_check"] = {
+            "verified": None,
+            "note": "hash syntax was checked; supply --task-set to verify the actual frozen task-set bytes"
+        }
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     if args.output:
         Path(args.output).write_text(rendered + "\n", encoding="utf-8")

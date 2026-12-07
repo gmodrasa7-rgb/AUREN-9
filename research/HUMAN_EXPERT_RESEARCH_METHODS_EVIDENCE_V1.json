@@ -1,6 +1,6 @@
 {
   "framework": "HRIF",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "DOCUMENTED_PROPOSAL",
   "date": "2026-12-07",
   "repository": "gmodrasa7-rgb/AUREN-9",
@@ -221,6 +221,130 @@
         "metric selection must match forecast type and decision context"
       ],
       "decision": "ADOPT_SCORING_PRINCIPLES"
+    },
+    {
+      "id": "HRIF-S011",
+      "authors": [
+        "Liulei Zhang",
+        "Dejing Zhou",
+        "Chuyue Huang",
+        "Guanhua Chen",
+        "Yutong Yao",
+        "Lidia S. Chao",
+        "Chi Man Vong",
+        "Derek F. Wong"
+      ],
+      "year": 2026,
+      "title": "How Is Automated Research Evaluated? A Survey of Benchmarks and Evaluation Practices",
+      "url": "https://aclanthology.org/2026.findings-aacl.148/",
+      "publication": "Findings of the Association for Computational Linguistics: IJCNLP-AACL 2026, pages 2913-2951",
+      "design": "survey of evaluation benchmarks and practices",
+      "scope": [
+        "literature synthesis",
+        "research ideation",
+        "executable workflows",
+        "scholarly writing",
+        "automatic peer review",
+        "end-to-end research"
+      ],
+      "supports": [
+        "output checks, process checks, and human studies are complementary",
+        "evaluator calibration is property-specific",
+        "resource budgets and attempt selection affect interpretation",
+        "claim strength should be matched to evidence"
+      ],
+      "limitations": [
+        "selective review rather than exhaustive systematic review",
+        "benchmark-specific evidence and metrics are not interchangeable"
+      ],
+      "decision": "ADOPT_CLAIM_STRENGTH_AND_EVALUATION_DIMENSIONS"
+    },
+    {
+      "id": "HRIF-S012",
+      "authors": [
+        "Tianyu Ding",
+        "Aditya Nannapaneni",
+        "Bingfan Liu",
+        "Ling Zhang"
+      ],
+      "year": 2026,
+      "title": "Autonomous Research Agents: A Survey of AI Scientists and the Verification Gap",
+      "url": "https://arxiv.org/abs/2608.05179",
+      "publication": "arXiv preprint",
+      "design": "structured survey and full-text coding of autonomous research systems",
+      "sample": {
+        "candidate_works": 125,
+        "included_works": 35,
+        "full_text_coded_entries": 26,
+        "runnable_systems": 24
+      },
+      "result": {
+        "code_release_percent": 83,
+        "seeds_or_execution_traces_percent": 38,
+        "novelty_verification_method_percent": 38,
+        "externally_validated_in_loop_oracle_found": 0
+      },
+      "supports": [
+        "artifact availability is not equivalent to reproducibility",
+        "seed and trace disclosure are often missing in the coded corpus",
+        "novelty verification is weakly documented in the coded corpus"
+      ],
+      "limitations": [
+        "preprint",
+        "corpus is computational AI/ML research and is not a prevalence estimate for all science",
+        "second-coder reliability for interpretive dimensions was limited"
+      ],
+      "decision": "ADOPT_AUDITABILITY_GAP_AS_RISK_SIGNAL"
+    },
+    {
+      "id": "HRIF-S013",
+      "authors": [
+        "Lifeng Lin",
+        "Xing Xing",
+        "Chong Wu",
+        "Yiqun Chen",
+        "Jiayi Tong",
+        "Deborah Jean McClelland",
+        "Zhao Chen"
+      ],
+      "year": 2026,
+      "title": "Reproducible study identification and selection in systematic reviews: barriers and paths forward",
+      "doi": "10.1136/bmjopen-2026-123460",
+      "url": "https://doi.org/10.1136/bmjopen-2026-123460",
+      "publication": "BMJ Open",
+      "design": "methods discussion and practice-oriented documentation proposal; externally peer reviewed",
+      "supports": [
+        "preserve exact executed search histories and source-specific exports",
+        "record deduplication and record-level screening decisions",
+        "document AI tool/model versions, validation, and human overrides",
+        "search reproducibility differs from selection reproducibility"
+      ],
+      "limitations": [
+        "practice-oriented proposal, not a validated new reporting standard",
+        "focused on systematic-review study identification and selection"
+      ],
+      "decision": "ADOPT_MINIMUM_REPRODUCIBILITY_RECORD"
+    },
+    {
+      "id": "HRIF-S014",
+      "authors": [
+        "OWASP GenAI Security Project"
+      ],
+      "year": 2026,
+      "title": "LLM01:2026 Prompt Injection",
+      "url": "https://genai.owasp.org/llm2026/llm012026-prompt-injection/",
+      "publication": "OWASP GenAI Security Project security guidance",
+      "design": "security risk taxonomy and mitigation guidance",
+      "supports": [
+        "retrieved documents and tool outputs are untrusted inputs",
+        "prompt injection can persist through memory/RAG and chain through tools",
+        "architectural least privilege and tool-boundary validation limit blast radius"
+      ],
+      "limitations": [
+        "security guidance, not a controlled effectiveness trial",
+        "no single mitigation guarantees prompt-injection prevention"
+      ],
+      "decision": "ADOPT_AS_THREAT_MODEL_AND_DEFENSE_IN_DEPTH"
     }
   ],
   "implementation_boundary": {
@@ -229,5 +353,9 @@
     "schema_changes": false,
     "canonical_claim_promotion": false,
     "end_to_end_benchmark_run": false
+  },
+  "version_notes": {
+    "1.0.0": "Initial expert-method specification",
+    "1.1.0": "Added 2026 research-agent evaluation, reproducibility, claim-strength and prompt-injection evidence"
   }
 }

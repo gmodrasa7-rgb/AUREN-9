@@ -366,6 +366,65 @@ def validate_evidence_ledger(ledger):
             "limitations": ["Structural checks do not verify source existence, peer-review status, factual accuracy, or whether the evidence supports the recorded decision."]}
 
 
+def validate_claim_evidence_links(claim, ledger, index=0):
+    """Check claim-to-ledger references and counter-evidence disclosure; never infer truth."""
+    errors = []
+    prefix = f"claim[{index}]"
+    if not isinstance(claim, dict):
+        return [f"{prefix}: expected object"]
+    records = ledger.get("evidence_records", []) if isinstance(ledger, dict) else []
+    record_ids = {r.get("id") for r in records if isinstance(r, dict) and _nonempty(r.get("id"))}
+    axes = claim.get("axes", {})
+    claim_status = axes.get("claim_status") if isinstance(axes, dict) else None
+    links = claim.get("evidence_links")
+    if not isinstance(links, list):
+        return [f"{prefix}: evidence_links list required when an evidence ledger is attached"]
+    if claim_status in {"SUPPORTED", "REFUTED", "MIXED"} and not links:
+        errors.append(f"{prefix}: non-hypothetical claim requires at least one evidence link")
+    seen_ids, relations = set(), set()
+    for j, link in enumerate(links):
+        lp = f"{prefix}.evidence_links[{j}]"
+        if not isinstance(link, dict):
+            errors.append(f"{lp}: expected object")
+            continue
+        evidence_id = link.get("evidence_id")
+        if not _nonempty(evidence_id):
+            errors.append(f"{lp}: evidence_id required")
+        elif evidence_id not in record_ids:
+            errors.append(f"{lp}: unknown evidence_id {evidence_id!r}")
+        elif evidence_id in seen_ids:
+            errors.append(f"{lp}: duplicate evidence_id {evidence_id!r}")
+        else:
+            seen_ids.add(evidence_id)
+        relation = link.get("relation")
+        if relation not in {"SUPPORTS", "CONTRADICTS", "CONTEXT"}:
+            errors.append(f"{lp}: relation must be SUPPORTS, CONTRADICTS, or CONTEXT")
+        else:
+            relations.add(relation)
+        if not _nonempty(link.get("rationale")):
+            errors.append(f"{lp}: rationale required; citation presence alone is not support")
+    required = {"SUPPORTED": {"SUPPORTS"}, "REFUTED": {"CONTRADICTS"},
+                "MIXED": {"SUPPORTS", "CONTRADICTS"}}.get(claim_status, set())
+    missing = required - relations
+    if missing:
+        errors.append(f"{prefix}: claim_status {claim_status} requires evidence relation(s) {sorted(missing)}")
+    review = claim.get("counter_evidence_review")
+    if not isinstance(review, dict):
+        errors.append(f"{prefix}: counter_evidence_review object required")
+    else:
+        status = review.get("status")
+        if status not in {"SEARCHED", "NOT_SEARCHED", "NOT_APPLICABLE"}:
+            errors.append(f"{prefix}: counter_evidence_review.status must be SEARCHED, NOT_SEARCHED, or NOT_APPLICABLE")
+        elif status == "SEARCHED":
+            if not _nonempty(review.get("scope")) or not _nonempty(review.get("outcome")):
+                errors.append(f"{prefix}: searched counter-evidence review requires scope and outcome")
+        elif status == "NOT_SEARCHED" and not _nonempty(review.get("reason")):
+            errors.append(f"{prefix}: NOT_SEARCHED requires an explicit reason")
+        elif status == "NOT_APPLICABLE" and claim_status not in {"HYPOTHESIS", "UNRESOLVED"}:
+            errors.append(f"{prefix}: NOT_APPLICABLE is limited to HYPOTHESIS or UNRESOLVED claims")
+    return errors
+
+
 def validate_document(document):
     if not isinstance(document, dict):
         return {"valid": False, "errors": ["document: expected object"]}
@@ -379,6 +438,11 @@ def validate_document(document):
     ledger_result = validate_evidence_ledger(ledger) if ledger is not None else None
     if ledger_result is not None and not ledger_result["valid"]:
         errors.extend("evidence_ledger: " + error for error in ledger_result["errors"])
+    if ledger_result is not None and ledger_result["valid"]:
+        for i, claim in enumerate(claims):
+            errors.extend(validate_claim_evidence_links(claim, ledger, i))
+    elif any(isinstance(claim, dict) and "evidence_links" in claim for claim in claims):
+        errors.append("document: evidence_links require an evidence_ledger section")
     benchmark = document.get("benchmark")
     if not claims and benchmark is None and ledger_result is None:
         errors.append("document: at least one claims, benchmark, or evidence_ledger section is required")

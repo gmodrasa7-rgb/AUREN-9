@@ -36,6 +36,8 @@ The restore command refuses to overwrite an existing target. The backup command 
 
 The manifest is not cryptographically signed. A party able to replace both the database and manifest could replace the recorded hash too. Store a copy of the manifest independently from the backup, and use encrypted storage plus separately protected credentials for sensitive data.
 
+The backup database and its detached manifest are two filesystem entries, so no ordinary filesystem operation can publish both as one atomic transaction. If manifest publication fails during normal execution, the utility attempts to remove the newly published backup file. A sudden process termination or power loss in the short interval between publishing the database and publishing the manifest can still leave an orphan database file. The verifier rejects that incomplete pair because the manifest is absent. Quarantine the orphan under a different name before retrying; do not treat it as a verified backup.
+
 ## Test coverage
 
 `tests/test_backup.py` covers:

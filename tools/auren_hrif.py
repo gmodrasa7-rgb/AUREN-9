@@ -43,7 +43,7 @@ def validate_claim_axes(claim, index=0):
         return errors + [f"{prefix}: axes object is required"]
     for axis, allowed in CLAIM_AXES.items():
         value = axes.get(axis)
-        if value not in allowed:
+        if not isinstance(value, str) or value not in allowed:
             errors.append(f"{prefix}: {axis} must be one of {sorted(allowed)}")
     unknown = set(axes) - set(CLAIM_AXES)
     if unknown:
@@ -81,11 +81,11 @@ def validate_benchmark(manifest):
         controls = []
     if dataset_visibility == "PUBLIC" and not controls:
         errors.append("manifest: public benchmark requires a documented search-time contamination control")
-    if dataset_visibility not in {"PUBLIC", "PRIVATE_HELD_OUT", "MIXED"}:
+    if not isinstance(dataset_visibility, str) or dataset_visibility not in {"PUBLIC", "PRIVATE_HELD_OUT", "MIXED"}:
         errors.append("manifest: dataset_visibility must be PUBLIC, PRIVATE_HELD_OUT, or MIXED")
 
     conditions = manifest.get("conditions")
-    if not isinstance(conditions, list) or set(conditions) != CONDITIONS or len(conditions) != len(CONDITIONS):
+    if not isinstance(conditions, list) or any(not isinstance(x, str) for x in conditions) or set(conditions) != CONDITIONS or len(conditions) != len(CONDITIONS):
         errors.append("manifest: conditions must include HUMAN_ONLY, AI_ONLY, and HUMAN_AI_COLLABORATION exactly once")
 
     attempts = manifest.get("attempts")
@@ -106,11 +106,11 @@ def validate_benchmark(manifest):
             errors.append(f"{p}: attempt_id required")
         else:
             attempt_ids.append(aid)
-        if condition not in CONDITIONS:
+        if not isinstance(condition, str) or condition not in CONDITIONS:
             errors.append(f"{p}: invalid condition")
         else:
             seen_conditions.add(condition)
-        if attempt.get("status") not in ATTEMPT_STATES:
+        if not isinstance(attempt.get("status"), str) or attempt.get("status") not in ATTEMPT_STATES:
             errors.append(f"{p}: status must preserve COMPLETED, FAILED, or INTERRUPTED attempts")
         budget = attempt.get("budget")
         if not isinstance(budget, dict):
@@ -155,7 +155,7 @@ def validate_benchmark(manifest):
             continue
         if not _nonempty(evaluator.get("property")):
             errors.append(f"{p}: property required")
-        if evaluator.get("type") not in {"HUMAN", "LLM", "AUTOMATED"}:
+        if not isinstance(evaluator.get("type"), str) or evaluator.get("type") not in {"HUMAN", "LLM", "AUTOMATED"}:
             errors.append(f"{p}: type must be HUMAN, LLM, or AUTOMATED")
         if not _nonempty(evaluator.get("version")):
             errors.append(f"{p}: evaluator version required")

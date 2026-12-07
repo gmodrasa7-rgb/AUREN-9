@@ -46,6 +46,14 @@ Additional tests cover HTTP-date rounding, bounded lease waiting, concurrent lea
 
 SQLite boundary: provider lease coordination is limited to processes using the same local database host. SQLite WAL is not a cross-host distributed lock; multi-device coordination requires a separate service or architecture.
 
+## Workflow supply-chain regression guard
+
+- Added `tools/verify_actions_pins.py`, which checks workflow and local composite-action `uses:` references for full 40-character commit SHAs.
+- Added unit tests proving mutable tags fail, full SHAs pass, and local/Docker actions are handled separately.
+- CI now runs the verifier before the main unit-test suite.
+- Added weekly Dependabot updates for the GitHub Actions ecosystem so pinned dependencies receive reviewable update PRs.
+- This complements, rather than replaces, the full-SHA pins. GitHub workflow dependency lockfiles provide transitive dependency locking, but availability/enforcement is account-policy dependent; no Enterprise-only control is assumed here.
+
 ## Deliberate non-claims / remaining work
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.

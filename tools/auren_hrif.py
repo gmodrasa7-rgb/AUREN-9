@@ -8,6 +8,7 @@ import argparse
 import json
 import math
 import sys
+from datetime import datetime
 from pathlib import Path
 
 CLAIM_AXES = {
@@ -19,8 +20,9 @@ CLAIM_AXES = {
 }
 CONDITIONS = {"HUMAN_ONLY", "AI_ONLY", "HUMAN_AI_COLLABORATION"}
 ATTEMPT_STATES = {"COMPLETED", "FAILED", "INTERRUPTED"}
-BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost", "human_review_minutes", "human_review_minutes")
+BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost", "human_review_minutes")
 CONTAMINATION_CONTROLS = {"ISOLATED_SANDBOX", "HELD_OUT_TASKS", "RETRIEVAL_AUDIT", "OTHER_DOCUMENTED"}
+CONSEQUENTIAL_PROPERTIES = {"factuality", "novelty", "success", "utility"}
 
 
 def _nonempty(value):
@@ -29,6 +31,19 @@ def _nonempty(value):
 
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
+def _aware_timestamp(value):
+    if not _nonempty(value):
+        return None
+    try:
+        normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def validate_claim_axes(claim, index=0):
@@ -48,7 +63,7 @@ def validate_claim_axes(claim, index=0):
     unknown = set(axes) - set(CLAIM_AXES)
     if unknown:
         errors.append(f"{prefix}: unknown axes {sorted(unknown)}")
-    if axes.get("artifact_status") == "REPRODUCED" and axes.get("independence_status") not in {"INDEPENDENT_REVIEWED"}:
+    if axes.get("artifact_status") == "REPRODUCED" and axes.get("independence_status") != "INDEPENDENT_REVIEWED":
         errors.append(f"{prefix}: REPRODUCED requires independently reviewed reproduction status")
     if axes.get("empirical_status") == "FIELD_VALIDATED" and axes.get("artifact_status") not in {"EXECUTED", "REPRODUCED"}:
         errors.append(f"{prefix}: FIELD_VALIDATED requires an executed artifact")
@@ -61,12 +76,19 @@ def validate_benchmark(manifest):
     errors = []
     if not isinstance(manifest, dict):
         return {"valid": False, "errors": ["manifest: expected object"]}
-    for key in ("protocol_version", "task_set_sha256", "frozen_at", "preregistered_at", "first_scored_at", "selection_rule"):
+
+    required = ("protocol_version", "task_set_sha256", "frozen_at", "preregistered_at",
+                "first_scored_at", "selection_rule")
+    for key in required:
         if not _nonempty(manifest.get(key)):
             errors.append(f"manifest: missing {key}")
+
     digest = manifest.get("task_set_sha256")
-    if _nonempty(digest) and (len(digest) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digest)):
+    if _nonempty(digest) and (
+        len(digest) != 64 or any(c not in "0123456789abcdefABCDEF" for c in digest)
+    ):
         errors.append("manifest: task_set_sha256 must be a 64-character hexadecimal digest")
+
     if manifest.get("task_set_frozen") is not True:
         errors.append("manifest: task_set_frozen must be true before scoring")
     if manifest.get("preregistered") is not True:
@@ -74,95 +96,162 @@ def validate_benchmark(manifest):
     if manifest.get("attempts_complete") is not True:
         errors.append("manifest: attempts_complete must be true; failures and interruptions cannot be silently omitted")
 
-    dataset_visibility = manifest.get("dataset_visibility")
+    prereg = _aware_timestamp(manifest.get("preregistered_at"))
+    frozen = _aware_timestamp(manifest.get("frozen_at"))
+    first_scored = _aware_timestamp(manifest.get("first_scored_at"))
+    for field, parsed in (("preregistered_at", prereg), ("frozen_at", frozen), ("first_scored_at", first_scored)):
+        if parsed is None:
+            errors.append(f"manifest: {field} must be timezone-aware ISO-8601")
+    if prereg is not None and frozen is not None and first_scored is not None:
+        if prereg > frozen or frozen > first_scored:
+            errors.append("manifest: preregistration and task freeze must precede first scored attempt")
+
+    visibility = manifest.get("dataset_visibility")
+    if not isinstance(visibility, str) or visibility not in {"PUBLIC", "PRIVATE_HELD_OUT", "MIXED"}:
+        errors.append("manifest: dataset_visibility must be PUBLIC, PRIVATE_HELD_OUT, or MIXED")
+
     controls = manifest.get("contamination_controls", [])
     if not isinstance(controls, list) or any(not isinstance(c, str) or c not in CONTAMINATION_CONTROLS for c in controls):
         errors.append("manifest: contamination_controls contains invalid values")
         controls = []
-    if dataset_visibility == "PUBLIC" and not controls:
-        errors.append("manifest: public benchmark requires a documented search-time contamination control")
-    if not isinstance(dataset_visibility, str) or dataset_visibility not in {"PUBLIC", "PRIVATE_HELD_OUT", "MIXED"}:
-        errors.append("manifest: dataset_visibility must be PUBLIC, PRIVATE_HELD_OUT, or MIXED")
+    if visibility in {"PUBLIC", "MIXED"} and not controls:
+        errors.append("manifest: public/mixed benchmark requires a documented search-time contamination control")
 
     conditions = manifest.get("conditions")
-    if not isinstance(conditions, list) or any(not isinstance(x, str) for x in conditions) or set(conditions) != CONDITIONS or len(conditions) != len(CONDITIONS):
+    valid_conditions = (
+        isinstance(conditions, list)
+        and all(isinstance(x, str) for x in conditions)
+        and set(conditions) == CONDITIONS
+        and len(conditions) == len(CONDITIONS)
+    )
+    if not valid_conditions:
         errors.append("manifest: conditions must include HUMAN_ONLY, AI_ONLY, and HUMAN_AI_COLLABORATION exactly once")
+
+    randomization = manifest.get("randomization")
+    if not isinstance(randomization, dict):
+        errors.append("manifest: randomization plan required")
+    else:
+        if not isinstance(randomization.get("task_order_randomized"), bool):
+            errors.append("manifest: task_order_randomized must be boolean")
+        assignment = randomization.get("condition_assignment")
+        if not isinstance(assignment, str) or assignment not in {
+            "RANDOMIZED", "COUNTERBALANCED", "NOT_RANDOMIZED_WITH_REASON"
+        }:
+            errors.append("manifest: invalid condition_assignment method")
+        elif assignment == "NOT_RANDOMIZED_WITH_REASON" and not _nonempty(randomization.get("reason")):
+            errors.append("manifest: non-randomized assignment requires a reason")
 
     attempts = manifest.get("attempts")
     if not isinstance(attempts, list) or not attempts:
         errors.append("manifest: attempts must be a non-empty list")
         attempts = []
+
     attempt_ids = []
     seen_conditions = set()
     budgets_by_condition = {}
     for i, attempt in enumerate(attempts):
-        p = f"attempt[{i}]"
+        prefix = f"attempt[{i}]"
         if not isinstance(attempt, dict):
-            errors.append(f"{p}: expected object")
+            errors.append(f"{prefix}: expected object")
             continue
-        aid = attempt.get("attempt_id")
+        attempt_id = attempt.get("attempt_id")
         condition = attempt.get("condition")
-        if not _nonempty(aid):
-            errors.append(f"{p}: attempt_id required")
+        if not _nonempty(attempt_id):
+            errors.append(f"{prefix}: attempt_id required")
         else:
-            attempt_ids.append(aid)
+            attempt_ids.append(attempt_id)
         if not isinstance(condition, str) or condition not in CONDITIONS:
-            errors.append(f"{p}: invalid condition")
+            errors.append(f"{prefix}: invalid condition")
         else:
             seen_conditions.add(condition)
-        if not isinstance(attempt.get("status"), str) or attempt.get("status") not in ATTEMPT_STATES:
-            errors.append(f"{p}: status must preserve COMPLETED, FAILED, or INTERRUPTED attempts")
+        status = attempt.get("status")
+        if not isinstance(status, str) or status not in ATTEMPT_STATES:
+            errors.append(f"{prefix}: status must preserve COMPLETED, FAILED, or INTERRUPTED attempts")
+
         budget = attempt.get("budget")
         if not isinstance(budget, dict):
-            errors.append(f"{p}: budget object required")
+            errors.append(f"{prefix}: budget object required")
         else:
+            valid_budget = True
             for field in BUDGET_FIELDS:
                 if not _number(budget.get(field)):
-                    errors.append(f"{p}: budget.{field} must be a finite non-negative number")
-            if condition in CONDITIONS:
-                signature = tuple(budget.get(f) for f in BUDGET_FIELDS)
+                    errors.append(f"{prefix}: budget.{field} must be a finite non-negative number")
+                    valid_budget = False
+            if valid_budget and isinstance(condition, str) and condition in CONDITIONS:
+                signature = tuple(budget[field] for field in BUDGET_FIELDS)
                 budgets_by_condition.setdefault(condition, set()).add(signature)
+
         if attempt.get("excluded") is True and not _nonempty(attempt.get("exclusion_reason")):
-            errors.append(f"{p}: excluded attempt requires a prespecified reason")
+            errors.append(f"{prefix}: excluded attempt requires a prespecified reason")
+
     if len(attempt_ids) != len(set(attempt_ids)):
         errors.append("manifest: duplicate attempt_id")
     if not CONDITIONS.issubset(seen_conditions):
         errors.append("manifest: at least one recorded attempt per condition is required for comparative evaluation")
 
-    comparable = manifest.get("budgets_comparable")
-    all_signatures = [next(iter(v)) for v in budgets_by_condition.values() if len(v) == 1]
-    one_per_condition = len(budgets_by_condition) == 3 and all(len(v) == 1 for v in budgets_by_condition.values())
+    all_signatures = [next(iter(values)) for values in budgets_by_condition.values() if len(values) == 1]
+    one_per_condition = len(budgets_by_condition) == 3 and all(len(values) == 1 for values in budgets_by_condition.values())
     same_budget = one_per_condition and len(set(all_signatures)) == 1
-    if comparable is True and not same_budget:
+    if manifest.get("budgets_comparable") is True and not same_budget:
         errors.append("manifest: budgets_comparable=true conflicts with recorded attempt budgets")
     if not same_budget and manifest.get("comparative_claim_allowed") is True:
         errors.append("manifest: unequal or variable budgets prohibit comparative superiority claims")
-    if not same_budget and comparable is not False:
+    if not same_budget and manifest.get("budgets_comparable") is not False:
         errors.append("manifest: set budgets_comparable=false when budgets are unequal or variable")
 
     selection = manifest.get("selection_rule")
-    if _nonempty(selection) and selection.upper().startswith("BEST_OF") and manifest.get("selection_rule_preregistered") is not True:
-        errors.append("manifest: best-of-N selection must be preregistered and all N attempts disclosed")
+    if _nonempty(selection) and selection.upper().startswith("BEST_OF_"):
+        if manifest.get("selection_rule_preregistered") is not True:
+            errors.append("manifest: best-of-N selection must be preregistered and all N attempts disclosed")
+        suffix = selection.upper()[8:]
+        if not suffix.isdigit() or int(suffix) < 2:
+            errors.append("manifest: BEST_OF_N must declare N as an integer >= 2")
+        else:
+            required_n = int(suffix)
+            counts = {
+                condition: sum(1 for a in attempts if isinstance(a, dict) and a.get("condition") == condition)
+                for condition in CONDITIONS
+            }
+            if any(count < required_n for count in counts.values()):
+                errors.append(f"manifest: BEST_OF_{required_n} requires at least {required_n} disclosed attempts per condition")
 
     evaluators = manifest.get("evaluators")
     if not isinstance(evaluators, list) or not evaluators:
         errors.append("manifest: evaluator records required")
         evaluators = []
-    human_calibrated_properties = set()\n    for i, evaluator in enumerate(evaluators):
-        p = f"evaluator[{i}]"
+    human_calibrated_properties = set()
+    properties_seen = set()
+    for i, evaluator in enumerate(evaluators):
+        prefix = f"evaluator[{i}]"
         if not isinstance(evaluator, dict):
-            errors.append(f"{p}: expected object")
+            errors.append(f"{prefix}: expected object")
             continue
-        if not _nonempty(evaluator.get("property")):
-            errors.append(f"{p}: property required")
-        if not isinstance(evaluator.get("type"), str) or evaluator.get("type") not in {"HUMAN", "LLM", "AUTOMATED"}:
-            errors.append(f"{p}: type must be HUMAN, LLM, or AUTOMATED")
+        prop = evaluator.get("property")
+        evaluator_type = evaluator.get("type")
+        if not _nonempty(prop):
+            errors.append(f"{prefix}: property required")
+        else:
+            properties_seen.add(prop)
+        if not isinstance(evaluator_type, str) or evaluator_type not in {"HUMAN", "LLM", "AUTOMATED"}:
+            errors.append(f"{prefix}: type must be HUMAN, LLM, or AUTOMATED")
         if not _nonempty(evaluator.get("version")):
-            errors.append(f"{p}: evaluator version required")
-        if evaluator.get("type") == "LLM" and evaluator.get("sole_judge") is True and evaluator.get("property") in {"factuality", "novelty", "success"}:
-            errors.append(f"{p}: LLM cannot be sole judge of factuality, novelty, or success")
-        if evaluator.get("calibrated") is not True and evaluator.get("property") in {"factuality", "novelty", "success", "utility"}:
-            errors.append(f"{p}: evaluator calibration required for consequential property")
+            errors.append(f"{prefix}: evaluator version required")
+        if evaluator_type == "LLM" and evaluator.get("sole_judge") is True and prop in CONSEQUENTIAL_PROPERTIES:
+            errors.append(f"{prefix}: LLM cannot be sole judge of factuality, novelty, success, or utility")
+        if prop in CONSEQUENTIAL_PROPERTIES and evaluator.get("calibrated") is not True:
+            errors.append(f"{prefix}: evaluator calibration required for consequential property")
+        if evaluator_type == "HUMAN" and prop in CONSEQUENTIAL_PROPERTIES:
+            if evaluator.get("calibrated") is True and _nonempty(evaluator.get("calibration_set_id")):
+                human_calibrated_properties.add(prop)
+            else:
+                errors.append(f"{prefix}: human consequential evaluator requires a calibration_set_id")
+            if not isinstance(evaluator.get("blinded"), bool):
+                errors.append(f"{prefix}: human evaluator must disclose blinded=true/false")
+
+    for prop in CONSEQUENTIAL_PROPERTIES.intersection(properties_seen):
+        if prop not in human_calibrated_properties:
+            errors.append(f"manifest: consequential property {prop} requires calibrated human evaluation")
+
     return {
         "valid": not errors,
         "attempt_count": len(attempts),
@@ -180,17 +269,17 @@ def validate_benchmark(manifest):
 
 def validate_document(document):
     if not isinstance(document, dict):
-        return {"valid": False, "errors": ["document: expected JSON object"]}
+        return {"valid": False, "errors": ["document: expected object"]}
     errors = []
     claims = document.get("claims", [])
     if not isinstance(claims, list):
         errors.append("document: claims must be a list")
         claims = []
-    errors.extend(e for i, claim in enumerate(claims) for e in validate_claim_axes(claim, i))
+    errors.extend(error for i, claim in enumerate(claims) for error in validate_claim_axes(claim, i))
     benchmark = document.get("benchmark")
     benchmark_result = validate_benchmark(benchmark) if benchmark is not None else None
     if benchmark_result is not None and not benchmark_result["valid"]:
-        errors.extend("benchmark: " + e for e in benchmark_result["errors"])
+        errors.extend("benchmark: " + error for error in benchmark_result["errors"])
     return {"valid": not errors, "claim_count": len(claims), "benchmark": benchmark_result, "errors": errors}
 
 

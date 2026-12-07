@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, os, re, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -24,10 +24,27 @@ def _retry_delay(retry_after,attempt):
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
 def _redacted_url(url):
-    parts=urllib.parse.urlsplit(url)
-    query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
-    safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in ('api_key','token','access_token') else v) for k,v in query])
-    return urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,safe,''))
+    """Remove URL userinfo and secret query parameters before persisting diagnostics."""
+    try:
+        parts=urllib.parse.urlsplit(url)
+        query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
+        sensitive={'api_key','apikey','token','access_token','authorization','key',
+                   'mailto','x-api-key','client_secret','password'}
+        safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in sensitive else v) for k,v in query])
+        host=parts.hostname or ''
+        if ':' in host and not host.startswith('['): host='['+host+']'
+        port=':'+str(parts.port) if parts.port else ''
+        return urllib.parse.urlunsplit((parts.scheme,host+port,parts.path,safe,''))
+    except (TypeError,ValueError):
+        return '<unparseable-url>'
+
+
+def _safe_error(exc):
+    """Redact known credentials and URLs before persisting provider errors."""
+    message=str(exc)
+    for secret in (os.getenv('OPENALEX_API_KEY'),os.getenv('CROSSREF_MAILTO'),os.getenv('OPENALEX_MAILTO')):
+        if secret: message=message.replace(secret,'[REDACTED]')
+    return re.sub(r'https?://\\S+',lambda match:_redacted_url(match.group(0)),message,flags=re.IGNORECASE)[:500]
 
 def _cache_read(db_path,url,now=None):
     if not db_path: return None
@@ -185,7 +202,7 @@ def openalex(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
         try:
             data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:300]
+            error=type(exc).__name__+': '+_safe_error(exc)[:300]
             if not page_receipts: raise
             break
         results=data.get('results',[])
@@ -308,34 +325,59 @@ def run(a):
         runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=research_inserted=0; error=''; status='RUNNING'; completion={}
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
+        skipped=0
         try:
             items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5))
+            if not isinstance(items,list) or not isinstance(completion,dict):
+                raise TypeError('provider adapter must return (list, completion-dict)')
             fetched=len(items)
-            if completion['provider_complete'] is not True:
-                total=completion['total_results']
+            if completion.get('provider_complete') is not True:
+                total=completion.get('total_results')
                 error=(f"Incomplete provider coverage: returned {fetched} of {total} records" if isinstance(total,int) else "Provider total-result count unavailable; pagination completeness unverified")
                 error += "; bounded pagination stopped before documented terminal state: "+str(completion.get("error_reason") or "unknown")
                 status='PARTIAL'
             with connect(a.db) as con:
                 for item in items:
-                    if not item['url'] or not item['provider_id']: continue
-                    cid='cand_'+hashlib.sha256((provider+'|'+item['provider_id']).encode()).hexdigest()[:24]
+                    if not isinstance(item,dict):
+                        skipped+=1
+                        continue
+                    required=('provider','provider_id','doi','title','url','year','authors','abstract','raw')
+                    if any(key not in item for key in required):
+                        skipped+=1
+                        continue
+                    if item.get('provider')!=provider or not item.get('provider_id') or not item.get('title') or not item.get('url'):
+                        skipped+=1
+                        continue
+                    try:
+                        parsed=urllib.parse.urlsplit(str(item['url']))
+                        safe_url=(parsed.scheme in ('http','https') and bool(parsed.hostname)
+                                  and not parsed.username and not parsed.password)
+                    except ValueError:
+                        safe_url=False
+                    if not safe_url:
+                        skipped+=1
+                        continue
+                    cid='cand_'+hashlib.sha256((provider+'|'+str(item['provider_id'])).encode()).hexdigest()[:24]
                     cur=con.execute('INSERT OR IGNORE INTO source_candidates(candidate_id,provider,provider_id,doi,title,landing_url,published_at,authors,abstract,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                     (cid,provider,item['provider_id'],item['doi'],item['title'],item['url'],item['year'],item['authors'],item['abstract'],json.dumps(item['raw'],ensure_ascii=False)))
+                     (cid,provider,str(item['provider_id']),item.get('doi'),str(item['title']),str(item['url']),str(item['year']),str(item['authors']),str(item['abstract']),json.dumps(item['raw'],ensure_ascii=False)))
                     inserted+=cur.rowcount
                     if a.session:
                         fp=canonical_fingerprint(item)
                         if fp:
                             rid='res_'+uuid.uuid4().hex[:20]
                             cur2=con.execute('INSERT OR IGNORE INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                             (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item['doi'] or '',item['title'],item['year'],fp))
+                             (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item.get('doi') or '',item['title'],item['year'],fp))
                             research_inserted+=cur2.rowcount
+            if skipped:
+                status='PARTIAL'
+                skip_reason=f'{skipped} malformed or unsafe candidate(s) skipped'
+                error=(error+'; ' if error else '')+skip_reason
             if status!='PARTIAL': status='SUCCEEDED'
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
+            error=type(exc).__name__+': '+_safe_error(exc); status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
-        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})
+        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'skipped':skipped,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})
         total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     if a.session:

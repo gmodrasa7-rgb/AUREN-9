@@ -58,7 +58,7 @@ Log whether retrieval exposed benchmark metadata, question context, or explicit 
 
 ## 5. Attempts and selection rules
 
-Preserve every attempt: completed, failed, interrupted, retried, or excluded. Each attempt has a timezone-aware start timestamp; failed/interrupted attempts include a failure reason. Each attempt receives a unique ID, condition, configuration, timestamps, outcome, and resource budget.
+Preserve every attempt: completed, failed, interrupted, retried, or excluded. Each attempt has a timezone-aware start timestamp and actual_human_review_minutes; failed/interrupted attempts include a failure reason. Each attempt receives a unique ID, condition, configuration, timestamps, outcome, and resource budget.
 
 Declare the selection rule before scoring. BEST_OF_N requires preregistration and disclosure of all N attempts per condition. Report both the prespecified primary estimate and any exploratory best-of-N result separately. Never replace failures with a best-run-only summary.
 

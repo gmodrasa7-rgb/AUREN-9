@@ -43,7 +43,7 @@ Snapshots store SHA-256 and byte length, not copyrighted full text. Keep permitt
 - Crossref uses a conservative 1 request/second public interval or 0.34 seconds with CROSSREF_MAILTO; OpenAlex uses 0.1 seconds without a key or 1/30 seconds with a key. These are ceilings chosen below documented provider limits, not a guarantee against provider-side policy changes.
 - Retry-After and bounded exponential retry remain active. Cache failures do not silently return expired data.
 - On candidate acceptance, explicit OpenAlex/Crossref update metadata is copied into source_status_checks as a pending observation. OpenAlex is_pulled=true alone maps to UNKNOWN, never automatically to RETRACTED. Crossref retraction/correction relations are recorded for human review.
-- schema.sql applies schema v7 additively. Existing local databases still require backup, migration, PRAGMA integrity_check, and PRAGMA foreign_key_check.
+- schema.sql applies schema v8 additively. v8 adds fenced provider leases and shared retry-after coordination; existing local databases still require backup, migration, PRAGMA integrity_check, and PRAGMA foreign_key_check. Existing local databases still require backup, migration, PRAGMA integrity_check, and PRAGMA foreign_key_check.
 
 
 ## Retraction relationship direction correction (2026-12-03)
@@ -67,3 +67,8 @@ Snapshots store SHA-256 and byte length, not copyrighted full text. Keep permitt
 - Multidimensional RAG evaluation review (retrieval relevance, faithfulness, correctness, citation quality): https://link.springer.com/article/10.1007/s42979-026-05134-x
 
 These sources define operational guardrails, not guarantees that any single provider's metadata is complete or current. Crossref and OpenAlex should be treated as independent observations, not a complete registry of all editorial updates.
+
+
+## 2026-12-07 integration status
+
+The clean-main integration candidate PR #60 includes schema v8, the bounded OpenAlex/Crossref retry/cache/lease work, source lineage and status observations, retrieval evaluation, and the standalone IVS-0R receipt validator. CI on head `dc3cc895e6fc6abae099493081368d8a8c142560` passed 96 unit tests, immutable Action SHA verification, and compileall. This is a branch result, not a main-branch release. Real provider recall, general web-search ingestion, persistent page-level resume, and multi-device synchronization remain unverified or unimplemented.

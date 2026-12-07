@@ -44,7 +44,7 @@ def _safe_error(exc):
     message=str(exc)
     for secret in (os.getenv('OPENALEX_API_KEY'),os.getenv('CROSSREF_MAILTO'),os.getenv('OPENALEX_MAILTO')):
         if secret: message=message.replace(secret,'[REDACTED]')
-    return re.sub(r'https?://\\S+',lambda match:_redacted_url(match.group(0)),message,flags=re.IGNORECASE)[:500]
+    return re.sub(r'https?://\S+',lambda match:_redacted_url(match.group(0)),message,flags=re.IGNORECASE)[:500]
 
 def _cache_read(db_path,url,now=None):
     if not db_path: return None

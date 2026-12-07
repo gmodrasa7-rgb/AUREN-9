@@ -52,34 +52,38 @@ def _cache_write(db_path,url,provider,payload,ttl):
           (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
 
 def _acquire_provider_slot(db_path,provider,interval,timeout):
-    if not db_path: return
+    """Acquire a provider lease and return its ownership token."""
+    if not db_path: return None
+    token=uuid.uuid4().hex
     while True:
         now=time.time()
         with connect(db_path) as con:
             con.execute('PRAGMA busy_timeout=10000')
             con.execute('BEGIN IMMEDIATE')
-            row=con.execute('SELECT next_allowed_at,lease_until FROM provider_request_state WHERE provider=?',(provider,)).fetchone()
+            row=con.execute('SELECT next_allowed_at,lease_until FROM provider_request_state_v2 WHERE provider=?',(provider,)).fetchone()
             next_at=float(row['next_allowed_at']) if row else 0.0
             lease=float(row['lease_until']) if row else 0.0
             wait=max(next_at,lease)-now
             if wait<=0:
-                con.execute("INSERT INTO provider_request_state(provider,next_allowed_at,lease_until) VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-                  (provider,now+interval,now+timeout+5))
-                return
+                con.execute("INSERT INTO provider_request_state_v2(provider,next_allowed_at,lease_until,lease_token) VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,lease_token=excluded.lease_token,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                  (provider,now+interval,now+timeout+30,token))
+                return token
         time.sleep(min(wait,60))
 
-def _release_provider_slot(db_path,provider):
-    if not db_path: return
+def _release_provider_slot(db_path,provider,lease_token,retry_after=0):
+    """Release only the lease owned by this request and share HTTP 429 backoff."""
+    if not db_path or not lease_token: return
+    retry_until=time.time()+max(0,float(retry_after))
     with connect(db_path) as con:
-        con.execute("UPDATE provider_request_state SET lease_until=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE provider=?",(provider,))
+        con.execute("UPDATE provider_request_state_v2 SET lease_until=0,lease_token='',next_allowed_at=MAX(next_allowed_at,?),updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE provider=? AND lease_token=?",
+                    (retry_until,provider,lease_token))
 
 def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     """Cached JSON GET with cross-process provider pacing and bounded transient retries."""
     host=urllib.parse.urlsplit(url).netloc.lower()
     provider=provider or ('crossref' if 'crossref' in host else 'openalex' if 'openalex' in host else host)
     ttl=max(0,int(os.getenv('AUREN_PROVIDER_CACHE_TTL','21600')))
-    # Crossref cursor tokens expire after five minutes; never replay cached cursor responses.
-    cursor_request=(provider=='crossref' and 'cursor' in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+    # Cursor tokens are opaque continuation state; never cache a cursor page for any provider.\n    cursor_request=('cursor' in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
     if db_path and ttl and not cursor_request:
         cached=_cache_read(db_path,url)
         if cached is not None: return cached
@@ -90,8 +94,7 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     else: interval=1.0
     last_error=None
     for attempt in range(max_attempts):
-        _acquire_provider_slot(db_path,provider,interval,timeout)
-        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
+        lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)\n        retry_after_delay=0\n        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
                 payload=json.loads(res.read().decode('utf-8'))
@@ -99,14 +102,13 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
                 return payload
         except urllib.error.HTTPError as exc:
             last_error=exc
-            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
-            delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+            if exc.code==429:\n                retry_after_delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)\n            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise\n            delay=retry_after_delay or _retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise
             delay=_retry_delay('',attempt)
         finally:
-            _release_provider_slot(db_path,provider)
+            _release_provider_slot(db_path,provider,lease_token,retry_after_delay)
         time.sleep(delay)
     raise last_error
 def normalize_doi(value):

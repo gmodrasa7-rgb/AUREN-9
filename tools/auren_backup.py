@@ -10,7 +10,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 
 def sha256_file(path):
@@ -31,11 +31,24 @@ def inspect_database(path):
     try:
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         foreign_keys = [list(row) for row in con.execute("PRAGMA foreign_key_check")]
-        schema_version = con.execute("PRAGMA user_version").fetchone()[0]
+        sqlite_user_version = con.execute("PRAGMA user_version").fetchone()[0]
+        has_migrations = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+        ).fetchone() is not None
+        if has_migrations:
+            migration_version = con.execute(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
+            ).fetchone()[0]
+            schema_version = int(migration_version)
+        else:
+            # Generic SQLite databases have no AUREN migration ledger.
+            schema_version = int(sqlite_user_version)
         return {
             "integrity_check": integrity,
             "foreign_key_violations": foreign_keys,
             "schema_version": schema_version,
+            "sqlite_user_version": int(sqlite_user_version),
+            "schema_migrations_present": has_migrations,
             "sqlite_version": sqlite3.sqlite_version,
         }
     finally:
@@ -122,7 +135,8 @@ def verify_backup(backup, manifest_path=None):
     if not backup.is_file() or not manifest_path.is_file():
         raise FileNotFoundError("backup file or manifest is missing")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("format") != "AUREN_SQLITE_BACKUP" or manifest.get("format_version") != FORMAT_VERSION:
+    format_version = manifest.get("format_version")
+    if manifest.get("format") != "AUREN_SQLITE_BACKUP" or format_version not in (1, FORMAT_VERSION):
         raise ValueError("unsupported backup manifest")
     if manifest.get("backup_filename") != backup.name:
         raise ValueError("manifest backup filename does not match")
@@ -133,9 +147,22 @@ def verify_backup(backup, manifest_path=None):
     checks = inspect_database(backup)
     if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
         raise RuntimeError("SQLite integrity or foreign-key check failed")
-    for key in ("integrity_check", "foreign_key_violations", "schema_version"):
-        if checks[key] != manifest.get(key):
+    # v1 manifests called SQLite PRAGMA user_version "schema_version".
+    # v2 records the actual AUREN schema_migrations maximum separately.
+    expected_schema_version = (
+        checks["sqlite_user_version"] if format_version == 1 else checks["schema_version"]
+    )
+    for key, expected in (
+        ("integrity_check", checks["integrity_check"]),
+        ("foreign_key_violations", checks["foreign_key_violations"]),
+        ("schema_version", expected_schema_version),
+    ):
+        if expected != manifest.get(key):
             raise ValueError(f"manifest metadata mismatch: {key}")
+    if format_version >= 2:
+        for key in ("sqlite_user_version", "schema_migrations_present"):
+            if checks[key] != manifest.get(key):
+                raise ValueError(f"manifest metadata mismatch: {key}")
     return {"status": "VERIFIED", "backup": str(backup), "size_bytes": size, "sha256": digest, **checks}
 
 

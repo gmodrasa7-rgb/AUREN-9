@@ -415,6 +415,8 @@ def validate_claim_evidence_links(claim, ledger, index=0):
         status = review.get("status")
         if not isinstance(status, str) or status not in {"SEARCHED", "NOT_SEARCHED", "NOT_APPLICABLE"}:
             errors.append(f"{prefix}: counter_evidence_review.status must be SEARCHED, NOT_SEARCHED, or NOT_APPLICABLE")
+        elif claim_status in {"SUPPORTED", "REFUTED", "MIXED"} and status != "SEARCHED":
+            errors.append(f"{prefix}: non-hypothetical claim requires SEARCHED counter-evidence review")
         elif status == "SEARCHED":
             if not _nonempty(review.get("scope")) or not _nonempty(review.get("outcome")):
                 errors.append(f"{prefix}: searched counter-evidence review requires scope and outcome")

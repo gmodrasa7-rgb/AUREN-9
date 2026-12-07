@@ -1,9 +1,9 @@
 name: AUREN-9 tests
 on:
   push:
-    branches: [main, feature/web-research-reliability-v1-20261203, fix/research-integrity-ivs0r-20261207]
+    branches: [main, feature/web-research-reliability-v1-20261203, fix/research-integrity-ivs0r-20261207, fix/provider-safety-hardening-v3-20261207]
   pull_request:
-    branches: [main, feature/adaptive-research-engine-v1-20261117, feature/web-research-reliability-v1-20261203]
+    branches: [main, feature/adaptive-research-engine-v1-20261117, feature/web-research-reliability-v1-20261203, fix/research-integrity-ivs0r-20261207]
   workflow_dispatch:
 permissions:
   contents: read

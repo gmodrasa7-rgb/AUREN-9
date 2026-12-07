@@ -2,6 +2,7 @@
 """IVS-0R receipt and claim-evidence gate for AUREN-9; standard-library only."""
 import argparse
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -121,6 +122,13 @@ def validate_receipt(item, index=0):
                 errors.append(f"{prefix}: provider incomplete-results flag conflicts with SUCCEEDED")
         if status == "PARTIAL" and provider_complete is True and pages_exhausted is True and truncated is False and next_cursor in (None, ""):
             errors.append(f"{prefix}: PARTIAL has no recorded incompleteness reason")
+
+    response_hash = item.get("source_response_sha256")
+    if response_hash is not None and (
+        not isinstance(response_hash, str)
+        or re.fullmatch(r"[0-9a-fA-F]{64}", response_hash) is None
+    ):
+        errors.append(f"{prefix}: source_response_sha256 must be a 64-character hexadecimal SHA-256 digest")
 
     return errors
 

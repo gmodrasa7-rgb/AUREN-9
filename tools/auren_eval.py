@@ -58,6 +58,7 @@ def score(case,k):
       'source_cluster_unlabelled_count_at_k':len(evaluation_scope)-len(labelled),
       'citation_precision':citation_precision,'citation_recall':citation_recall,
       'claim_label_accuracy':claim_accuracy,
+      'claim_label_accuracy_on_judged':claim_accuracy_on_judged,
       'claim_label_coverage':claim_coverage,
       'missing_claim_label_count':missing_claim_labels,
       'unexpected_claim_label_count':unexpected_claim_labels
@@ -70,7 +71,8 @@ def mean(values):
 def evaluate(cases,k):
     rows=[score(c,k) for c in cases]
     keys=['precision_at_k','recall_at_k','f1_at_k','reciprocal_rank','ndcg_at_k','contradiction_recall',
-          'source_independence_ratio','source_independence_ratio_labeled','source_cluster_label_coverage_at_k',\n          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_coverage']
+          'source_independence_ratio','source_independence_ratio_labeled','source_cluster_label_coverage_at_k',
+          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_coverage']
     return {'k':k,'case_count':len(rows),'macro_metrics':{key:mean([r[key] for r in rows]) for key in keys},
       'cases':rows,'limitations':[
        'Metrics require a manually curated, versioned benchmark; absent labels yield null rather than zero.',
@@ -89,7 +91,6 @@ def main():
     if a.k<1: p.error('--k must be >= 1')
     cases=[json.loads(line) for line in Path(a.input).read_text(encoding='utf-8').splitlines() if line.strip()]
     result=evaluate(cases,a.k); rendered=json.dumps(result,ensure_ascii=False,indent=2)
-    if a.output: Path(a.output).write_text(rendered+'
-',encoding='utf-8')
+    if a.output: Path(a.output).write_text(rendered+'\n',encoding='utf-8')
     print(rendered)
 if __name__=='__main__': main()

@@ -16,7 +16,7 @@ class ActionsPinningTests(unittest.TestCase):
             workflow = root / ".github" / "workflows" / "ci.yml"
             workflow.parent.mkdir(parents=True)
             workflow.write_text(
-                "steps:\\n  - uses: actions/checkout@v4\\n",
+                "steps:\n  - uses: actions/checkout@v4\n",
                 encoding="utf-8",
             )
             problems = find_unpinned_references(root)
@@ -29,9 +29,9 @@ class ActionsPinningTests(unittest.TestCase):
             workflow = root / ".github" / "workflows" / "ci.yml"
             workflow.parent.mkdir(parents=True)
             workflow.write_text(
-                "steps:\\n  - uses: actions/checkout@"
+                "steps:\n  - uses: actions/checkout@"
                 + "a" * 40
-                + "\\n  - uses: ./local-action\\n  - uses: docker://alpine:3\\n",
+                + "\n  - uses: ./local-action\n  - uses: docker://alpine:3\n",
                 encoding="utf-8",
             )
             self.assertEqual(find_unpinned_references(root), [])

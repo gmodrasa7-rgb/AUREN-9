@@ -550,6 +550,85 @@
         "scorer validation failed for the evaluated reproduction scorer; results do not establish training-data membership or contamination prevalence"
       ],
       "decision": "ADOPT_CHANNEL_SPECIFIC_AUDIT_AND_INDETERMINATE_ON_FAILED_SCORER"
+    },
+    {
+      "id": "HRIF-S021",
+      "authors": [
+        "Yifan Gao",
+        "Leyi Yu",
+        "Haoyue Li"
+      ],
+      "year": 2026,
+      "title": "Large Language Model Agents for Autonomous Scientific Research: A Lifecycle Survey of Methods, Systems, Benchmarks, and Risks",
+      "url": "https://www.mdpi.com/3043-0097/1/2/8",
+      "publication": "Journal of Superintelligence, 1(2), 8 (2026); published 17 October 2026",
+      "design": "systematic search and narrative synthesis; 2,928 records retrieved, 883 eligible works coded, 253 analysed in depth",
+      "supports": [
+        "reliability varies substantially across research lifecycle stages",
+        "retrieval-grounded research and ML engineering show stronger repeatable evidence than open-ended ideation and end-to-end discovery",
+        "fabricated results, miscitation, and overconfidence remain lifecycle risks"
+      ],
+      "limitations": [
+        "review combines heterogeneous tasks and evidence levels",
+        "reported benchmark success rates are not directly comparable across tasks",
+        "closed-loop wet-lab systems in its comparison were preprints and require independent replication"
+      ],
+      "decision": "ADOPT_LIFECYCLE_SPECIFIC_EVIDENCE_AND_MATURITY_LABELS"
+    },
+    {
+      "id": "HRIF-S022",
+      "authors": [
+        "Yongjie Wang",
+        "Xinyue Zhang",
+        "Yao Kunhong",
+        "Zhiwei Zeng",
+        "Kaisong Song",
+        "Jun Lin",
+        "Zhiqi Shen"
+      ],
+      "year": 2026,
+      "title": "Search-Time Contamination in Deep Research Agents: Measuring Performance Inflation in Public Benchmark Evaluation",
+      "url": "https://aclanthology.org/2026.findings-emnlp.760/",
+      "publication": "Findings of the Association for Computational Linguistics: EMNLP 2026, pp. 16012–16027",
+      "design": "empirical evaluation of seven public benchmarks and modern deep-research agents",
+      "supports": [
+        "search-time retrieval can leak benchmark metadata, question context, and explicit answers",
+        "reported performance inflation reached 4% in evaluated settings",
+        "isolated sandboxes and transparent search trajectories are recommended controls"
+      ],
+      "limitations": [
+        "the 4% maximum is specific to tested agents and benchmarks",
+        "does not establish contamination magnitude for every research agent"
+      ],
+      "decision": "ADOPT_SEARCH_TRAJECTORY_AUDIT_AND_ISOLATED_BENCHMARK_RUNS"
+    },
+    {
+      "id": "HRIF-S023",
+      "authors": [
+        "Junlin Wang",
+        "Federico Bianchi",
+        "Shang Zhu",
+        "Fan Nie",
+        "Yongchan Kwon",
+        "Bhuwan Dhingra",
+        "James Zou"
+      ],
+      "year": 2026,
+      "title": "Automated Benchmark Auditing for AI Agents and Large Language Models",
+      "url": "https://arxiv.org/abs/2605.26079",
+      "publication": "arXiv preprint, 25 May 2026",
+      "design": "agentic audit of 168 benchmarks across nine domains with expert-review validation",
+      "supports": [
+        "task specification ambiguity, environment conflicts, and incorrect ground truths can distort benchmark results",
+        "reported critical issues in over 25.7% of evaluated tasks",
+        "automated benchmark auditing can support but not replace expert review"
+      ],
+      "limitations": [
+        "preprint, not peer-reviewed at retrieval",
+        "the 25.7% figure is corpus- and audit-method-specific",
+        "automated audit precision and generalizability require independent replication"
+      ],
+      "decision": "ADOPT_BENCHMARK_TASK_AUDIT_BEFORE_SCORING"
     }
   ],
   "implementation_boundary": {

@@ -125,6 +125,25 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertNotIn('user:pass',safe)
   self.assertIn('[REDACTED]',decoded)
 
+ def test_provider_exception_is_redacted_before_database_persistence(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  secret='api-secret-987'
+  url='https://api.openalex.org/works?api_key='+secret
+  args=SimpleNamespace(db=':memory:',provider='openalex',query='integrity',limit=5,timeout=5,
+                       max_pages=2,session=None,query_id=None)
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   args.db=tmp.name
+   with patch.dict(discovery.os.environ,{'OPENALEX_API_KEY':secret},clear=True):
+    with patch.object(discovery,'openalex',side_effect=RuntimeError('request failed '+url)), contextlib.redirect_stdout(io.StringIO()):
+     with self.assertRaises(SystemExit):
+      discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,error=con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+   self.assertEqual(status,'FAILED')
+   self.assertNotIn(secret,error)
+   self.assertIn('[REDACTED]',urllib.parse.unquote(error))
+
  def test_provider_adapter_wrong_return_shape_is_failed(self):
   from types import SimpleNamespace
   import contextlib, io

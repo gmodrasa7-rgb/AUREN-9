@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, re, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, math, os, re, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -20,7 +20,7 @@ def _retry_delay(retry_after,attempt):
             try:
                 when=parsedate_to_datetime(retry_after)
                 if when.tzinfo is None: when=when.replace(tzinfo=timezone.utc)
-                return max(1,int((when-datetime.now(timezone.utc)).total_seconds()))
+                return max(1,math.ceil((when-datetime.now(timezone.utc)).total_seconds()))
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
 def _redacted_url(url):
@@ -40,11 +40,21 @@ def _redacted_url(url):
 
 
 def _safe_error(exc):
-    """Redact known credentials and URLs before persisting provider errors."""
+    """Redact credentials and remove URL paths/query terms from persisted diagnostics."""
     message=str(exc)
     for secret in (os.getenv('OPENALEX_API_KEY'),os.getenv('CROSSREF_MAILTO'),os.getenv('OPENALEX_MAILTO')):
         if secret: message=message.replace(secret,'[REDACTED]')
-    return re.sub(r'https?://\S+',lambda match:_redacted_url(match.group(0)),message,flags=re.IGNORECASE)[:500]
+    def safe_origin(match):
+        try:
+            parts=urllib.parse.urlsplit(match.group(0))
+            host=parts.hostname or ''
+            if ':' in host and not host.startswith('['): host='['+host+']'
+            port=':'+str(parts.port) if parts.port else ''
+            return urllib.parse.urlunsplit((parts.scheme,host+port,'','',''))
+        except (TypeError,ValueError):
+            return '[URL REDACTED]'
+    return re.sub(r'https?://\S+',safe_origin,message,flags=re.IGNORECASE)[:500]
+
 
 def _cache_read(db_path,url,now=None):
     if not db_path: return None
@@ -68,9 +78,10 @@ def _cache_write(db_path,url,provider,payload,ttl):
         con.execute('INSERT OR REPLACE INTO provider_http_cache(cache_key,provider,request_url,response_json,response_sha256,expires_at,status_code) VALUES(?,?,?,?,?,?,200)',
           (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
 
-def _acquire_provider_slot(db_path,provider,interval,timeout):
-    """Acquire a provider lease and return its fencing token."""
+def _acquire_provider_slot(db_path,provider,interval,timeout,max_wait=60.0):
+    """Acquire a fenced provider lease; fail closed instead of waiting indefinitely."""
     if not db_path: return None
+    started=time.monotonic()
     while True:
         now=time.time()
         token=uuid.uuid4().hex
@@ -82,8 +93,8 @@ def _acquire_provider_slot(db_path,provider,interval,timeout):
                 (provider,)
             ).fetchone()
             next_at=float(row['next_allowed_at']) if row else 0.0
-            lease=float(row['lease_until']) if row else 0.0
-            wait=max(next_at,lease)-now
+            lease_until=float(row['lease_until']) if row else 0.0
+            wait=max(next_at,lease_until)-now
             if wait<=0:
                 lease_seconds=max(float(timeout)+30.0,60.0)
                 con.execute(
@@ -94,7 +105,14 @@ def _acquire_provider_slot(db_path,provider,interval,timeout):
                     (provider,now+interval,now+lease_seconds,token)
                 )
                 return token
-        time.sleep(min(wait,60))
+        elapsed=time.monotonic()-started
+        remaining=max_wait-elapsed
+        if wait>max_wait or remaining<=0:
+            raise TimeoutError(
+                f"Provider {provider} request deferred; shared lease/rate limit requires "
+                f"{math.ceil(wait)}s wait, local wait budget is {max_wait:.0f}s"
+            )
+        time.sleep(min(wait,remaining,1.0))
 
 
 def _set_provider_backoff(db_path,provider,delay):

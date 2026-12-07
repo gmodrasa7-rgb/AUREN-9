@@ -33,17 +33,40 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 - RewardHackingAgents: https://arxiv.org/abs/2603.11337
 - GitHub Actions immutable action references: https://docs.github.com/en/actions/reference/security/secure-use
 
+## Follow-up safety hardening — 2026-12-07
+
+A second audit identified three residual implementation risks and one metric gap:
+
+1. HTTP-date `Retry-After` conversion truncated fractional remaining seconds. It now rounds upward to avoid retrying before the server's requested delay.
+2. Provider lease acquisition could wait indefinitely on a far-future shared backoff or stale lease. It now has a monotonic local wait budget (60 seconds by default) and fails closed rather than blocking indefinitely or issuing an early request.
+3. Provider error diagnostics redacted configured credentials but could retain private search terms in URL paths/query strings. Persisted diagnostics now retain only the URL origin.
+4. Claim-label accuracy exposed missing labels but did not penalize extra predicted claim IDs in one aggregate. A union accuracy metric now counts both missing and unexpected IDs as incorrect; judged-subset and expected-only metrics remain separately available.
+
+Additional tests cover HTTP-date rounding, bounded lease waiting, concurrent lease ownership, private-query redaction, and union claim accuracy.
+
+SQLite boundary: provider lease coordination is limited to processes using the same local database host. SQLite WAL is not a cross-host distributed lock; multi-device coordination requires a separate service or architecture.
+
+## Workflow supply-chain regression guard
+
+- Added `tools/verify_actions_pins.py`, which checks workflow and local composite-action `uses:` references for full 40-character commit SHAs.
+- Added unit tests proving mutable tags fail, full SHAs pass, and local/Docker actions are handled separately.
+- CI now runs the verifier before the main unit-test suite.
+- The first adversarial test found that the verifier missed YAML list-item syntax (`- uses:`). The matcher was corrected to cover both `uses:` and `- uses:`; the failing run is retained.
+- Added weekly Dependabot updates for the GitHub Actions ecosystem so pinned dependencies receive reviewable update PRs.
+- This complements, rather than replaces, the full-SHA pins. GitHub workflow dependency lockfiles provide transitive dependency locking, but availability/enforcement is account-policy dependent; no Enterprise-only control is assumed here.
+
 ## Deliberate non-claims / remaining work
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
 - This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
 - CI on final code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
-- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run.
+- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run. This follow-up also preserved two test failures: an outdated expectation that redacted diagnostics retain a `[REDACTED]` marker, and the initial pin verifier missing `- uses:` syntax; both tests/implementation were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 
 ## IVS-0R disposition
 
 - Code changes: proposed on a separate branch.
 - Canonical promotion: HOLD.
+- Final provider safety hardening v3 head `35feae4847c84b421451be75bae094b102638c93`: push run `47811342343` SUCCESS; pull_request run `47811352258` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed. Independent review remains pending.
 - Main merge: HOLD pending ancestry reconciliation, CI success, migration testing, and independent review.

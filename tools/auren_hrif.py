@@ -221,6 +221,12 @@ def validate_benchmark(manifest):
         errors.append("manifest: set budgets_comparable=false when budgets are unequal or variable")
 
     selection = manifest.get("selection_rule")
+    if _nonempty(selection):
+        normalized_selection = selection.upper()
+        if manifest.get("selection_rule_preregistered") is not True:
+            errors.append("manifest: selection rule must be preregistered before scoring")
+        if normalized_selection != "ALL_ATTEMPTS" and not normalized_selection.startswith("BEST_OF_"):
+            errors.append("manifest: selection_rule must be ALL_ATTEMPTS or an explicit BEST_OF_N")
     if _nonempty(selection) and selection.upper().startswith("BEST_OF_"):
         if manifest.get("selection_rule_preregistered") is not True:
             errors.append("manifest: best-of-N selection must be preregistered and all N attempts disclosed")

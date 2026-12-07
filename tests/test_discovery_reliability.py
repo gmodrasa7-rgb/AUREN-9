@@ -1,4 +1,4 @@
-import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile
+import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile, time
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError

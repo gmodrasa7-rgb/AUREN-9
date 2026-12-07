@@ -13,7 +13,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
  def test_retry_after_seconds_and_http_date(self):
   self.assertEqual(discovery._retry_delay('4',0),4)
   self.assertGreaterEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),1)
-  self.assertLessEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
+  self.assertGreater(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
  def test_openalex_requests_retraction_fields_and_retains_observation(self):
   payload={'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test','is_retracted':True,'is_pulled':True,'pull_notice_works':[{'id':'W2','link_type':'retraction'}],'updated_date':'2026-12-01'}]}
   with patch.object(discovery,'get_json',return_value=payload) as get:
@@ -180,6 +180,39 @@ class DiscoveryReliabilityTests(unittest.TestCase):
    with sqlite3.connect(tmp.name) as con:
     next_allowed=con.execute("SELECT next_allowed_at FROM provider_request_leases WHERE provider='openalex'").fetchone()[0]
    self.assertEqual(next_allowed,1012)
+
+ def test_429_publishes_shared_retry_after_deadline(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='2'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   response=MagicMock()
+   response.__enter__.return_value.read.return_value=json.dumps({'ok':True}).encode()
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-x'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[error,response]) as request:
+     with patch.object(discovery.time,'sleep'):
+      with patch.object(discovery,'_set_provider_backoff',wraps=discovery._set_provider_backoff) as backoff:
+       result=discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=2,db_path=tmp.name,provider='openalex')
+   self.assertEqual(result,{'ok':True})
+   self.assertEqual(request.call_count,2)
+   backoff.assert_called_once_with(tmp.name,'openalex',2)
+
+ def test_long_429_retry_after_is_persisted_without_early_retry(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='120'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-x'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=error) as request:
+     with patch.object(discovery,'_set_provider_backoff',wraps=discovery._set_provider_backoff) as backoff:
+      with self.assertRaises(HTTPError):
+       discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=3,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,1)
+   backoff.assert_called_once_with(tmp.name,'openalex',120)
 
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')

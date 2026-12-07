@@ -17,10 +17,11 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 
 - Evaluation metrics expose source-cluster label coverage at k, labelled/unlabelled counts, claim-label coverage, and missing/unexpected claim labels. The strict whole-scope source-independence ratio is null unless all top-k sources are classified; a separate labelled-subset ratio remains available. Strict claim-label accuracy counts missing expected labels as incorrect; judged-subset accuracy and coverage are reported separately.
 - Provider request coordination now uses a dedicated schema v8 lease table with a per-request UUID fencing token. Release is conditional on provider and token.
+- Discovery validates provider adapter tuple shape and candidate record fields/URLs; malformed or unsafe records are counted and force PARTIAL rather than being silently skipped as success. Provider exception and URL diagnostics redact API keys, mailto values, tokens, passwords, and URL userinfo.
 - HTTP 429 retry deadlines are persisted in shared SQLite state. A delay longer than 60 seconds is persisted and surfaced to the caller rather than sleeping indefinitely or retrying early.
 - Any request URL containing a cursor parameter bypasses persistent response caching.
 - Receipt validation now requires offset-aware ISO-8601 execution/retrieval timestamps for executed states, rejects retrieval before execution, enforces sequential page numbering, rejects booleans masquerading as integer counts, checks optional aggregate counts against page totals, and validates the syntax of optional SHA-256 response digests.
-- Added adversarial unit tests for partial evaluation coverage, missing claim labels, stale lease release, token-matched release, OpenAlex cursor cache bypass, shared 429 backoff including the final local retry attempt, long Retry-After handling, malformed timestamps, page gaps, page-count mismatches, and response-digest syntax.
+- Added adversarial unit tests for partial evaluation coverage, missing claim labels, stale lease release, token-matched release, OpenAlex cursor cache bypass, shared 429 backoff including the final local retry attempt, long Retry-After handling, malformed timestamps, page gaps, page-count mismatches, response-digest syntax, malformed provider records, adapter return shape, and secret redaction.
 
 ## Evidence and design references
 
@@ -37,8 +38,8 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
 - This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
-- CI on final code/test head `4550f8eae76ad17a79ab97cf00e34627c34a0747`: GitHub Actions push run `47809320467` SUCCESS and pull_request run `47809330946` SUCCESS; 73 unit tests passed and Python compilation passed.
-- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, and an initially incomplete strict-metric return structure were corrected and re-run.
+- CI on final code/test head `f3223b7c1a314b32b5ec4ec75b35d6d80eeafee2`: GitHub Actions push run `47809819268` SUCCESS and pull_request run `47809826980` SUCCESS; 76 unit tests passed and Python compilation passed.
+- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 
 ## IVS-0R disposition

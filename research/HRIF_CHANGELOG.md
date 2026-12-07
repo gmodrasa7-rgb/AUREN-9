@@ -25,6 +25,9 @@ Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 - Added benchmark protocol v0.2 and extended evidence ledger to 20 records.
 - Updated CI pull_request base-branch coverage for the clean-main integration candidate.
 - No production database, external provider, or canonical claim was modified.
+- Added evidence-ledger structural validation: unique record IDs, required authors/year/title/publication/design/decision, HTTPS locator syntax, and explicit support/limitation fields. This checks record completeness only; it does not establish source existence, peer-review status, factual accuracy, or evidentiary fit.
+- Added four ledger-validation regression tests covering valid records, duplicate IDs, insecure URLs, invalid years, missing limitations, and document integration.
+- Exact-head CI for this validator extension has not yet been observed; promotion remains blocked pending green CI and independent review.
 - Exact-head CI and independent review required before promotion.
 - Independent audit correction: synchronized evidence-ledger status and parent integration SHA; validator now rejects undeclared/post-hoc selection-rule labels and requires explicit preregistration for every selection rule.
 - Added two counter-evidence records (20 total): ACL GEM 2026 systematic review showing no universally reliable contamination detector, and an October 2026 preprint whose scorer validation failed and matched-control result remained inconclusive.

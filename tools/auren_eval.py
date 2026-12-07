@@ -64,7 +64,8 @@ def score(case,k):
       'source_cluster_unlabelled_count_at_k':len(evaluation_scope)-len(labelled),
       'citation_precision':citation_precision,'citation_recall':citation_recall,
       'claim_label_accuracy':claim_accuracy,
-      'claim_label_accuracy_on_judged':claim_accuracy_on_judged,\n      'claim_label_accuracy_union':claim_accuracy_union,
+      'claim_label_accuracy_on_judged':claim_accuracy_on_judged,
+      'claim_label_accuracy_union':claim_accuracy_union,
       'claim_label_coverage':claim_coverage,
       'missing_claim_label_count':missing_claim_labels,
       'unexpected_claim_label_count':unexpected_claim_labels

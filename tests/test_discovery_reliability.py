@@ -3,7 +3,8 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
 from email.message import Message
-from datetime import datetime, timezone\nfrom threading import Event, Thread
+from datetime import datetime, timezone
+from threading import Event, Thread
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('auren_discovery_under_test',ROOT/'tools'/'auren_discovery.py')
 discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)

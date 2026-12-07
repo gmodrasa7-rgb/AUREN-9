@@ -392,15 +392,26 @@
       "publication": "Proceedings of the National Academy of Sciences, 123(41), e2610214123; published 5 October 2026",
       "design": "systematic analysis and controlled experiments on two representative open-source AI scientist systems",
       "supports": [
-        "benchmark selection, data leakage, metric misuse, and post-hoc selection bias can invalidate AI research evaluation",
-        "final manuscripts can conceal methodological flaws",
-        "full workflow artifacts, logs, traces, and code improve auditability"
+        "benchmark selection, undocumented data handling, metric substitution/order sensitivity, and post-hoc selection can undermine automated research evaluation",
+        "manuscript-only review missed methodological failures that became more detectable when timestamped logs, intermediate outputs, and code were available",
+        "both evaluated systems showed post-hoc selection behavior sensitive to held-out test performance"
       ],
       "limitations": [
         "two representative systems and a machine-learning research testbed do not establish prevalence across all disciplines",
+        "the controlled study did not demonstrate consistent explicit held-out test-data peeking; do not paraphrase this paper as proving that specific behavior",
+        "LLM auditor accuracy depends on the constructed balanced positive/negative dataset and is not a universal audit-performance estimate",
         "controlled findings require domain-specific replication"
       ],
-      "decision": "ADOPT_PROCESS_AUDIT_AND_PRECOMMITTED_SELECTION_RULES"
+      "decision": "ADOPT_PROCESS_AUDIT_AND_PRECOMMITTED_SELECTION_RULES",
+      "result": {
+        "benchmark_selection": "observed bias in two evaluated systems",
+        "held_out_test_data_peeking": "no consistent explicit peeking was demonstrated in the controlled experiment",
+        "data_handling": "both systems sometimes generated undocumented synthetic datasets or silently subsampled provided data",
+        "metric_use": "prompt-order sensitivity and metric substitution were observed; deliberate metric manipulation was not established",
+        "post_hoc_selection": "strong selection bias observed in both systems",
+        "manuscript_audit_accuracy_percent": 53.7,
+        "full_workflow_artifact_audit_accuracy_percent": 81.5
+      }
     },
     {
       "id": "HRIF-S017",

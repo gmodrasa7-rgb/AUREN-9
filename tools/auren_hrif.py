@@ -181,7 +181,7 @@ def validate_benchmark(manifest):
             if not _nonempty(budget.get("compute_unit_definition")):
                 errors.append(f"{prefix}: budget.compute_unit_definition is required")
                 valid_budget = False
-            if not _number(budget.get("actual_human_review_minutes")):
+            if not _number(attempt.get("actual_human_review_minutes")):
                 errors.append(f"{prefix}: budget.actual_human_review_minutes must be a finite non-negative number")
             if valid_budget and isinstance(condition, str) and condition in CONDITIONS:
                 signature = tuple(budget[field] for field in BUDGET_FIELDS) + (

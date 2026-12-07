@@ -204,5 +204,36 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         self.assertTrue(result["valid"], result["errors"])
 
 
+    def test_best_of_n_passes_when_all_attempts_are_disclosed(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "BEST_OF_2"
+        manifest["selection_rule_preregistered"] = True
+        for condition, prefix in (("HUMAN_ONLY", "h"), ("AI_ONLY", "a"), ("HUMAN_AI_COLLABORATION", "c")):
+            manifest["attempts"].append({
+                "attempt_id": prefix + "2",
+                "condition": condition,
+                "status": "FAILED",
+                "budget": dict(manifest["attempts"][0]["budget"]),
+            })
+        result = validate_benchmark(manifest)
+        self.assertTrue(result["valid"], result["errors"])
+
+    def test_nonrandomized_assignment_requires_reason(self):
+        manifest = base_manifest()
+        manifest["randomization"] = {
+            "task_order_randomized": False,
+            "condition_assignment": "NOT_RANDOMIZED_WITH_REASON",
+        }
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_malformed_evaluator_property_does_not_crash(self):
+        manifest = base_manifest()
+        manifest["evaluators"] = [
+            {"property": ["not", "hashable"], "type": "LLM", "version": "judge-1", "calibrated": True}
+        ]
+        result = validate_benchmark(manifest)
+        self.assertFalse(result["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()

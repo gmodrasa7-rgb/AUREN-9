@@ -1,0 +1,72 @@
+# IVS-0R Research Integrity Fixes — 2026-12-07
+
+## Scope and provenance
+
+This branch is based on PR #53 head `44c2f1bbc50d6a8a5c643b1e0d2c5815e634c35d`, not on `main`.
+It is intentionally a stacked corrective branch. It does not modify `main`, PR #53, or the canonical database in any deployed environment.
+
+## Findings verified in source
+
+1. `tools/auren_eval.py` reports source-independence and claim-label accuracy only over labelled/judged subsets. Without explicit coverage fields, partial review can be mistaken for complete review.
+2. `tools/auren_discovery.py` previously used provider-wide lease release without request ownership, allowing a stale request to clear a newer request's lease.
+3. HTTP 429 `Retry-After` was handled per process; a shared database backoff was absent.
+4. Cursor response cache bypass was restricted to Crossref, while OpenAlex cursor requests could enter the persistent cache.
+5. `tools/auren_receipt.py` checked page-number duplication but did not enforce timezone-aware ISO-8601 timestamps, timestamp ordering, sequential page numbers, or optional aggregate page-count consistency.
+
+## Changes in this branch
+
+- Evaluation metrics expose source-cluster label coverage at k, labelled/unlabelled counts, claim-label coverage, and missing/unexpected claim labels. The strict whole-scope source-independence ratio is null unless all top-k sources are classified; a separate labelled-subset ratio remains available. Strict claim-label accuracy counts missing expected labels as incorrect; judged-subset accuracy and coverage are reported separately.
+- Provider request coordination now uses a dedicated schema v8 lease table with a per-request UUID fencing token. Release is conditional on provider and token.
+- Discovery validates provider adapter tuple shape and candidate record fields/URLs; malformed or unsafe records are counted and force PARTIAL rather than being silently skipped as success. Provider exception and URL diagnostics redact API keys, mailto values, tokens, passwords, and URL userinfo.
+- HTTP 429 retry deadlines are persisted in shared SQLite state. A delay longer than 60 seconds is persisted and surfaced to the caller rather than sleeping indefinitely or retrying early.
+- Any request URL containing a cursor parameter bypasses persistent response caching.
+- Receipt validation now requires offset-aware ISO-8601 execution/retrieval timestamps for executed states, rejects retrieval before execution, enforces sequential page numbering, rejects booleans masquerading as integer counts, checks optional aggregate counts against page totals, and validates the syntax of optional SHA-256 response digests.
+- Added adversarial unit tests for partial evaluation coverage, missing claim labels, stale lease release, token-matched release, OpenAlex cursor cache bypass, shared 429 backoff including the final local retry attempt, long Retry-After handling, malformed timestamps, page gaps, page-count mismatches, response-digest syntax, malformed provider records, adapter return shape, secret redaction, and persisted-error redaction.
+
+## Evidence and design references
+
+- OpenAlex cursor paging and terminal-page semantics: https://help.openalex.org/api/paging/
+- OpenAlex rate limits and Retry-After handling (documentation updated 2026-11-29): https://help.openalex.org/api/authentication/
+- SQLite transaction semantics for BEGIN IMMEDIATE: https://www.sqlite.org/lang_transaction.html
+- HTTP Retry-After semantics: https://www.rfc-editor.org/rfc/rfc9110.html
+- Reward Hacking Benchmark, ICML 2026: https://proceedings.mlr.press/v306/thaman26a.html
+- RewardHackingAgents: https://arxiv.org/abs/2603.11337
+- GitHub Actions immutable action references: https://docs.github.com/en/actions/reference/security/secure-use
+
+## Follow-up safety hardening — 2026-12-07
+
+A second audit identified three residual implementation risks and one metric gap:
+
+1. HTTP-date `Retry-After` conversion truncated fractional remaining seconds. It now rounds upward to avoid retrying before the server's requested delay.
+2. Provider lease acquisition could wait indefinitely on a far-future shared backoff or stale lease. It now has a monotonic local wait budget (60 seconds by default) and fails closed rather than blocking indefinitely or issuing an early request.
+3. Provider error diagnostics redacted configured credentials but could retain private search terms in URL paths/query strings. Persisted diagnostics now retain only the URL origin.
+4. Claim-label accuracy exposed missing labels but did not penalize extra predicted claim IDs in one aggregate. A union accuracy metric now counts both missing and unexpected IDs as incorrect; judged-subset and expected-only metrics remain separately available.
+
+Additional tests cover HTTP-date rounding, bounded lease waiting, concurrent lease ownership, private-query redaction, and union claim accuracy.
+
+SQLite boundary: provider lease coordination is limited to processes using the same local database host. SQLite WAL is not a cross-host distributed lock; multi-device coordination requires a separate service or architecture.
+
+## Workflow supply-chain regression guard
+
+- Added `tools/verify_actions_pins.py`, which checks workflow and local composite-action `uses:` references for full 40-character commit SHAs.
+- Added unit tests proving mutable tags fail, full SHAs pass, and local/Docker actions are handled separately.
+- CI now runs the verifier before the main unit-test suite.
+- The first adversarial test found that the verifier missed YAML list-item syntax (`- uses:`). The matcher was corrected to cover both `uses:` and `- uses:`; the failing run is retained.
+- Added weekly Dependabot updates for the GitHub Actions ecosystem so pinned dependencies receive reviewable update PRs.
+- This complements, rather than replaces, the full-SHA pins. GitHub workflow dependency lockfiles provide transitive dependency locking, but availability/enforcement is account-policy dependent; no Enterprise-only control is assumed here.
+
+## Deliberate non-claims / remaining work
+
+- Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
+- Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
+- This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
+- CI on final code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
+- The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run. This follow-up also preserved two test failures: an outdated expectation that redacted diagnostics retain a `[REDACTED]` marker, and the initial pin verifier missing `- uses:` syntax; both tests/implementation were corrected and re-run.
+- No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
+
+## IVS-0R disposition
+
+- Code changes: proposed on a separate branch.
+- Canonical promotion: HOLD.
+- Final provider safety hardening v3 head `35feae4847c84b421451be75bae094b102638c93`: push run `47811342343` SUCCESS; pull_request run `47811352258` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed. Independent review remains pending.
+- Main merge: HOLD pending ancestry reconciliation, CI success, migration testing, and independent review.

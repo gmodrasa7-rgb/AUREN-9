@@ -38,6 +38,31 @@ class IVS0RReceiptGateTests(unittest.TestCase):
         item = receipt(executed_at=None)
         self.assertFalse(validate_document({"receipts": [item]})["valid"])
 
+    def test_unparseable_or_timezone_naive_timestamps_rejected(self):
+        for value in ("yesterday", "2026-12-04T00:00:00"):
+            with self.subTest(value=value):
+                self.assertFalse(validate_document({"receipts": [receipt(executed_at=value)]})["valid"])
+
+    def test_retrieval_timestamp_cannot_precede_execution(self):
+        item = receipt(executed_at="2026-12-04T00:00:02+09:00",
+                       retrieved_at="2026-12-04T00:00:01+09:00")
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_page_numbers_must_be_contiguous_from_one(self):
+        item = receipt(pages=[{"page": 1, "returned_count": 1},
+                              {"page": 3, "returned_count": 2}])
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_recorded_return_count_must_match_page_sum(self):
+        item = receipt(returned_count=4)
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+        item["returned_count"] = 3
+        self.assertTrue(validate_document({"receipts": [item]})["valid"])
+
+    def test_source_response_hash_must_be_sha256_hex(self):
+        self.assertFalse(validate_document({"receipts": [receipt(source_response_sha256="not-a-hash")]})["valid"])
+        self.assertTrue(validate_document({"receipts": [receipt(source_response_sha256="a" * 64)]})["valid"])
+
     def test_supported_claim_without_evidence_rejected(self):
         claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED", "evidence": []}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])

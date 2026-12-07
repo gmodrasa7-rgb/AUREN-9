@@ -194,6 +194,8 @@ def validate_benchmark(manifest):
             errors.append(f"{prefix}: started_at must be timezone-aware ISO-8601")
         elif first_scored is not None and started_at < first_scored:
             errors.append(f"{prefix}: attempt started before first_scored_at")
+        if status == "COMPLETED" and not _nonempty(attempt.get("outcome")) and not _nonempty(attempt.get("result_artifact")):
+            errors.append(f"{prefix}: completed attempt requires outcome or result_artifact")
         if status in {"FAILED", "INTERRUPTED"} and not _nonempty(attempt.get("failure_reason")):
             errors.append(f"{prefix}: failed/interrupted attempt requires failure_reason")
         if attempt.get("excluded") is True:
@@ -295,6 +297,8 @@ def validate_document(document):
         claims = []
     errors.extend(error for i, claim in enumerate(claims) for error in validate_claim_axes(claim, i))
     benchmark = document.get("benchmark")
+    if not claims and benchmark is None:
+        errors.append("document: at least one claims or benchmark section is required")
     benchmark_result = validate_benchmark(benchmark) if benchmark is not None else None
     if benchmark_result is not None and not benchmark_result["valid"]:
         errors.extend("benchmark: " + error for error in benchmark_result["errors"])

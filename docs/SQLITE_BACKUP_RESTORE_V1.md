@@ -65,5 +65,5 @@ GitHub Actions run: see PR #59. Passing CI validates the repository tests on the
 - No automatic connection to a user's current live database is implemented.
 - No backup has been run against the user's actual database.
 - GitHub Actions artifacts are temporary execution outputs, not canonical storage. The current community-discovery workflow retains its artifact for 14 days.
-- Existing GitHub Actions dependencies use version tags (for example, `@v4` / `@v5`). GitHub recommends pinning actions to verified full-length commit SHAs or using dependency lockfiles.
+- The feature branch now pins checkout, setup-python, and upload-artifact to full commit SHAs verified against their upstream release tags. The main branch remains unchanged until review and merge.
 - Main branch is unchanged until review and explicit merge approval.

@@ -8,13 +8,13 @@ def base_manifest():
         "wall_time_seconds": 3600,
         "compute_units": 1,
         "token_budget": 100000,
-        "monetary_cost": 0,
+        "monetary_cost": 0,\n        "human_review_minutes": 30,
     }
     return {
         "protocol_version": "0.2",
         "task_set_sha256": "a" * 64,
-        "frozen_at": "2026-12-07T10:00:00Z",
-        "preregistered_at": "2026-12-07T09:00:00Z",
+        "frozen_at": "2026-12-07T10:00:00Z",\n        "first_scored_at": "2026-12-07T11:00:00Z",
+        "preregistered_at": "2026-12-07T09:00:00Z",\n        "randomization": {"task_order_randomized": True, "condition_assignment": "RANDOMIZED"},
         "preregistered": True,
         "task_set_frozen": True,
         "attempts_complete": True,
@@ -31,7 +31,7 @@ def base_manifest():
             {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "budget": dict(budget)},
         ],
         "evaluators": [
-            {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "blinded": True},
+            {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "calibration_set_id": "cal-v1", "blinded": True},
             {"property": "task_preference", "type": "LLM", "version": "judge-1", "calibrated": True, "sole_judge": False},
         ],
     }

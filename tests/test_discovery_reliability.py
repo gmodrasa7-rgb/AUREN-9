@@ -199,6 +199,23 @@ class DiscoveryReliabilityTests(unittest.TestCase):
    self.assertEqual(request.call_count,2)
    backoff.assert_called_once_with(tmp.name,'openalex',2)
 
+ def test_final_429_attempt_still_publishes_shared_deadline(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='15'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   before=__import__('time').time()
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-final'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=error) as request:
+     with self.assertRaises(HTTPError):
+      discovery.get_json('https://api.openalex.org/works?q=final',5,max_attempts=1,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,1)
+   with sqlite3.connect(tmp.name) as con:
+    deadline=con.execute("SELECT next_allowed_at FROM provider_request_leases WHERE provider='openalex'").fetchone()[0]
+   self.assertGreaterEqual(deadline,before+14)
+
  def test_long_429_retry_after_is_persisted_without_early_retry(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
    with sqlite3.connect(tmp.name) as con:

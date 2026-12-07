@@ -1,0 +1,188 @@
+import unittest
+
+from tools.auren_hrif import validate_benchmark, validate_claim_axes, validate_document
+
+
+def base_manifest():
+    budget = {
+        "wall_time_seconds": 3600,
+        "compute_units": 1,
+        "token_budget": 100000,
+        "monetary_cost": 0,
+    }
+    return {
+        "protocol_version": "0.2",
+        "task_set_sha256": "a" * 64,
+        "frozen_at": "2026-12-07T10:00:00Z",
+        "preregistered_at": "2026-12-07T09:00:00Z",
+        "preregistered": True,
+        "task_set_frozen": True,
+        "attempts_complete": True,
+        "selection_rule": "ALL_ATTEMPTS",
+        "selection_rule_preregistered": True,
+        "dataset_visibility": "PUBLIC",
+        "contamination_controls": ["ISOLATED_SANDBOX"],
+        "conditions": ["HUMAN_ONLY", "AI_ONLY", "HUMAN_AI_COLLABORATION"],
+        "budgets_comparable": True,
+        "comparative_claim_allowed": True,
+        "attempts": [
+            {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "budget": dict(budget)},
+            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "budget": dict(budget)},
+            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "budget": dict(budget)},
+        ],
+        "evaluators": [
+            {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "blinded": True},
+            {"property": "task_preference", "type": "LLM", "version": "judge-1", "calibrated": True, "sole_judge": False},
+        ],
+    }
+
+
+def base_claim():
+    return {
+        "claim_id": "C-001",
+        "text": "A bounded claim",
+        "axes": {
+            "claim_status": "SUPPORTED",
+            "artifact_status": "EXECUTED",
+            "independence_status": "INDEPENDENT_REVIEWED",
+            "empirical_status": "RANDOMIZED",
+            "novelty_status": "NOT_ASSESSED",
+        },
+    }
+
+
+class HRIFClaimAxisTests(unittest.TestCase):
+    def test_orthogonal_axes_pass(self):
+        self.assertEqual(validate_claim_axes(base_claim()), [])
+
+    def test_scalar_evidence_level_is_rejected(self):
+        claim = base_claim()
+        claim["evidence_level"] = "L5"
+        self.assertTrue(any("scalar" in e for e in validate_claim_axes(claim)))
+
+    def test_missing_axis_is_rejected(self):
+        claim = base_claim()
+        del claim["axes"]["independence_status"]
+        self.assertTrue(any("independence_status" in e for e in validate_claim_axes(claim)))
+
+    def test_reproduced_requires_independent_review(self):
+        claim = base_claim()
+        claim["axes"]["artifact_status"] = "REPRODUCED"
+        claim["axes"]["independence_status"] = "SAME_LINEAGE"
+        self.assertTrue(any("REPRODUCED" in e for e in validate_claim_axes(claim)))
+
+    def test_field_validation_requires_executed_artifact(self):
+        claim = base_claim()
+        claim["axes"]["empirical_status"] = "FIELD_VALIDATED"
+        claim["axes"]["artifact_status"] = "IMPLEMENTED_NOT_RUN"
+        self.assertTrue(any("FIELD_VALIDATED" in e for e in validate_claim_axes(claim)))
+
+    def test_novelty_requires_independent_review(self):
+        claim = base_claim()
+        claim["axes"]["novelty_status"] = "NOVELTY_SUPPORTED_AFTER_REVIEW"
+        claim["axes"]["independence_status"] = "SAME_LINEAGE"
+        self.assertTrue(any("novelty" in e for e in validate_claim_axes(claim)))
+
+    def test_malformed_axis_type_does_not_crash(self):
+        claim = base_claim()
+        claim["axes"]["claim_status"] = {"unexpected": "object"}
+        self.assertTrue(validate_claim_axes(claim))
+
+
+class HRIFBenchmarkManifestTests(unittest.TestCase):
+    def test_valid_preregistered_manifest_passes(self):
+        result = validate_benchmark(base_manifest())
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertTrue(result["budgets_comparable"])
+
+    def test_public_benchmark_requires_contamination_control(self):
+        manifest = base_manifest()
+        manifest["contamination_controls"] = []
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_held_out_private_benchmark_can_omit_search_contamination_control(self):
+        manifest = base_manifest()
+        manifest["dataset_visibility"] = "PRIVATE_HELD_OUT"
+        manifest["contamination_controls"] = []
+        self.assertTrue(validate_benchmark(manifest)["valid"])
+
+    def test_task_hash_must_be_sha256(self):
+        manifest = base_manifest()
+        manifest["task_set_sha256"] = "not-a-hash"
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_preregistration_is_mandatory(self):
+        manifest = base_manifest()
+        manifest["preregistered"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_frozen_task_set_is_mandatory(self):
+        manifest = base_manifest()
+        manifest["task_set_frozen"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_failed_attempts_must_not_be_omitted(self):
+        manifest = base_manifest()
+        manifest["attempts_complete"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_unequal_budgets_block_comparative_claim(self):
+        manifest = base_manifest()
+        manifest["attempts"][1]["budget"]["monetary_cost"] = 3
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_unequal_budgets_are_disclosed_and_claim_is_blocked(self):
+        manifest = base_manifest()
+        manifest["attempts"][1]["budget"]["monetary_cost"] = 3
+        manifest["budgets_comparable"] = False
+        manifest["comparative_claim_allowed"] = False
+        result = validate_benchmark(manifest)
+        self.assertTrue(result["valid"], result["errors"])
+        self.assertFalse(result["budgets_comparable"])
+
+    def test_best_of_n_requires_preregistered_selection_rule(self):
+        manifest = base_manifest()
+        manifest["selection_rule"] = "BEST_OF_5"
+        manifest["selection_rule_preregistered"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_llm_cannot_be_sole_factuality_judge(self):
+        manifest = base_manifest()
+        manifest["evaluators"] = [
+            {"property": "factuality", "type": "LLM", "version": "judge-1", "calibrated": True, "sole_judge": True}
+        ]
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_consequential_evaluator_requires_calibration(self):
+        manifest = base_manifest()
+        manifest["evaluators"][0]["calibrated"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_attempt_ids_must_be_unique(self):
+        manifest = base_manifest()
+        manifest["attempts"][1]["attempt_id"] = "h1"
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_each_condition_needs_an_attempt(self):
+        manifest = base_manifest()
+        manifest["attempts"] = manifest["attempts"][:2]
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_malformed_untrusted_json_types_do_not_crash(self):
+        manifest = base_manifest()
+        manifest["conditions"] = [{"not": "hashable"}]
+        manifest["contamination_controls"] = [{"bad": "type"}]
+        manifest["attempts"][0]["budget"]["compute_units"] = []
+        result = validate_benchmark(manifest)
+        self.assertFalse(result["valid"])
+        claim = base_claim()
+        claim["axes"]["claim_status"] = []
+        self.assertTrue(validate_claim_axes(claim))
+
+    def test_document_combines_claim_and_benchmark_validation(self):
+        result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})
+        self.assertTrue(result["valid"], result["errors"])
+
+
+if __name__ == "__main__":
+    unittest.main()

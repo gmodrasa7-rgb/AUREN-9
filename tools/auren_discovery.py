@@ -36,7 +36,7 @@ def _safe_error(exc):
         if secret:
             message = message.replace(secret, "[REDACTED]")
     message = re.sub(
-        r"https?://[^\\s\\\'\\"<>]+",
+        r"https?://\\S+",
         lambda match: _redacted_url(match.group(0)),
         message,
         flags=re.IGNORECASE,

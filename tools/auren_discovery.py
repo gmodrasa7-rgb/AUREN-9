@@ -95,7 +95,8 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     last_error=None
     for attempt in range(max_attempts):
         lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)
-        retry_after_delay=0\n        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
+        retry_after_delay=0
+        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
                 payload=json.loads(res.read().decode('utf-8'))

@@ -86,6 +86,7 @@ def crossref(query,limit,timeout):
 def run(a):
     ensure_db(a.db); providers=['openalex','crossref'] if a.provider=='all' else [a.provider]; summary=[]
     for provider in providers:
+        skipped=0
         runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=0; error=''; status='RUNNING'
         with connect(a.db) as con: con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         try:

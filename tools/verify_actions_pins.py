@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-USES = re.compile(r"^\\s*uses:\\s*([^\\s#]+)", re.MULTILINE)
+USES = re.compile(r"^\s*uses:\s*([^\s#]+)", re.MULTILINE)
 FULL_SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
@@ -32,7 +32,7 @@ def find_unpinned_references(root):
             else:
                 _, ref = spec.rsplit("@", 1)
             if not FULL_SHA.fullmatch(ref):
-                line = text.count("\\n", 0, match.start()) + 1
+                line = text.count("\n", 0, match.start()) + 1
                 problems.append(f"{path}:{line}: mutable action reference {spec}")
     return problems
 
@@ -41,7 +41,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     problems = find_unpinned_references(root)
     if problems:
-        print("\\n".join(problems))
+        print("\n".join(problems))
         return 1
     print("All GitHub Actions and local composite-action dependencies use full commit SHAs.")
     return 0

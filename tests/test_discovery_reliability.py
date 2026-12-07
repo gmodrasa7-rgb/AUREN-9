@@ -132,6 +132,55 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     count=con.execute('SELECT count(*) FROM provider_http_cache WHERE provider="crossref"').fetchone()[0]
    self.assertEqual(count,0)
 
+ def test_openalex_cursor_requests_are_not_cached(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   def response(payload):
+    item=MagicMock()
+    item.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+    return item
+   url='https://api.openalex.org/works?cursor=cursor-2&api_key=secret'
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-1'), patch.object(discovery,'_release_provider_slot') as release:
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[response({'page':2}),response({'page':3})]) as request:
+     one=discovery.get_json(url,5,db_path=tmp.name,provider='openalex')
+     two=discovery.get_json(url,5,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,2)
+   self.assertEqual(one,{'page':2})
+   self.assertEqual(two,{'page':3})
+   self.assertEqual(release.call_count,2)
+   self.assertEqual(release.call_args.args[2],'lease-1')
+
+ def test_stale_request_cannot_release_new_provider_lease(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',0,9999999999,'new-owner')")
+   discovery._release_provider_slot(tmp.name,'openalex','stale-owner')
+   with sqlite3.connect(tmp.name) as con:
+    row=con.execute("SELECT lease_until,lease_token FROM provider_request_leases WHERE provider='openalex'").fetchone()
+   self.assertEqual(row,(9999999999.0,'new-owner'))
+
+ def test_release_only_clears_matching_provider_lease(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',0,9999999999,'owner')")
+   discovery._release_provider_slot(tmp.name,'openalex','owner')
+   with sqlite3.connect(tmp.name) as con:
+    row=con.execute("SELECT lease_until,lease_token FROM provider_request_leases WHERE provider='openalex'").fetchone()
+   self.assertEqual(row,(0.0,''))
+
+ def test_429_retry_after_is_shared_between_processes(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   with patch.object(discovery.time,'time',return_value=1000):
+    discovery._set_provider_backoff(tmp.name,'openalex',12)
+   with sqlite3.connect(tmp.name) as con:
+    next_allowed=con.execute("SELECT next_allowed_at FROM provider_request_leases WHERE provider='openalex'").fetchone()[0]
+   self.assertEqual(next_allowed,1012)
+
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')
@@ -144,7 +193,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
    with sqlite3.connect(tmp.name) as con:
     con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
     names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-   self.assertTrue({'provider_http_cache','provider_request_state'} <= names)
+   self.assertTrue({'provider_http_cache','provider_request_state','provider_request_leases'} <= names)
 
  def test_crossref_relation_direction_is_notice_to_original(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:

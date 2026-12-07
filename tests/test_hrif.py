@@ -259,6 +259,8 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         manifest = base_manifest()
         manifest["conditions"] = [{"not": "hashable"}]
         manifest["contamination_controls"] = [{"bad": "type"}]
+        manifest["dataset_visibility"] = []
+        manifest["attempts"][0]["status"] = []
         manifest["attempts"][0]["budget"]["compute_units"] = []
         result = validate_benchmark(manifest)
         self.assertFalse(result["valid"])

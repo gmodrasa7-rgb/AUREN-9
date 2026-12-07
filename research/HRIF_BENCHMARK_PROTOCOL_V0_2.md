@@ -35,7 +35,7 @@ Randomize task order and condition assignment where feasible. If randomization i
 ## 3. Preregistration and task-set integrity
 
 Before the first scored attempt, freeze and retain:
-- protocol version, task-set SHA-256 and actual task-set artifact;
+- protocol version, task-set SHA-256 and actual task-set artifact; run the validator with `--task-set` to recompute the hash against those bytes;
 - eligibility rules, gold evidence, rubric, and adjudication guide;
 - primary/secondary outcomes and analysis script;
 - selection/exclusion rules, stopping criteria, and planned number of attempts;

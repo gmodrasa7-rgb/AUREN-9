@@ -38,6 +38,35 @@ class IVS0RReceiptGateTests(unittest.TestCase):
         item = receipt(executed_at=None)
         self.assertFalse(validate_document({"receipts": [item]})["valid"])
 
+    def test_invalid_or_timezone_naive_timestamps_rejected(self):
+        for value in ("not-a-date", "2026-12-04T00:00:00", ""):
+            with self.subTest(value=value):
+                item = receipt(executed_at=value)
+                self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_retrieval_timestamp_cannot_precede_execution(self):
+        item = receipt(
+            executed_at="2026-12-04T00:00:02+00:00",
+            retrieved_at="2026-12-04T00:00:01+00:00",
+        )
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_page_sequence_gap_rejected(self):
+        item = receipt(pages=[
+            {"page": 1, "returned_count": 2},
+            {"page": 3, "returned_count": 2},
+        ])
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+
+    def test_page_total_must_match_when_provided(self):
+        item = receipt(
+            pages=[{"page": 1, "returned_count": 2}],
+            total_returned_count=3,
+        )
+        self.assertFalse(validate_document({"receipts": [item]})["valid"])
+        item["total_returned_count"] = 2
+        self.assertTrue(validate_document({"receipts": [item]})["valid"])
+
     def test_supported_claim_without_evidence_rejected(self):
         claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED", "evidence": []}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])

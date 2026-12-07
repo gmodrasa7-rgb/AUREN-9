@@ -61,6 +61,16 @@ Before schema changes, create and verify a backup with `python tools/auren_backu
 
 See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Retrieval Evaluation Protocol v1](research/RETRIEVAL_EVALUATION_PROTOCOL_V1.md), and [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md), plus the [IVS-0R audit](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md).
 
+## Human Expert Research Intelligence Framework (HRIF) v1.2.0
+
+- [HRIF v1.2.0 specification](research/HUMAN_EXPERT_RESEARCH_METHODS_V1_2.md)
+- [HRIF evidence ledger v1.2.0](research/HUMAN_EXPERT_RESEARCH_METHODS_EVIDENCE_V1_2.json) — 18 evidence records
+- [HRIF benchmark protocol v0.2](research/HRIF_BENCHMARK_PROTOCOL_V0_2.md)
+- [HRIF changelog](research/HRIF_CHANGELOG.md)
+- Deterministic manifest/claim-axis validator: `python tools/auren_hrif.py --input hrif-manifest.json`
+- HRIF 1.2.0 retires scalar L1-L5 grading and uses five orthogonal evidence axes. Validator success is structural only; it does not prove truth, novelty, or field validity.
+- Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE; exact-head CI and independent review required.
+
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.
 

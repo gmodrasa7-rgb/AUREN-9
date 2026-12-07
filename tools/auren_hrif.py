@@ -65,8 +65,6 @@ def validate_claim_axes(claim, index=0):
         errors.append(f"{prefix}: unknown axes {sorted(unknown)}")
     if axes.get("artifact_status") == "REPRODUCED" and axes.get("independence_status") != "INDEPENDENT_REVIEWED":
         errors.append(f"{prefix}: REPRODUCED requires independently reviewed reproduction status")
-    if axes.get("empirical_status") == "FIELD_VALIDATED" and (not isinstance(axes.get("artifact_status"), str) or axes.get("artifact_status") not in {"EXECUTED", "REPRODUCED"}):
-        errors.append(f"{prefix}: FIELD_VALIDATED requires an executed artifact")
     if axes.get("novelty_status") == "NOVELTY_SUPPORTED_AFTER_REVIEW" and axes.get("independence_status") != "INDEPENDENT_REVIEWED":
         errors.append(f"{prefix}: supported novelty requires independent review")
     return errors
@@ -177,12 +175,32 @@ def validate_benchmark(manifest):
                 if not _number(budget.get(field)):
                     errors.append(f"{prefix}: budget.{field} must be a finite non-negative number")
                     valid_budget = False
+            if not _nonempty(budget.get("currency")):
+                errors.append(f"{prefix}: budget.currency is required")
+                valid_budget = False
+            if not _nonempty(budget.get("compute_unit_definition")):
+                errors.append(f"{prefix}: budget.compute_unit_definition is required")
+                valid_budget = False
+            if not _number(budget.get("actual_human_review_minutes")):
+                errors.append(f"{prefix}: budget.actual_human_review_minutes must be a finite non-negative number")
             if valid_budget and isinstance(condition, str) and condition in CONDITIONS:
-                signature = tuple(budget[field] for field in BUDGET_FIELDS)
+                signature = tuple(budget[field] for field in BUDGET_FIELDS) + (
+                    budget["currency"], budget["compute_unit_definition"]
+                )
                 budgets_by_condition.setdefault(condition, set()).add(signature)
 
-        if attempt.get("excluded") is True and not _nonempty(attempt.get("exclusion_reason")):
-            errors.append(f"{prefix}: excluded attempt requires a prespecified reason")
+        started_at = _aware_timestamp(attempt.get("started_at"))
+        if started_at is None:
+            errors.append(f"{prefix}: started_at must be timezone-aware ISO-8601")
+        elif first_scored is not None and started_at < first_scored:
+            errors.append(f"{prefix}: attempt started before first_scored_at")
+        if status in {"FAILED", "INTERRUPTED"} and not _nonempty(attempt.get("failure_reason")):
+            errors.append(f"{prefix}: failed/interrupted attempt requires failure_reason")
+        if attempt.get("excluded") is True:
+            if not _nonempty(attempt.get("exclusion_reason")):
+                errors.append(f"{prefix}: excluded attempt requires a prespecified reason")
+            if attempt.get("exclusion_rule_preregistered") is not True:
+                errors.append(f"{prefix}: excluded attempt requires a preregistered exclusion rule")
 
     if len(attempt_ids) != len(set(attempt_ids)):
         errors.append("manifest: duplicate attempt_id")

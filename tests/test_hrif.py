@@ -423,5 +423,56 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         self.assertTrue(any("selection_rule must be" in error for error in result["errors"]))
 
 
+    def test_claim_evidence_links_validate_and_counterevidence_is_disclosed(self):
+        ledger = {"evidence_records": [{"id": "S-001"}]}
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-001", "relation": "SUPPORTS", "rationale": "Directly addresses the bounded claim"}]
+        claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Independent database search", "outcome": "No direct contradiction found; limits recorded"}
+        self.assertEqual(validate_claim_evidence_links(claim, ledger), [])
+
+    def test_claim_evidence_link_rejects_unknown_id(self):
+        ledger = {"evidence_records": [{"id": "S-001"}]}
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-999", "relation": "SUPPORTS", "rationale": "Claimed support"}]
+        claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Database search", "outcome": "No contradiction found"}
+        self.assertTrue(any("unknown evidence_id" in e for e in validate_claim_evidence_links(claim, ledger)))
+
+    def test_mixed_claim_requires_support_and_contradiction(self):
+        ledger = {"evidence_records": [{"id": "S-001"}, {"id": "S-002"}]}
+        claim = base_claim()
+        claim["axes"]["claim_status"] = "MIXED"
+        claim["evidence_links"] = [
+            {"evidence_id": "S-001", "relation": "SUPPORTS", "rationale": "Supports one component"},
+            {"evidence_id": "S-002", "relation": "CONTRADICTS", "rationale": "Contradicts another component"},
+        ]
+        claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Independent search", "outcome": "Evidence in both directions"}
+        self.assertEqual(validate_claim_evidence_links(claim, ledger), [])
+
+    def test_supported_claim_without_counterevidence_search_is_rejected(self):
+        ledger = {"evidence_records": [{"id": "S-001"}]}
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-001", "relation": "SUPPORTS", "rationale": "Direct support"}]
+        claim["counter_evidence_review"] = {"status": "NOT_SEARCHED", "reason": "Not yet investigated"}
+        self.assertTrue(validate_claim_evidence_links(claim, ledger))
+
+    def test_document_validates_claim_evidence_traceability(self):
+        ledger = {"version": "1.2.0", "status": "CANDIDATE", "evidence_records": [{
+            "id": "S-001", "title": "Example", "year": 2026, "authors": ["A. Researcher"],
+            "url": "https://example.org/paper", "publication": "Proceedings", "design": "study",
+            "supports": ["bounded claim"], "limitations": ["scope limitation"], "decision": "ADOPT"
+        }]}
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-001", "relation": "SUPPORTS", "rationale": "Directly relevant"}]
+        claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Independent source search", "outcome": "No direct counterevidence located"}
+        result = validate_document({"claims": [claim], "evidence_ledger": ledger})
+        self.assertTrue(result["valid"], result["errors"])
+
+    def test_document_rejects_evidence_links_without_ledger(self):
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-001", "relation": "SUPPORTS", "rationale": "Direct"}]
+        claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Search", "outcome": "None found"}
+        self.assertFalse(validate_document({"claims": [claim]})["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()

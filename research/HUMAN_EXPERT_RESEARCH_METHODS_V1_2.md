@@ -77,7 +77,7 @@ A public benchmark without a documented contamination control cannot support an 
 Preserve every attempt, including failures, interruptions, retries, and excluded runs. Declare the selection rule before scoring. Any BEST_OF_N selection must be preregistered and report all N attempts per condition. Do not report only the best run.
 
 ### 4.4 Resource parity
-Report wall-time, compute, token, monetary, and human-review *budgets* for each attempt. Record currency and compute-unit definition. Separately record actual human-review minutes as an outcome, not as an equalized budget. If budgets differ or vary within a condition, mark budgets_comparable=false and comparative_claim_allowed=false. Results may still be reported descriptively, but superiority claims are blocked.
+For each attempt, record `wall_time_seconds`, `compute_units`, `token_budget`, `monetary_cost`, `human_review_budget_minutes`, `currency`, and `compute_unit_definition`. Separately record `actual_human_review_minutes` at attempt level as an outcome, not as an equalized budget. If budgets differ or vary within a condition, mark budgets_comparable=false and comparative_claim_allowed=false. Results may still be reported descriptively, but superiority claims are blocked.
 
 ### 4.5 Evaluator calibration
 Record evaluator type, version, property, rubric, calibration set, blinding, inter-rater agreement, disagreements, and adjudication. For factuality, novelty, success, and utility, require calibrated human evaluation. LLM-as-judge may assist but cannot be the only authority.

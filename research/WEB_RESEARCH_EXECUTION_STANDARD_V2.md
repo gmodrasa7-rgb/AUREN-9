@@ -190,7 +190,7 @@ OpenAlex and Crossref pagination has now been added on the isolated web-research
 
 ## 14. 2026-12-07 clean-main implementation and validation boundary
 
-PR #60 now stages the reviewed research reliability implementation on current main without importing the old stacked branch ancestry. Current tested head: `6f1a9b939bf311414f280539602f197242badb11`; CI run `47815990819` passed 97 unit tests, immutable Action SHA verification, and `compileall -q tools`.
+PR #60 now stages the reviewed research reliability implementation on current main without importing the old stacked branch ancestry. Current tested head: `b49107ac00c9944184fa4470ca1dfc5944bd7cb5`; CI run `47816273037` passed 97 unit tests, immutable Action SHA verification, and `compileall -q tools`.
 
 The backup subsystem was corrected so manifest `schema_version` is derived from `MAX(schema_migrations.version)` rather than SQLite `PRAGMA user_version`; v2 manifests record both and continue to verify v1 manifests under their original semantics. Synthetic tests cover exact main schema-v3 to schema-v8 migration/data preservation, schema-v8 backup/restore, and legacy-manifest compatibility.
 

@@ -82,6 +82,6 @@ def main():
     if a.k<1: p.error('--k must be >= 1')
     cases=[json.loads(line) for line in Path(a.input).read_text(encoding='utf-8').splitlines() if line.strip()]
     result=evaluate(cases,a.k); rendered=json.dumps(result,ensure_ascii=False,indent=2)
-    if a.output: Path(a.output).write_text(rendered+'\\n',encoding='utf-8')
+    if a.output: Path(a.output).write_text(rendered+'\n',encoding='utf-8')
     print(rendered)
 if __name__=='__main__': main()

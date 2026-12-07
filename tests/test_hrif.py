@@ -8,13 +8,16 @@ def base_manifest():
         "wall_time_seconds": 3600,
         "compute_units": 1,
         "token_budget": 100000,
-        "monetary_cost": 0,\n        "human_review_minutes": 30,
+        "monetary_cost": 0,
+        "human_review_minutes": 30,
     }
     return {
         "protocol_version": "0.2",
         "task_set_sha256": "a" * 64,
-        "frozen_at": "2026-12-07T10:00:00Z",\n        "first_scored_at": "2026-12-07T11:00:00Z",
-        "preregistered_at": "2026-12-07T09:00:00Z",\n        "randomization": {"task_order_randomized": True, "condition_assignment": "RANDOMIZED"},
+        "frozen_at": "2026-12-07T10:00:00Z",
+        "first_scored_at": "2026-12-07T11:00:00Z",
+        "preregistered_at": "2026-12-07T09:00:00Z",
+        "randomization": {"task_order_randomized": True, "condition_assignment": "RANDOMIZED"},
         "preregistered": True,
         "task_set_frozen": True,
         "attempts_complete": True,
@@ -116,6 +119,16 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         manifest["preregistered"] = False
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
+    def test_preregistration_must_precede_scoring(self):
+        manifest = base_manifest()
+        manifest["preregistered_at"] = "2026-12-07T12:00:00Z"
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_timezone_naive_timestamps_are_rejected(self):
+        manifest = base_manifest()
+        manifest["frozen_at"] = "2026-12-07T10:00:00"
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
     def test_frozen_task_set_is_mandatory(self):
         manifest = base_manifest()
         manifest["task_set_frozen"] = False
@@ -156,6 +169,13 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
     def test_consequential_evaluator_requires_calibration(self):
         manifest = base_manifest()
         manifest["evaluators"][0]["calibrated"] = False
+        self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_consequential_property_requires_calibrated_human_evaluator(self):
+        manifest = base_manifest()
+        manifest["evaluators"] = [
+            {"property": "factuality", "type": "LLM", "version": "judge-1", "calibrated": True, "sole_judge": False}
+        ]
         self.assertFalse(validate_benchmark(manifest)["valid"])
 
     def test_attempt_ids_must_be_unique(self):

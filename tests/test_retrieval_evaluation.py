@@ -53,6 +53,14 @@ class RetrievalEvaluationTests(unittest.TestCase):
   self.assertEqual(result['missing_claim_label_count'],1)
   self.assertEqual(result['unexpected_claim_label_count'],1)
 
+ def test_union_claim_accuracy_penalizes_unexpected_predictions(self):
+  case={'gold_claim_labels':{'c1':'SUPPORTED','c2':'REFUTED'},
+        'predicted_claim_labels':{'c1':'SUPPORTED','extra':'MIXED'}}
+  result=ev.score(case,10)
+  self.assertEqual(result['claim_label_accuracy_on_judged'],1.0)
+  self.assertEqual(result['claim_label_accuracy'],0.5)
+  self.assertAlmostEqual(result['claim_label_accuracy_union'],1/3)
+
  def test_empty_cases(self):
   result=ev.evaluate([],10)
   self.assertEqual(result['case_count'],0)

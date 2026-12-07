@@ -73,3 +73,29 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Clean-main integration PR #60 CI: SUCCESS at head `f19bc1852d434cdc586e46d1cd0ecbab8c73b30b` (action-pin verifier, unit tests, Python compilation).
 - No live user database was migrated; only synthetic database fixtures were exercised.
 - Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.
+
+
+## 2026-12-07 follow-up: backup provenance and final clean-main verification
+
+A follow-up audit found that the existing `tools/auren_backup.py` wrote SQLite `PRAGMA user_version` into the manifest field named `schema_version`. AUREN's actual migration ledger is `schema_migrations`, so an AUREN database could be recorded as schema version 0 despite having migrations through v8.
+
+Corrective change staged in PR #60:
+- Backup manifest format v2 now records the maximum `schema_migrations.version` as `schema_version` and records `PRAGMA user_version` separately as `sqlite_user_version`.
+- Generic SQLite databases without the AUREN migration table fall back to `user_version` and are explicitly marked `schema_migrations_present=false`.
+- Verifier accepts legacy manifest v1 using its original `user_version` semantics; v2 verifies both values.
+- Added synthetic AUREN schema-v8 backup/verify/restore test and legacy-v1 compatibility test.
+- Updated README and database README from stale schema v3/v7 labels to v8, documented backup/restore commands and local-only limitation.
+- CI compiles all files under `tools/` with `compileall`, not only a hand-picked list.
+
+Final clean-main PR #60 head `dc3cc895e6fc6abae099493081368d8a8c142560`:
+- 29 changed files, 33 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
+- GitHub Actions run `47815525954` SUCCESS.
+- 96 unit tests passed; immutable-action verifier passed; all Python tools compiled.
+- PR remains draft. Main merge is still HOLD pending independent reviewer and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.
+
+### Corrected current status
+- Source-tree comparison against original v3 stack: all 40 tracked source files matched at the earlier read-back point; later changes in this clean-main branch are additive audit corrections described above.
+- Current clean-main CI: run `47815525954`, 96 tests, success.
+- Canonical promotion: HOLD.
+- Real user DB migration/restore: NOT RUN.
+- Google Drive backup/synchronization: NOT AVAILABLE (connector disabled by administrator).

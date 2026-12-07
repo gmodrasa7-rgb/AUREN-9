@@ -186,3 +186,12 @@ Do not describe these as solved until code, tests, and a reproducible run prove 
 ## 13. Current branch implementation note (2026-12-04)
 
 OpenAlex and Crossref pagination has now been added on the isolated web-research reliability feature branch. OpenAlex uses basic page traversal without a key (bounded to 10,000 results) and cursor traversal when an API key is configured; Crossref uses cursor traversal and stops on the documented short-page/missing-cursor terminal signal. Both are bounded by `--max-pages` (default 5), and incomplete continuation remains PARTIAL. Crossref cursor responses bypass the persistent cache because cursor tokens expire after five minutes. The branch exposes continuation metadata but does not yet persist a durable resume checkpoint or append-only per-page receipt into SQLite. Corrective CI evidence: code/test head `5a1b64e963228a1f408d5f1446d2029567ec1a69` passed runs #504 and #505 (58 unit tests and Python compilation); audit-document head `9232746bef24335a0b6e5410921c9aa64a13f5c5` passed run #508 (58 unit tests and Python compilation). Earlier failed runs #486 and #500 remain preserved in the IVS audit. This is branch-level CI evidence, not live-provider recall/coverage proof or a released main-branch guarantee.
+
+
+## 14. 2026-12-07 clean-main implementation and validation boundary
+
+PR #60 now stages the reviewed research reliability implementation on current main without importing the old stacked branch ancestry. Current head: `dc3cc895e6fc6abae099493081368d8a8c142560`; CI run `47815525954` passed 96 unit tests, immutable Action SHA verification, and `compileall -q tools`.
+
+The backup subsystem was corrected so manifest `schema_version` is derived from `MAX(schema_migrations.version)` rather than SQLite `PRAGMA user_version`; v2 manifests record both and continue to verify v1 manifests under their original semantics. Synthetic tests cover schema-v8 backup/restore and legacy-manifest compatibility.
+
+Still not established: live-provider recall/precision on representative tasks, general browser/web search ingestion, durable automatic continuation checkpoints across restarts, independent gold-label adjudication, semantic entailment, true source independence beyond human-labelled clusters, real user DB migration/restore, and Google Drive sync. PR #60 remains draft pending independent code review and a disposable-copy migration/restore rehearsal. Do not infer production readiness from CI success.

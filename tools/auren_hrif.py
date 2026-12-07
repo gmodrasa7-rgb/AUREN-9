@@ -19,7 +19,7 @@ CLAIM_AXES = {
 }
 CONDITIONS = {"HUMAN_ONLY", "AI_ONLY", "HUMAN_AI_COLLABORATION"}
 ATTEMPT_STATES = {"COMPLETED", "FAILED", "INTERRUPTED"}
-BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost")
+BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost", "human_review_minutes", "human_review_minutes")
 CONTAMINATION_CONTROLS = {"ISOLATED_SANDBOX", "HELD_OUT_TASKS", "RETRIEVAL_AUDIT", "OTHER_DOCUMENTED"}
 
 
@@ -61,7 +61,7 @@ def validate_benchmark(manifest):
     errors = []
     if not isinstance(manifest, dict):
         return {"valid": False, "errors": ["manifest: expected object"]}
-    for key in ("protocol_version", "task_set_sha256", "frozen_at", "preregistered_at", "selection_rule"):
+    for key in ("protocol_version", "task_set_sha256", "frozen_at", "preregistered_at", "first_scored_at", "selection_rule"):
         if not _nonempty(manifest.get(key)):
             errors.append(f"manifest: missing {key}")
     digest = manifest.get("task_set_sha256")
@@ -148,7 +148,7 @@ def validate_benchmark(manifest):
     if not isinstance(evaluators, list) or not evaluators:
         errors.append("manifest: evaluator records required")
         evaluators = []
-    for i, evaluator in enumerate(evaluators):
+    human_calibrated_properties = set()\n    for i, evaluator in enumerate(evaluators):
         p = f"evaluator[{i}]"
         if not isinstance(evaluator, dict):
             errors.append(f"{p}: expected object")

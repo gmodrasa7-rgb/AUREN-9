@@ -27,6 +27,7 @@ Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 - No production database, external provider, or canonical claim was modified.
 - Added evidence-ledger structural validation: unique record IDs, required authors/year/title/publication/design/decision, HTTPS locator syntax, and explicit support/limitation fields. This checks record completeness only; it does not establish source existence, peer-review status, factual accuracy, or evidentiary fit.
 - Added four ledger-validation regression tests covering valid records, duplicate IDs, insecure URLs, invalid years, missing limitations, and document integration.
+- Follow-up compatibility audit found legacy records without a separate publication field; the validator now accepts either publication metadata or a DOI, and missing bibliographic metadata for HRIF-S004, S006, and S008 was filled from publisher/index records. A repository-side structural cross-check of all 20 records found no remaining missing required fields; source truth and URL reachability are not implied.
 - Exact-head CI for this validator extension has not yet been observed; promotion remains blocked pending green CI and independent review.
 - Exact-head CI and independent review required before promotion.
 - Independent audit correction: synchronized evidence-ledger status and parent integration SHA; validator now rejects undeclared/post-hoc selection-rule labels and requires explicit preregistration for every selection rule.

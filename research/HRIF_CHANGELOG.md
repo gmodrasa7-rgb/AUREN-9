@@ -22,7 +22,7 @@ Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 - Replaced scalar status with five orthogonal axes: claim, artifact, independence, empirical basis, and novelty status.
 - Added search-time contamination, benchmark leakage, post-hoc selection, evaluator calibration, and budget-parity controls, separating human-review allocation from actual human effort.
 - Added deterministic standard-library validator at tools/auren_hrif.py and adversarial tests/test_hrif.py.
-- Added benchmark protocol v0.2 and extended evidence ledger to 18 records.
+- Added benchmark protocol v0.2 and extended evidence ledger to 20 records.
 - Updated CI pull_request base-branch coverage for the clean-main integration candidate.
 - No production database, external provider, or canonical claim was modified.
 - Exact-head CI and independent review required before promotion.

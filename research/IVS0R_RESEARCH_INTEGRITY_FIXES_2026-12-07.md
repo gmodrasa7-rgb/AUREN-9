@@ -33,6 +33,19 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 - RewardHackingAgents: https://arxiv.org/abs/2603.11337
 - GitHub Actions immutable action references: https://docs.github.com/en/actions/reference/security/secure-use
 
+## Follow-up safety hardening — 2026-12-07
+
+A second audit identified three residual implementation risks and one metric gap:
+
+1. HTTP-date `Retry-After` conversion truncated fractional remaining seconds. It now rounds upward to avoid retrying before the server's requested delay.
+2. Provider lease acquisition could wait indefinitely on a far-future shared backoff or stale lease. It now has a monotonic local wait budget (60 seconds by default) and fails closed rather than blocking indefinitely or issuing an early request.
+3. Provider error diagnostics redacted configured credentials but could retain private search terms in URL paths/query strings. Persisted diagnostics now retain only the URL origin.
+4. Claim-label accuracy exposed missing labels but did not penalize extra predicted claim IDs in one aggregate. A union accuracy metric now counts both missing and unexpected IDs as incorrect; judged-subset and expected-only metrics remain separately available.
+
+Additional tests cover HTTP-date rounding, bounded lease waiting, concurrent lease ownership, private-query redaction, and union claim accuracy.
+
+SQLite boundary: provider lease coordination is limited to processes using the same local database host. SQLite WAL is not a cross-host distributed lock; multi-device coordination requires a separate service or architecture.
+
 ## Deliberate non-claims / remaining work
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
@@ -46,4 +59,5 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 
 - Code changes: proposed on a separate branch.
 - Canonical promotion: HOLD.
+- Provider safety hardening v3: pending exact-head CI and independent review.
 - Main merge: HOLD pending ancestry reconciliation, CI success, migration testing, and independent review.

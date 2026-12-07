@@ -494,6 +494,59 @@
         "study focus includes medical benchmarks with high public exposure"
       ],
       "decision": "ADOPT_SEARCH_TIME_CONTAMINATION_CONTROLS"
+    },
+    {
+      "id": "HRIF-S019",
+      "authors": [
+        "Erfan Nourbakhsh",
+        "Mohammad Sadegh Sirjani",
+        "Amir Mousavi",
+        "Khoa Nguyen",
+        "John Quarles",
+        "Mimi Xie",
+        "Rocky Slavin"
+      ],
+      "year": 2026,
+      "title": "Are LLM Benchmarks Already Contaminated? A Systematic Review of Contamination Detection Methods",
+      "url": "https://aclanthology.org/2026.gem-main.50/",
+      "publication": "Proceedings of the Fifth Workshop on Generation, Evaluation and Metrics (GEM 2026), ACL",
+      "design": "systematic review of 55 studies on benchmark contamination detection",
+      "supports": [
+        "four-tier contamination taxonomy: exact, syntactic, semantic, task-level",
+        "five families of detection methods and their access assumptions and failure modes",
+        "no detection method is consistently reliable across contamination tiers, model-access settings, and training stages"
+      ],
+      "limitations": [
+        "review covers literature through late 2025",
+        "reported inflation estimates vary substantially by benchmark and assumptions",
+        "detection limitations mean contamination status may remain unknown"
+      ],
+      "decision": "ADOPT_LAYERED_CONTAMINATION_AUDIT_AND_FAIL_CLOSED_UNKNOWN"
+    },
+    {
+      "id": "HRIF-S020",
+      "authors": [
+        "Dishu Yang",
+        "Qi Su",
+        "Hongbo Qin",
+        "Hansong Zhang"
+      ],
+      "year": 2026,
+      "title": "Measurement-First Auditing of Agentic Leaderboards: Contamination Susceptibility, Matched-Control Re-evaluation, and Scorer Validation",
+      "url": "https://arxiv.org/abs/2610.05830",
+      "publication": "arXiv preprint",
+      "design": "measurement-first audit framework and matched-control re-evaluation",
+      "supports": [
+        "separates training-time exposure, evaluation-time retrieval, and pipeline/scaffold leakage",
+        "uses open, partial, closed, or unknown channel states under a fail-closed rule",
+        "requires scorer validation and uncertainty-aware matched controls"
+      ],
+      "limitations": [
+        "preprint, not peer-reviewed at retrieval",
+        "reported benchmark-associated gap was inconclusive because uncertainty intervals included zero",
+        "scorer validation failed for the evaluated reproduction scorer; results do not establish training-data membership or contamination prevalence"
+      ],
+      "decision": "ADOPT_CHANNEL_SPECIFIC_AUDIT_AND_INDETERMINATE_ON_FAILED_SCORER"
     }
   ],
   "implementation_boundary": {

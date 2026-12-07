@@ -15,12 +15,12 @@ CLAIM_AXES = {
     "claim_status": {"SUPPORTED", "REFUTED", "MIXED", "UNRESOLVED", "HYPOTHESIS"},
     "artifact_status": {"NOT_APPLICABLE", "NOT_IMPLEMENTED", "IMPLEMENTED_NOT_RUN", "EXECUTED", "REPRODUCED"},
     "independence_status": {"NOT_ASSESSED", "SAME_LINEAGE", "PARTIAL", "INDEPENDENT_REVIEWED"},
-    "empirical_status": {"NOT_APPLICABLE", "SYNTHETIC", "OBSERVATIONAL", "QUASI_EXPERIMENTAL", "RANDOMIZED", "FIELD_VALIDATED"},
+    "empirical_basis": {"NOT_APPLICABLE", "SYNTHETIC", "OBSERVATIONAL", "QUASI_EXPERIMENTAL", "RANDOMIZED_CONTROLLED", "FIELD_OBSERVATIONAL", "FIELD_INTERVENTIONAL"},
     "novelty_status": {"NOT_ASSESSED", "PRIOR_ART_FOUND", "NOVELTY_UNSUPPORTED", "NOVELTY_SUPPORTED_AFTER_REVIEW"},
 }
 CONDITIONS = {"HUMAN_ONLY", "AI_ONLY", "HUMAN_AI_COLLABORATION"}
 ATTEMPT_STATES = {"COMPLETED", "FAILED", "INTERRUPTED"}
-BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost", "human_review_minutes")
+BUDGET_FIELDS = ("wall_time_seconds", "compute_units", "token_budget", "monetary_cost", "human_review_budget_minutes")
 CONTAMINATION_CONTROLS = {"ISOLATED_SANDBOX", "HELD_OUT_TASKS", "RETRIEVAL_AUDIT", "OTHER_DOCUMENTED"}
 CONSEQUENTIAL_PROPERTIES = {"factuality", "novelty", "success", "utility"}
 

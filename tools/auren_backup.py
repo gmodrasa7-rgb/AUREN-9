@@ -86,17 +86,28 @@ def create_backup(source, destination):
         size = os.path.getsize(temp_name)
         digest = sha256_file(temp_name)
         os.link(temp_name, destination)
-        manifest = {
-            "format": "AUREN_SQLITE_BACKUP",
-            "format_version": FORMAT_VERSION,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "source_filename": source.name,
-            "backup_filename": destination.name,
-            "backup_size_bytes": size,
-            "backup_sha256": digest,
-            **checks,
-        }
-        atomic_json(manifest_path, manifest)
+        try:
+            manifest = {
+                "format": "AUREN_SQLITE_BACKUP",
+                "format_version": FORMAT_VERSION,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "source_filename": source.name,
+                "backup_filename": destination.name,
+                "backup_size_bytes": size,
+                "backup_sha256": digest,
+                **checks,
+            }
+            atomic_json(manifest_path, manifest)
+        except BaseException:
+            # Do not leave a seemingly completed backup without its manifest
+            # when manifest publication fails. A hard process/power loss in
+            # this tiny two-file publication window still requires manual
+            # quarantine; the verifier will reject the incomplete pair.
+            try:
+                destination.unlink()
+            except FileNotFoundError:
+                pass
+            raise
         return manifest
     finally:
         if os.path.exists(temp_name):

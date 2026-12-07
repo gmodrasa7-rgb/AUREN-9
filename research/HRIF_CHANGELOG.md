@@ -19,8 +19,8 @@ Status: DOCUMENTED_PROPOSAL
 Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE
 
 - Retired scalar L1-L5 claim-strength labels because they can be misread as a universal ordinal scale.
-- Replaced scalar status with five orthogonal axes: claim, artifact, independence, empirical, and novelty status.
-- Added search-time contamination, benchmark leakage, post-hoc selection, evaluator calibration, and budget-parity controls.
+- Replaced scalar status with five orthogonal axes: claim, artifact, independence, empirical basis, and novelty status.
+- Added search-time contamination, benchmark leakage, post-hoc selection, evaluator calibration, and budget-parity controls, separating human-review allocation from actual human effort.
 - Added deterministic standard-library validator at tools/auren_hrif.py and adversarial tests/test_hrif.py.
 - Added benchmark protocol v0.2 and extended evidence ledger to 18 records.
 - Updated CI pull_request base-branch coverage for the clean-main integration candidate.

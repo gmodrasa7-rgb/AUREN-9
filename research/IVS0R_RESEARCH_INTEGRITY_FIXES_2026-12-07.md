@@ -51,6 +51,7 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Added `tools/verify_actions_pins.py`, which checks workflow and local composite-action `uses:` references for full 40-character commit SHAs.
 - Added unit tests proving mutable tags fail, full SHAs pass, and local/Docker actions are handled separately.
 - CI now runs the verifier before the main unit-test suite.
+- The first adversarial test found that the verifier missed YAML list-item syntax (`- uses:`). The matcher was corrected to cover both `uses:` and `- uses:`; the failing run is retained.
 - Added weekly Dependabot updates for the GitHub Actions ecosystem so pinned dependencies receive reviewable update PRs.
 - This complements, rather than replaces, the full-SHA pins. GitHub workflow dependency lockfiles provide transitive dependency locking, but availability/enforcement is account-policy dependent; no Enterprise-only control is assumed here.
 

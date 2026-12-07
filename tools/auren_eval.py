@@ -51,7 +51,8 @@ def score(case,k):
       'query_id':case.get('query_id',''),'gold_count':len(gold),'retrieved_unique_count':len(ranked),
       'precision_at_k':precision,'recall_at_k':recall,'f1_at_k':f1,'reciprocal_rank':rr,'ndcg_at_k':ndcg,
       'contradiction_recall':contradiction_recall,
-      'source_independence_ratio':independence,\n      'source_independence_ratio_labeled':independence_labelled,
+      'source_independence_ratio':independence,
+      'source_independence_ratio_labeled':independence_labelled,
       'source_cluster_label_coverage_at_k':cluster_coverage,
       'source_cluster_labelled_count_at_k':len(labelled),
       'source_cluster_unlabelled_count_at_k':len(evaluation_scope)-len(labelled),
@@ -88,6 +89,7 @@ def main():
     if a.k<1: p.error('--k must be >= 1')
     cases=[json.loads(line) for line in Path(a.input).read_text(encoding='utf-8').splitlines() if line.strip()]
     result=evaluate(cases,a.k); rendered=json.dumps(result,ensure_ascii=False,indent=2)
-    if a.output: Path(a.output).write_text(rendered+'\\n',encoding='utf-8')
+    if a.output: Path(a.output).write_text(rendered+'
+',encoding='utf-8')
     print(rendered)
 if __name__=='__main__': main()

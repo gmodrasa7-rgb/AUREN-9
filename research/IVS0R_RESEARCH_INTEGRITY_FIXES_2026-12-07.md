@@ -2,8 +2,9 @@
 
 ## Scope and provenance
 
-This branch is based on PR #53 head `44c2f1bbc50d6a8a5c643b1e0d2c5815e634c35d`, not on `main`.
-It is intentionally a stacked corrective branch. It does not modify `main`, PR #53, or the canonical database in any deployed environment.
+Original development lineage: PR #53 head `44c2f1bbc50d6a8a5c643b1e0d2c5815e634c35d`, followed by PR #54 and PR #58.
+
+The current integration candidate is PR #60, created from the then-current `main` commit `cb410df5249909a83f89b3dbe9ee6e00b188add6`. The final source-tree state was copied into a clean-main branch to avoid merging the old 171-commit divergent history. This is a code-port/integration candidate, not a database migration or proof of deployed behavior.
 
 ## Findings verified in source
 
@@ -59,7 +60,7 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
 - Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
-- This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
+- The clean-main integration candidate retains the current `main` tree as its base, including main-only commits and the existing Discourse SSRF safety implementation; the 26-file port does not overwrite `tools/auren_community_discovery.py`. Re-check this boundary if the integration diff changes.
 - CI on final code/test head `53d28071751cebca117bc9f327ddf2db7a70f285`: GitHub Actions push run `47810151124` SUCCESS and pull_request run `47810161943` SUCCESS; 77 unit tests passed and Python compilation passed.
 - The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, a missing skipped-counter initialization, and an incomplete strict-metric return structure were corrected and re-run. This follow-up also preserved two test failures: an outdated expectation that redacted diagnostics retain a `[REDACTED]` marker, and the initial pin verifier missing `- uses:` syntax; both tests/implementation were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
@@ -69,4 +70,6 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 - Code changes: proposed on a separate branch.
 - Canonical promotion: HOLD.
 - Final provider safety hardening v3 head `35feae4847c84b421451be75bae094b102638c93`: push run `47811342343` SUCCESS; pull_request run `47811352258` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed. Independent review remains pending.
-- Main merge: HOLD pending ancestry reconciliation, CI success, migration testing, and independent review.
+- Clean-main integration PR #60 CI: SUCCESS at head `f19bc1852d434cdc586e46d1cd0ecbab8c73b30b` (action-pin verifier, unit tests, Python compilation).
+- No live user database was migrated; only synthetic database fixtures were exercised.
+- Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.

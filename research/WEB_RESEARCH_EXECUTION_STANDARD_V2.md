@@ -190,8 +190,8 @@ OpenAlex and Crossref pagination has now been added on the isolated web-research
 
 ## 14. 2026-12-07 clean-main implementation and validation boundary
 
-PR #60 now stages the reviewed research reliability implementation on current main without importing the old stacked branch ancestry. Current head: `dc3cc895e6fc6abae099493081368d8a8c142560`; CI run `47815525954` passed 96 unit tests, immutable Action SHA verification, and `compileall -q tools`.
+PR #60 now stages the reviewed research reliability implementation on current main without importing the old stacked branch ancestry. Current tested head: `6f1a9b939bf311414f280539602f197242badb11`; CI run `47815990819` passed 97 unit tests, immutable Action SHA verification, and `compileall -q tools`.
 
-The backup subsystem was corrected so manifest `schema_version` is derived from `MAX(schema_migrations.version)` rather than SQLite `PRAGMA user_version`; v2 manifests record both and continue to verify v1 manifests under their original semantics. Synthetic tests cover schema-v8 backup/restore and legacy-manifest compatibility.
+The backup subsystem was corrected so manifest `schema_version` is derived from `MAX(schema_migrations.version)` rather than SQLite `PRAGMA user_version`; v2 manifests record both and continue to verify v1 manifests under their original semantics. Synthetic tests cover exact main schema-v3 to schema-v8 migration/data preservation, schema-v8 backup/restore, and legacy-manifest compatibility.
 
 Still not established: live-provider recall/precision on representative tasks, general browser/web search ingestion, durable automatic continuation checkpoints across restarts, independent gold-label adjudication, semantic entailment, true source independence beyond human-labelled clusters, real user DB migration/restore, and Google Drive sync. PR #60 remains draft pending independent code review and a disposable-copy migration/restore rehearsal. Do not infer production readiness from CI success.

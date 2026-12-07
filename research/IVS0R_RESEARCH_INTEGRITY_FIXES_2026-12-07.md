@@ -88,7 +88,7 @@ Corrective change staged in PR #60:
 - CI compiles all files under `tools/` with `compileall`, not only a hand-picked list.
 
 Final clean-main PR #60 head `5572a153bfde953ff80d30ba7ad51da353440a53`:
-- 31 changed files, 47 commits; branch is based directly on current main, with no divergent 171-commit ancestry merge.
+- 31 changed files at the PR #60 integration snapshot; branch is based directly on current main, with no divergent 171-commit ancestry merge. Commit-ahead counts are live branch metadata and are intentionally not frozen in this document.
 - GitHub Actions run `47816486746` SUCCESS.
 - 97 unit tests passed, including exact schema-v3-to-v8 preservation and backup-manifest compatibility; immutable-action verifier passed; all Python tools compiled.
 - PR #60 is marked ready for review. At the 2026-12-07 live connector check it remained open with zero submitted reviews and zero inline review threads. Main merge is still HOLD pending independent approval and a disposable-copy migration/restore rehearsal. No user database or Google Drive data was accessed or changed.

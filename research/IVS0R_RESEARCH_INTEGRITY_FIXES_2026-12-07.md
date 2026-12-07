@@ -67,9 +67,9 @@ SQLite boundary: provider lease coordination is limited to processes using the s
 
 ## IVS-0R disposition
 
-- Code changes: proposed on a separate branch.
-- Canonical promotion: HOLD.
-- Final provider safety hardening v3 head `35feae4847c84b421451be75bae094b102638c93`: push run `47811342343` SUCCESS; pull_request run `47811352258` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed. Independent review remains pending.
+- Code changes: staged in clean-main PR #60; source-tree read-back matched all 40 tracked files from the original v3 stack.
+- Canonical promotion: HOLD pending independent review.
+- Final provider safety hardening v3 head `603d7f2b740b3b748627e35faaab516cd976de24`: push run `47811597240` SUCCESS and pull_request run `47811586959` SUCCESS; 84 unit tests passed, action-pin verifier passed, and Python compilation passed.
 - Clean-main integration PR #60 CI: SUCCESS at head `f19bc1852d434cdc586e46d1cd0ecbab8c73b30b` (action-pin verifier, unit tests, Python compilation).
 - No live user database was migrated; only synthetic database fixtures were exercised.
 - Main merge: HOLD pending independent code review and a separate migration/recovery rehearsal against a disposable copy of the current database.

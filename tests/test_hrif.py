@@ -32,8 +32,8 @@ def base_manifest():
         "comparative_claim_allowed": True,
         "attempts": [
             {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 25, "outcome": "recorded", "budget": dict(budget)},
-            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 5, "budget": dict(budget)},
-            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 15, "budget": dict(budget)},
+            {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 5, "outcome": "recorded", "budget": dict(budget)},
+            {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 15, "outcome": "recorded", "budget": dict(budget)},
         ],
         "evaluators": [
             {"property": "factuality", "type": "HUMAN", "version": "rubric-1", "calibrated": True, "calibration_set_id": "cal-v1", "blinded": True},
@@ -280,6 +280,14 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
 
     def test_non_object_document_is_rejected(self):
         self.assertFalse(validate_document(["not", "an", "object"])["valid"])
+
+    def test_empty_document_is_rejected(self):
+        self.assertFalse(validate_document({})["valid"])
+
+    def test_completed_attempt_requires_outcome_or_artifact(self):
+        manifest = base_manifest()
+        del manifest["attempts"][0]["outcome"]
+        self.assertFalse(validate_benchmark(manifest)["valid"])
 
     def test_document_combines_claim_and_benchmark_validation(self):
         result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})

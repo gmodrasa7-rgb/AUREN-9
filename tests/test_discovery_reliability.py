@@ -13,7 +13,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
  def test_retry_after_seconds_and_http_date(self):
   self.assertEqual(discovery._retry_delay('4',0),4)
   self.assertGreaterEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),1)
-  self.assertLessEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
+  self.assertGreater(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
  def test_openalex_requests_retraction_fields_and_retains_observation(self):
   payload={'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test','is_retracted':True,'is_pulled':True,'pull_notice_works':[{'id':'W2','link_type':'retraction'}],'updated_date':'2026-12-01'}]}
   with patch.object(discovery,'get_json',return_value=payload) as get:
@@ -93,6 +93,71 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertFalse(meta['provider_complete'])
   self.assertEqual(meta['next_cursor'],'cursor-2')
 
+ def test_malformed_provider_candidates_are_partial_not_success(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   items=[
+    {'provider':'openalex','provider_id':'W1','doi':None,'title':'valid','url':'https://openalex.org/W1',
+     'year':'2026','authors':'','abstract':'','raw':{}},
+    {'provider':'openalex','provider_id':'W2'},
+   ]
+   completion={'provider_complete':True,'total_results':1,'pages':[{'page':1,'returned_count':2}]}
+   args=SimpleNamespace(db=tmp.name,provider='openalex',query='integrity',limit=5,timeout=5,
+                        max_pages=2,session=None,query_id=None)
+   with patch.object(discovery,'openalex',return_value=(items,completion)), contextlib.redirect_stdout(io.StringIO()):
+    discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,fetched,inserted,error=con.execute(
+     "SELECT status,fetched_count,inserted_count,error FROM ingestion_runs").fetchone()
+    count=con.execute("SELECT count(*) FROM source_candidates").fetchone()[0]
+   self.assertEqual(status,'PARTIAL')
+   self.assertEqual((fetched,inserted,count),(2,1,1))
+   self.assertIn('1 malformed',error)
+
+ def test_provider_error_sanitizer_removes_credentials_and_url_userinfo(self):
+  with patch.dict(discovery.os.environ,{'OPENALEX_API_KEY':'secret-key','OPENALEX_MAILTO':'private@example.test'},clear=True):
+   error=RuntimeError('failed https://user:pass@api.openalex.org/works?api_key=secret-key&mailto=private@example.test')
+   safe=discovery._safe_error(error)
+  decoded=urllib.parse.unquote(safe)
+  self.assertNotIn('secret-key',safe)
+  self.assertNotIn('private@example.test',safe)
+  self.assertNotIn('user:pass',safe)
+  self.assertIn('[REDACTED]',decoded)
+
+ def test_provider_exception_is_redacted_before_database_persistence(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  secret='api-secret-987'
+  url='https://api.openalex.org/works?api_key='+secret
+  args=SimpleNamespace(db=':memory:',provider='openalex',query='integrity',limit=5,timeout=5,
+                       max_pages=2,session=None,query_id=None)
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   args.db=tmp.name
+   with patch.dict(discovery.os.environ,{'OPENALEX_API_KEY':secret},clear=True):
+    with patch.object(discovery,'openalex',side_effect=RuntimeError('request failed '+url)), contextlib.redirect_stdout(io.StringIO()):
+     with self.assertRaises(SystemExit):
+      discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,error=con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+   self.assertEqual(status,'FAILED')
+   self.assertNotIn(secret,error)
+   self.assertIn('[REDACTED]',urllib.parse.unquote(error))
+
+ def test_provider_adapter_wrong_return_shape_is_failed(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   args=SimpleNamespace(db=tmp.name,provider='openalex',query='integrity',limit=5,timeout=5,
+                        max_pages=2,session=None,query_id=None)
+   with patch.object(discovery,'openalex',return_value={'results':[]}), contextlib.redirect_stdout(io.StringIO()):
+    with self.assertRaises(SystemExit):
+     discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,error=con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+   self.assertEqual(status,'FAILED')
+   self.assertIn('two-item tuple',error)
+
  def test_provider_limit_is_bounded(self):
   with self.assertRaises(ValueError): discovery.openalex('test',101,5)
   with self.assertRaises(ValueError): discovery.crossref('test',0,5)
@@ -132,6 +197,105 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     count=con.execute('SELECT count(*) FROM provider_http_cache WHERE provider="crossref"').fetchone()[0]
    self.assertEqual(count,0)
 
+ def test_openalex_cursor_requests_are_not_cached(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   def response(payload):
+    item=MagicMock()
+    item.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+    return item
+   url='https://api.openalex.org/works?cursor=cursor-2&api_key=secret'
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-1'), patch.object(discovery,'_release_provider_slot') as release:
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[response({'page':2}),response({'page':3})]) as request:
+     one=discovery.get_json(url,5,db_path=tmp.name,provider='openalex')
+     two=discovery.get_json(url,5,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,2)
+   self.assertEqual(one,{'page':2})
+   self.assertEqual(two,{'page':3})
+   self.assertEqual(release.call_count,2)
+   self.assertEqual(release.call_args.args[2],'lease-1')
+
+ def test_stale_request_cannot_release_new_provider_lease(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',0,9999999999,'new-owner')")
+   discovery._release_provider_slot(tmp.name,'openalex','stale-owner')
+   with sqlite3.connect(tmp.name) as con:
+    row=con.execute("SELECT lease_until,lease_token FROM provider_request_leases WHERE provider='openalex'").fetchone()
+   self.assertEqual(row,(9999999999.0,'new-owner'))
+
+ def test_release_only_clears_matching_provider_lease(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',0,9999999999,'owner')")
+   discovery._release_provider_slot(tmp.name,'openalex','owner')
+   with sqlite3.connect(tmp.name) as con:
+    row=con.execute("SELECT lease_until,lease_token FROM provider_request_leases WHERE provider='openalex'").fetchone()
+   self.assertEqual(row,(0.0,''))
+
+ def test_429_retry_after_is_shared_between_processes(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   with patch.object(discovery.time,'time',return_value=1000):
+    discovery._set_provider_backoff(tmp.name,'openalex',12)
+   with sqlite3.connect(tmp.name) as con:
+    next_allowed=con.execute("SELECT next_allowed_at FROM provider_request_leases WHERE provider='openalex'").fetchone()[0]
+   self.assertEqual(next_allowed,1012)
+
+ def test_429_publishes_shared_retry_after_deadline(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='2'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   response=MagicMock()
+   response.__enter__.return_value.read.return_value=json.dumps({'ok':True}).encode()
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-x'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=[error,response]) as request:
+     with patch.object(discovery.time,'sleep'):
+      with patch.object(discovery,'_set_provider_backoff',wraps=discovery._set_provider_backoff) as backoff:
+       result=discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=2,db_path=tmp.name,provider='openalex')
+   self.assertEqual(result,{'ok':True})
+   self.assertEqual(request.call_count,2)
+   backoff.assert_called_once_with(tmp.name,'openalex',2)
+
+ def test_final_429_attempt_still_publishes_shared_deadline(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='15'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   before=__import__('time').time()
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-final'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=error) as request:
+     with self.assertRaises(HTTPError):
+      discovery.get_json('https://api.openalex.org/works?q=final',5,max_attempts=1,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,1)
+   with sqlite3.connect(tmp.name) as con:
+    deadline=con.execute("SELECT next_allowed_at FROM provider_request_leases WHERE provider='openalex'").fetchone()[0]
+   self.assertGreaterEqual(deadline,before+14)
+
+ def test_long_429_retry_after_is_persisted_without_early_retry(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   headers=Message()
+   headers['Retry-After']='120'
+   error=HTTPError('https://api.openalex.org/works',429,'rate limited',headers,None)
+   with patch.object(discovery,'_acquire_provider_slot',return_value='lease-x'), patch.object(discovery,'_release_provider_slot'):
+    with patch.object(discovery.urllib.request,'urlopen',side_effect=error) as request:
+     with patch.object(discovery,'_set_provider_backoff',wraps=discovery._set_provider_backoff) as backoff:
+      with self.assertRaises(HTTPError):
+       discovery.get_json('https://api.openalex.org/works?q=test',5,max_attempts=3,db_path=tmp.name,provider='openalex')
+   self.assertEqual(request.call_count,1)
+   backoff.assert_called_once_with(tmp.name,'openalex',120)
+
  def test_provider_status_mapping_is_conservative(self):
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_pulled':True,'is_retracted':False})[0],'UNKNOWN')
   self.assertEqual(discovery._provider_status_observation('openalex',{'is_retracted':True})[0],'RETRACTED')
@@ -144,7 +308,20 @@ class DiscoveryReliabilityTests(unittest.TestCase):
    with sqlite3.connect(tmp.name) as con:
     con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
     names={x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-   self.assertTrue({'provider_http_cache','provider_request_state'} <= names)
+   self.assertTrue({'provider_http_cache','provider_request_state','provider_request_leases'} <= names)
+
+ def test_schema_v8_migration_is_idempotent(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("DROP TABLE provider_request_leases")
+    migration=(ROOT/'database'/'schema_v8.sql').read_text(encoding='utf-8')
+    con.executescript(migration)
+    con.executescript(migration)
+    columns={row[1] for row in con.execute("PRAGMA table_info(provider_request_leases)")}
+    version=con.execute("SELECT count(*) FROM schema_migrations WHERE version=8").fetchone()[0]
+   self.assertTrue({'provider','next_allowed_at','lease_until','lease_token','updated_at'} <= columns)
+   self.assertEqual(version,1)
 
  def test_crossref_relation_direction_is_notice_to_original(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:

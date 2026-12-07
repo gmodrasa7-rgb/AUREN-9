@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
-import argparse, hashlib, json, os, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, hashlib, json, os, re, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -15,19 +15,36 @@ def ensure_db(path):
 def _retry_delay(retry_after,attempt):
     """Honor Retry-After seconds or HTTP-date, with a bounded fallback."""
     if retry_after:
-        try: return min(60,max(1,int(retry_after.strip())))
+        try: return max(1,int(retry_after.strip()))
         except (TypeError,ValueError):
             try:
                 when=parsedate_to_datetime(retry_after)
                 if when.tzinfo is None: when=when.replace(tzinfo=timezone.utc)
-                return min(60,max(1,int((when-datetime.now(timezone.utc)).total_seconds())))
+                return max(1,int((when-datetime.now(timezone.utc)).total_seconds()))
             except (TypeError,ValueError,OverflowError): pass
     return min(8,2**attempt)
 def _redacted_url(url):
-    parts=urllib.parse.urlsplit(url)
-    query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
-    safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in ('api_key','token','access_token') else v) for k,v in query])
-    return urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,safe,''))
+    """Remove URL userinfo and secret query parameters before persisting diagnostics."""
+    try:
+        parts=urllib.parse.urlsplit(url)
+        query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
+        sensitive={'api_key','apikey','token','access_token','authorization','key',
+                   'mailto','x-api-key','client_secret','password'}
+        safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in sensitive else v) for k,v in query])
+        host=parts.hostname or ''
+        if ':' in host and not host.startswith('['): host='['+host+']'
+        port=':'+str(parts.port) if parts.port else ''
+        return urllib.parse.urlunsplit((parts.scheme,host+port,parts.path,safe,''))
+    except (TypeError,ValueError):
+        return '<unparseable-url>'
+
+
+def _safe_error(exc):
+    """Redact known credentials and URLs before persisting provider errors."""
+    message=str(exc)
+    for secret in (os.getenv('OPENALEX_API_KEY'),os.getenv('CROSSREF_MAILTO'),os.getenv('OPENALEX_MAILTO')):
+        if secret: message=message.replace(secret,'[REDACTED]')
+    return re.sub(r'https?://\S+',lambda match:_redacted_url(match.group(0)),message,flags=re.IGNORECASE)[:500]
 
 def _cache_read(db_path,url,now=None):
     if not db_path: return None
@@ -52,34 +69,70 @@ def _cache_write(db_path,url,provider,payload,ttl):
           (key,provider,_redacted_url(url),raw,digest,time.time()+ttl))
 
 def _acquire_provider_slot(db_path,provider,interval,timeout):
-    if not db_path: return
+    """Acquire a provider lease and return its fencing token."""
+    if not db_path: return None
     while True:
         now=time.time()
+        token=uuid.uuid4().hex
         with connect(db_path) as con:
             con.execute('PRAGMA busy_timeout=10000')
             con.execute('BEGIN IMMEDIATE')
-            row=con.execute('SELECT next_allowed_at,lease_until FROM provider_request_state WHERE provider=?',(provider,)).fetchone()
+            row=con.execute(
+                'SELECT next_allowed_at,lease_until FROM provider_request_leases WHERE provider=?',
+                (provider,)
+            ).fetchone()
             next_at=float(row['next_allowed_at']) if row else 0.0
             lease=float(row['lease_until']) if row else 0.0
             wait=max(next_at,lease)-now
             if wait<=0:
-                con.execute("INSERT INTO provider_request_state(provider,next_allowed_at,lease_until) VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-                  (provider,now+interval,now+timeout+5))
-                return
+                lease_seconds=max(float(timeout)+30.0,60.0)
+                con.execute(
+                    "INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) "
+                    "VALUES(?,?,?,?) ON CONFLICT(provider) DO UPDATE SET "
+                    "next_allowed_at=excluded.next_allowed_at,lease_until=excluded.lease_until,"
+                    "lease_token=excluded.lease_token,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+                    (provider,now+interval,now+lease_seconds,token)
+                )
+                return token
         time.sleep(min(wait,60))
 
-def _release_provider_slot(db_path,provider):
+
+def _set_provider_backoff(db_path,provider,delay):
+    """Publish HTTP Retry-After to every process sharing this provider database."""
     if not db_path: return
+    until=time.time()+max(0.0,float(delay))
     with connect(db_path) as con:
-        con.execute("UPDATE provider_request_state SET lease_until=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE provider=?",(provider,))
+        con.execute('PRAGMA busy_timeout=10000')
+        con.execute('BEGIN IMMEDIATE')
+        con.execute(
+            "INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) "
+            "VALUES(?,?,0,'') ON CONFLICT(provider) DO UPDATE SET "
+            "next_allowed_at=MAX(provider_request_leases.next_allowed_at,excluded.next_allowed_at),"
+            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+            (provider,until)
+        )
+
+
+def _release_provider_slot(db_path,provider,lease_token):
+    """Release only the lease still owned by this request."""
+    if not db_path or not lease_token: return
+    with connect(db_path) as con:
+        con.execute(
+            "UPDATE provider_request_leases SET lease_until=0,lease_token='',"
+            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') "
+            "WHERE provider=? AND lease_token=?",
+            (provider,lease_token)
+        )
+
 
 def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
-    """Cached JSON GET with cross-process provider pacing and bounded transient retries."""
+    """Cached JSON GET with cross-process pacing, fenced leases and shared 429 backoff."""
     host=urllib.parse.urlsplit(url).netloc.lower()
     provider=provider or ('crossref' if 'crossref' in host else 'openalex' if 'openalex' in host else host)
     ttl=max(0,int(os.getenv('AUREN_PROVIDER_CACHE_TTL','21600')))
-    # Crossref cursor tokens expire after five minutes; never replay cached cursor responses.
-    cursor_request=(provider=='crossref' and 'cursor' in urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+    query_params=urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    # Any cursor is a continuation token; never persist/replay cursor-page responses.
+    cursor_request='cursor' in query_params
     if db_path and ttl and not cursor_request:
         cached=_cache_read(db_path,url)
         if cached is not None: return cached
@@ -90,7 +143,7 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
     else: interval=1.0
     last_error=None
     for attempt in range(max_attempts):
-        _acquire_provider_slot(db_path,provider,interval,timeout)
+        lease_token=_acquire_provider_slot(db_path,provider,interval,timeout)
         req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as res:
@@ -99,14 +152,23 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
                 return payload
         except urllib.error.HTTPError as exc:
             last_error=exc
-            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
-            delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+            if exc.code==429:
+                delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+                # Publish the server deadline even when this is the final local attempt.
+                _set_provider_backoff(db_path,provider,delay)
+                # Do not retry early or sleep an unbounded workflow for long server delays.
+                if delay>60 or attempt+1>=max_attempts:
+                    raise
+            else:
+                if exc.code not in (408,500,502,503,504) or attempt+1>=max_attempts:
+                    raise
+                delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise
             delay=_retry_delay('',attempt)
         finally:
-            _release_provider_slot(db_path,provider)
+            _release_provider_slot(db_path,provider,lease_token)
         time.sleep(delay)
     raise last_error
 def normalize_doi(value):
@@ -140,7 +202,7 @@ def openalex(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
         try:
             data=get_json('https://api.openalex.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='openalex')
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:300]
+            error=type(exc).__name__+': '+_safe_error(exc)[:300]
             if not page_receipts: raise
             break
         results=data.get('results',[])
@@ -194,7 +256,7 @@ def crossref(query,limit,timeout,db_path=None,return_meta=False,max_pages=5):
         try:
             data=get_json('https://api.crossref.org/works?'+urllib.parse.urlencode(params),timeout,db_path=db_path,provider='crossref')
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:300]
+            error=type(exc).__name__+': '+_safe_error(exc)[:300]
             if not page_receipts: raise
             break
         message=data.get('message') or {}
@@ -263,34 +325,62 @@ def run(a):
         runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=research_inserted=0; error=''; status='RUNNING'; completion={}
         with connect(a.db) as con:
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
+        skipped=0
         try:
-            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5))
+            provider_result=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5))
+            if not isinstance(provider_result,tuple) or len(provider_result)!=2:
+                raise TypeError('provider adapter must return a two-item tuple')
+            items,completion=provider_result
+            if not isinstance(items,list) or not isinstance(completion,dict):
+                raise TypeError('provider adapter must return (list, completion-dict)')
             fetched=len(items)
-            if completion['provider_complete'] is not True:
-                total=completion['total_results']
+            if completion.get('provider_complete') is not True:
+                total=completion.get('total_results')
                 error=(f"Incomplete provider coverage: returned {fetched} of {total} records" if isinstance(total,int) else "Provider total-result count unavailable; pagination completeness unverified")
                 error += "; bounded pagination stopped before documented terminal state: "+str(completion.get("error_reason") or "unknown")
                 status='PARTIAL'
             with connect(a.db) as con:
                 for item in items:
-                    if not item['url'] or not item['provider_id']: continue
-                    cid='cand_'+hashlib.sha256((provider+'|'+item['provider_id']).encode()).hexdigest()[:24]
+                    if not isinstance(item,dict):
+                        skipped+=1
+                        continue
+                    required=('provider','provider_id','doi','title','url','year','authors','abstract','raw')
+                    if any(key not in item for key in required):
+                        skipped+=1
+                        continue
+                    if item.get('provider')!=provider or not item.get('provider_id') or not item.get('title') or not item.get('url'):
+                        skipped+=1
+                        continue
+                    try:
+                        parsed=urllib.parse.urlsplit(str(item['url']))
+                        safe_url=(parsed.scheme in ('http','https') and bool(parsed.hostname)
+                                  and not parsed.username and not parsed.password)
+                    except ValueError:
+                        safe_url=False
+                    if not safe_url:
+                        skipped+=1
+                        continue
+                    cid='cand_'+hashlib.sha256((provider+'|'+str(item['provider_id'])).encode()).hexdigest()[:24]
                     cur=con.execute('INSERT OR IGNORE INTO source_candidates(candidate_id,provider,provider_id,doi,title,landing_url,published_at,authors,abstract,raw_json) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                     (cid,provider,item['provider_id'],item['doi'],item['title'],item['url'],item['year'],item['authors'],item['abstract'],json.dumps(item['raw'],ensure_ascii=False)))
+                     (cid,provider,str(item['provider_id']),item.get('doi'),str(item['title']),str(item['url']),str(item['year']),str(item['authors']),str(item['abstract']),json.dumps(item['raw'],ensure_ascii=False)))
                     inserted+=cur.rowcount
                     if a.session:
                         fp=canonical_fingerprint(item)
                         if fp:
                             rid='res_'+uuid.uuid4().hex[:20]
                             cur2=con.execute('INSERT OR IGNORE INTO research_results(result_id,session_id,query_id,provider,provider_record_id,canonical_url,doi,title,published_at,record_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                             (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item['doi'] or '',item['title'],item['year'],fp))
+                             (rid,a.session,a.query_id,provider,item['provider_id'],item['url'],item.get('doi') or '',item['title'],item['year'],fp))
                             research_inserted+=cur2.rowcount
+            if skipped:
+                status='PARTIAL'
+                skip_reason=f'{skipped} malformed or unsafe candidate(s) skipped'
+                error=(error+'; ' if error else '')+skip_reason
             if status!='PARTIAL': status='SUCCEEDED'
         except Exception as exc:
-            error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
+            error=type(exc).__name__+': '+_safe_error(exc); status='FAILED'
         with connect(a.db) as con:
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
-        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})
+        summary.append({'provider':provider,'status':status,'fetched':fetched,'new_candidates':inserted,'new_session_results':research_inserted,'error':error,'skipped':skipped,'pages':completion.get('pages',[]),'next_page':completion.get('next_page'),'next_cursor':completion.get('next_cursor')})
         total_fetched+=fetched; total_new+=research_inserted
         if provider=='openalex' and len(providers)>1: time.sleep(1.2)
     if a.session:

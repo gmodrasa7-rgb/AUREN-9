@@ -12,7 +12,6 @@ def base_manifest():
         "human_review_budget_minutes": 60,
         "currency": "KRW",
         "compute_unit_definition": "normalized-compute-unit-v1",
-        "actual_human_review_minutes": 25,
     }
     return {
         "protocol_version": "0.2",
@@ -32,7 +31,7 @@ def base_manifest():
         "budgets_comparable": True,
         "comparative_claim_allowed": True,
         "attempts": [
-            {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
+            {"attempt_id": "h1", "condition": "HUMAN_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "actual_human_review_minutes": 25, "budget": dict(budget)},
             {"attempt_id": "a1", "condition": "AI_ONLY", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
             {"attempt_id": "c1", "condition": "HUMAN_AI_COLLABORATION", "status": "COMPLETED", "started_at": "2026-12-07T11:05:00Z", "budget": dict(budget)},
         ],
@@ -180,6 +179,7 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
             "condition": "HUMAN_ONLY",
             "status": "COMPLETED",
             "started_at": "2026-12-07T11:05:00Z",
+            "actual_human_review_minutes": 25,
             "budget": budget,
         })
         manifest["budgets_comparable"] = False
@@ -210,6 +210,7 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
                 "condition": condition,
                 "status": "FAILED",
                 "started_at": "2026-12-07T11:05:00Z",
+                "actual_human_review_minutes": 25,
                 "failure_reason": "controlled retry failure",
                 "budget": dict(manifest["attempts"][0]["budget"]),
             })

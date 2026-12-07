@@ -1,8 +1,8 @@
-import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile
+import importlib.util, json, unittest, urllib.parse, sqlite3, tempfile, time
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
-from email.message import Message
+from email.message import Message\nfrom datetime import datetime, timezone\nfrom threading import Event, Thread
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('auren_discovery_under_test',ROOT/'tools'/'auren_discovery.py')
 discovery=importlib.util.module_from_spec(spec); spec.loader.exec_module(discovery)
@@ -14,6 +14,14 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertEqual(discovery._retry_delay('4',0),4)
   self.assertGreaterEqual(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),1)
   self.assertGreater(discovery._retry_delay('Wed, 21 Oct 2099 07:28:00 GMT',0),60)
+ def test_retry_after_http_date_rounds_up(self):
+  class FrozenDateTime(datetime):
+   @classmethod
+   def now(cls,tz=None):
+    return cls(2026,12,7,0,0,0,900000,tzinfo=timezone.utc)
+  with patch.object(discovery,'datetime',FrozenDateTime):
+   self.assertEqual(discovery._retry_delay('Mon, 07 Dec 2026 00:00:02 GMT',0),2)
+
  def test_openalex_requests_retraction_fields_and_retains_observation(self):
   payload={'results':[{'id':'https://openalex.org/W1','doi':'https://doi.org/10.1234/ABC','title':'Test','is_retracted':True,'is_pulled':True,'pull_notice_works':[{'id':'W2','link_type':'retraction'}],'updated_date':'2026-12-01'}]}
   with patch.object(discovery,'get_json',return_value=payload) as get:
@@ -117,7 +125,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
 
  def test_provider_error_sanitizer_removes_credentials_and_url_userinfo(self):
   with patch.dict(discovery.os.environ,{'OPENALEX_API_KEY':'secret-key','OPENALEX_MAILTO':'private@example.test'},clear=True):
-   error=RuntimeError('failed https://user:pass@api.openalex.org/works?api_key=secret-key&mailto=private@example.test')
+   error=RuntimeError('failed https://user:pass@api.openalex.org/works?api_key=secret-key&mailto=private@example.test&search=private-query')
    safe=discovery._safe_error(error)
   decoded=urllib.parse.unquote(safe)
   self.assertNotIn('secret-key',safe)
@@ -206,6 +214,40 @@ class DiscoveryReliabilityTests(unittest.TestCase):
    with sqlite3.connect(tmp.name) as con:
     row=con.execute("SELECT lease_until,lease_token FROM provider_request_leases WHERE provider='openalex'").fetchone()
    self.assertEqual(row,(9999999999.0,'new-owner'))
+
+ def test_provider_slot_wait_is_bounded_by_local_budget(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+    con.execute("INSERT INTO provider_request_leases(provider,next_allowed_at,lease_until,lease_token) VALUES('openalex',?,0,'')",(time.time()+120,))
+   with self.assertRaises(TimeoutError):
+    discovery._acquire_provider_slot(tmp.name,'openalex',0,5,max_wait=0.1)
+
+ def test_concurrent_request_waits_until_current_lease_is_released(self):
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   with sqlite3.connect(tmp.name) as con:
+    con.executescript((ROOT/'database'/'schema.sql').read_text(encoding='utf-8'))
+   first=discovery._acquire_provider_slot(tmp.name,'openalex',0,5)
+   sleeping=Event()
+   wake=Event()
+   acquired=[]
+   def controlled_sleep(_seconds):
+    sleeping.set()
+    wake.wait(timeout=2)
+   def acquire():
+    acquired.append(discovery._acquire_provider_slot(tmp.name,'openalex',0,5))
+   with patch.object(discovery.time,'sleep',side_effect=controlled_sleep):
+    worker=Thread(target=acquire)
+    worker.start()
+    self.assertTrue(sleeping.wait(timeout=1))
+    self.assertEqual(acquired,[])
+    discovery._release_provider_slot(tmp.name,'openalex',first)
+    wake.set()
+    worker.join(timeout=2)
+   self.assertFalse(worker.is_alive())
+   self.assertEqual(len(acquired),1)
+   self.assertNotEqual(first,acquired[0])
+   discovery._release_provider_slot(tmp.name,'openalex',acquired[0])
 
  def test_release_only_clears_matching_provider_lease(self):
   with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:

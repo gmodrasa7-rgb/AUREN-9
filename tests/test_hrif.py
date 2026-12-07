@@ -1,6 +1,9 @@
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
-from tools.auren_hrif import validate_benchmark, validate_claim_axes, validate_document
+from tools.auren_hrif import validate_benchmark, validate_claim_axes, validate_document, verify_task_set_hash
 
 
 def base_manifest():
@@ -291,6 +294,22 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         manifest = base_manifest()
         del manifest["attempts"][0]["outcome"]
         self.assertFalse(validate_benchmark(manifest)["valid"])
+
+    def test_task_set_hash_matches_frozen_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task_file = Path(directory) / "tasks.json"
+            task_file.write_bytes(b'{"tasks":[1,2,3]}')
+            expected = hashlib.sha256(task_file.read_bytes()).hexdigest()
+            result = verify_task_set_hash({"task_set_sha256": expected}, task_file)
+            self.assertTrue(result["verified"])
+
+    def test_task_set_hash_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            task_file = Path(directory) / "tasks.json"
+            task_file.write_bytes(b'{"tasks":[1,2,3]}')
+            result = verify_task_set_hash({"task_set_sha256": "0" * 64}, task_file)
+            self.assertFalse(result["verified"])
+            self.assertEqual(result["error"], "task-set SHA-256 mismatch")
 
     def test_document_combines_claim_and_benchmark_validation(self):
         result = validate_document({"claims": [base_claim()], "benchmark": base_manifest()})

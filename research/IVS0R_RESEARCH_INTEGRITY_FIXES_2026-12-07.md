@@ -15,12 +15,12 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 
 ## Changes in this branch
 
-- Evaluation metrics expose source-cluster label coverage at k, labelled/unlabelled counts, claim-label coverage, and missing/unexpected claim labels. The strict whole-scope source-independence ratio is null unless all top-k sources are classified; a separate labelled-subset ratio remains available. Strict claim-label accuracy counts missing expected labels as incorrect; judged-subset accuracy and coverage are reported separately.
+- Evaluation metrics expose source-cluster label coverage at k, labelled/unlabelled counts, claim-label coverage, and missing/unexpected claim labels. The strict whole-scope source-independence ratio is null unless all top-k sources are classified; a separate labelled-subset ratio remains available. Strict claim-label accuracy counts missing expected labels as incorrect; judged-subset accuracy and coverage are reported separately. A union accuracy additionally penalizes unexpected predicted claim IDs.
 - Provider request coordination now uses a dedicated schema v8 lease table with a per-request UUID fencing token. Release is conditional on provider and token.
-- HTTP 429 retry deadlines are persisted in shared SQLite state. A delay longer than 60 seconds is persisted and surfaced to the caller rather than sleeping indefinitely or retrying early.
-- Any request URL containing a cursor parameter bypasses persistent response caching.
+- HTTP 429 retry deadlines are persisted in shared SQLite state. HTTP-date delays are rounded up to avoid retrying early. Provider lease acquisition now has a bounded local wait budget and fails closed instead of blocking indefinitely.
+- Any request URL containing a cursor parameter bypasses persistent response caching. API key aliases, access tokens, and mailto values are redacted from cached request URLs. Provider exception diagnostics remove complete URLs and query strings to prevent API-key and private-search-term leakage.
 - Receipt validation now requires offset-aware ISO-8601 execution/retrieval timestamps for executed states, rejects retrieval before execution, enforces sequential page numbering, rejects booleans masquerading as integer counts, checks optional aggregate counts against page totals, and validates the syntax of optional SHA-256 response digests.
-- Added adversarial unit tests for partial evaluation coverage, missing claim labels, stale lease release, token-matched release, OpenAlex cursor cache bypass, shared 429 backoff including the final local retry attempt, long Retry-After handling, malformed timestamps, page gaps, page-count mismatches, and response-digest syntax.
+- Added adversarial unit tests for partial evaluation coverage, missing and unexpected claim labels, stale and concurrent lease ownership, bounded provider waits, OpenAlex cursor cache bypass, shared 429 backoff including the final local retry attempt, HTTP-date rounding, diagnostic redaction, malformed timestamps, page gaps, page-count mismatches, and response-digest syntax.
 
 ## Evidence and design references
 
@@ -35,9 +35,9 @@ It is intentionally a stacked corrective branch. It does not modify `main`, PR #
 ## Deliberate non-claims / remaining work
 
 - Structural receipt validation does not prove that a provider actually returned the claimed records. SHA-256 syntax validation is not digest recomputation or authentication. Cryptographic provenance signatures and independently retained raw-response evidence remain future work.
-- Fencing tokens prevent stale requests from releasing a newer lease. The lease TTL is bounded relative to the configured HTTP timeout; a total wall-clock request deadline/lease heartbeat is not implemented.
+- Fencing tokens prevent stale requests from releasing a newer lease. Lease acquisition is bounded, but a total wall-clock HTTP response deadline/lease heartbeat is not implemented. SQLite WAL-based coordination is same-host only; do not share this database as a multi-host distributed lock.
 - This branch does not alter PR #53's target branch or reconcile the three main-only commits. In particular, the main-branch Discourse SSRF safety hold must be preserved during final integration.
-- CI on final code/test head `4550f8eae76ad17a79ab97cf00e34627c34a0747`: GitHub Actions push run `47809320467` SUCCESS and pull_request run `47809330946` SUCCESS; 73 unit tests passed and Python compilation passed.
+- Prior PR #54 code/test head `4550f8eae76ad17a79ab97cf00e34627c34a0747` had push run `47809320467` and pull_request run `47809330946` SUCCESS (73 unit tests). This branch adds additional provider-safety and evaluation tests; its exact-head CI is required before promotion.
 - The test history preserves earlier failures: a legacy schema-version expectation, a request lease/backoff edge case, and an initially incomplete strict-metric return structure were corrected and re-run.
 - No database used by an end user was migrated; schema v8 is additive and is only exercised by tests.
 

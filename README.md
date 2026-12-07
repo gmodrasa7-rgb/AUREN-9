@@ -61,6 +61,15 @@ Before schema changes, create and verify a backup with `python tools/auren_backu
 
 See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Retrieval Evaluation Protocol v1](research/RETRIEVAL_EVALUATION_PROTOCOL_V1.md), and [Web Research Execution Standard v2](research/WEB_RESEARCH_EXECUTION_STANDARD_V2.md), plus the [IVS-0R audit](research/IVS0R_WEB_RESEARCH_AUDIT_2026-12-04.md).
 
+## Human Expert Research Intelligence Framework (HRIF) v1.0.0
+
+- [HRIF v1.0.0 specification](research/HUMAN_EXPERT_RESEARCH_METHODS_V1.md)
+- [HRIF evidence ledger](research/HUMAN_EXPERT_RESEARCH_METHODS_EVIDENCE_V1.json)
+- [HRIF changelog](research/HRIF_CHANGELOG.md)
+- Status: DOCUMENTED_PROPOSAL; documentation-only, not implemented or independently benchmark-validated.
+- ACH is optional only; lateral source evaluation, PRESS-style search review, causal assumptions, forecast scoring, conditional expert intuition, and scientific-integrity checks are specified with evidence limits.
+- HRIF is a methodology-document version and does not change SQLite schema v8 or claim automatic canonical promotion.
+
 ## Evidence states
 `OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.
 

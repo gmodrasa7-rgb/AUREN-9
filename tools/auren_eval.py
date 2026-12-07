@@ -47,6 +47,12 @@ def score(case,k):
     claim_accuracy=(correct/len(expected)) if expected else None
     missing_claim_labels=len(set(expected)-set(predicted))
     unexpected_claim_labels=len(set(predicted)-set(expected))
+    union_keys=set(expected) | set(predicted)
+    union_correct=sum(
+        key in expected and key in predicted and expected[key]==predicted[key]
+        for key in union_keys
+    )
+    claim_accuracy_union=(union_correct/len(union_keys)) if union_keys else None
     return {
       'query_id':case.get('query_id',''),'gold_count':len(gold),'retrieved_unique_count':len(ranked),
       'precision_at_k':precision,'recall_at_k':recall,'f1_at_k':f1,'reciprocal_rank':rr,'ndcg_at_k':ndcg,
@@ -59,6 +65,7 @@ def score(case,k):
       'citation_precision':citation_precision,'citation_recall':citation_recall,
       'claim_label_accuracy':claim_accuracy,
       'claim_label_accuracy_on_judged':claim_accuracy_on_judged,
+      'claim_label_accuracy_union':claim_accuracy_union,
       'claim_label_coverage':claim_coverage,
       'missing_claim_label_count':missing_claim_labels,
       'unexpected_claim_label_count':unexpected_claim_labels
@@ -72,13 +79,13 @@ def evaluate(cases,k):
     rows=[score(c,k) for c in cases]
     keys=['precision_at_k','recall_at_k','f1_at_k','reciprocal_rank','ndcg_at_k','contradiction_recall',
           'source_independence_ratio','source_independence_ratio_labeled','source_cluster_label_coverage_at_k',
-          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_coverage']
+          'citation_precision','citation_recall','claim_label_accuracy','claim_label_accuracy_on_judged','claim_label_accuracy_union','claim_label_coverage']
     return {'k':k,'case_count':len(rows),'macro_metrics':{key:mean([r[key] for r in rows]) for key in keys},
       'cases':rows,'limitations':[
        'Metrics require a manually curated, versioned benchmark; absent labels yield null rather than zero.',
        'Unjudged results are not automatically irrelevant.',
        'Strict source independence ratio is null unless all top-k results are labelled; source_independence_ratio_labeled and source_cluster_label_coverage_at_k expose the labelled subset and its coverage.',
-       'Strict claim-label accuracy counts missing expected labels as incorrect; claim_label_accuracy_on_judged and claim_label_coverage expose judged-subset performance.',
+       'Strict claim-label accuracy counts missing expected labels as incorrect; claim_label_accuracy_on_judged and claim_label_coverage expose judged-subset performance. claim_label_accuracy_union additionally penalizes unexpected predicted claim IDs.',
        'Citation precision/recall require manually judged claim-source support pairs.',
        'Claim-label accuracy measures agreement with benchmark labels, not universal factual truth.',
        'No score automatically promotes a source or claim.'

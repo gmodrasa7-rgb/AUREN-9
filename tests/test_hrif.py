@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.auren_hrif import main, validate_benchmark, validate_claim_axes, validate_document, validate_evidence_ledger, verify_task_set_hash
+from tools.auren_hrif import main, validate_benchmark, validate_claim_axes, validate_document, validate_evidence_ledger, validate_claim_evidence_links, verify_task_set_hash
 
 
 def base_manifest():
@@ -466,6 +466,13 @@ class HRIFBenchmarkManifestTests(unittest.TestCase):
         claim["counter_evidence_review"] = {"status": "SEARCHED", "scope": "Independent source search", "outcome": "No direct counterevidence located"}
         result = validate_document({"claims": [claim], "evidence_ledger": ledger})
         self.assertTrue(result["valid"], result["errors"])
+
+    def test_malformed_evidence_link_values_do_not_crash(self):
+        ledger = {"evidence_records": [{"id": "S-001"}]}
+        claim = base_claim()
+        claim["evidence_links"] = [{"evidence_id": "S-001", "relation": {"bad": "type"}, "rationale": "text"}]
+        claim["counter_evidence_review"] = {"status": ["bad"], "reason": "not searched"}
+        self.assertTrue(validate_claim_evidence_links(claim, ledger))
 
     def test_document_rejects_evidence_links_without_ledger(self):
         claim = base_claim()

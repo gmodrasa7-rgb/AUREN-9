@@ -67,6 +67,12 @@ class IVS0RReceiptGateTests(unittest.TestCase):
         item["total_returned_count"] = 2
         self.assertTrue(validate_document({"receipts": [item]})["valid"])
 
+    def test_optional_source_response_hash_requires_sha256_syntax(self):
+        invalid = receipt(source_response_sha256="not-a-digest")
+        self.assertFalse(validate_document({"receipts": [invalid]})["valid"])
+        valid = receipt(source_response_sha256="a" * 64)
+        self.assertTrue(validate_document({"receipts": [valid]})["valid"])
+
     def test_supported_claim_without_evidence_rejected(self):
         claim = {"claim_id": "c1", "text": "claim", "status": "SUPPORTED", "evidence": []}
         self.assertFalse(validate_document({"claims": [claim]})["valid"])

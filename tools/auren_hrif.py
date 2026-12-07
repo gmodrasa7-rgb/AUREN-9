@@ -11,6 +11,7 @@ import math
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 CLAIM_AXES = {
     "claim_status": {"SUPPORTED", "REFUTED", "MIXED", "UNRESOLVED", "HYPOTHESIS"},
@@ -314,6 +315,55 @@ def verify_task_set_hash(manifest, task_set_path):
     }
 
 
+
+def validate_evidence_ledger(ledger):
+    """Validate evidence-record structure, not the truth or quality of its sources."""
+    errors = []
+    if not isinstance(ledger, dict):
+        return {"valid": False, "record_count": 0, "errors": ["ledger: expected object"]}
+    if not _nonempty(ledger.get("version")):
+        errors.append("ledger: version required")
+    if not _nonempty(ledger.get("status")):
+        errors.append("ledger: status required")
+    records = ledger.get("evidence_records")
+    if not isinstance(records, list) or not records:
+        return {"valid": False, "record_count": 0, "errors": errors + ["ledger: evidence_records must be a non-empty list"]}
+    ids = []
+    for i, record in enumerate(records):
+        prefix = f"evidence_record[{i}]"
+        if not isinstance(record, dict):
+            errors.append(f"{prefix}: expected object")
+            continue
+        record_id = record.get("id")
+        if not _nonempty(record_id):
+            errors.append(f"{prefix}: id required")
+        else:
+            ids.append(record_id)
+        if not _nonempty(record.get("title")):
+            errors.append(f"{prefix}: title required")
+        year = record.get("year")
+        if not isinstance(year, int) or isinstance(year, bool) or year < 1800 or year > 2200:
+            errors.append(f"{prefix}: year must be an integer from 1800 to 2200")
+        authors = record.get("authors")
+        if not isinstance(authors, list) or not authors or any(not _nonempty(a) for a in authors):
+            errors.append(f"{prefix}: authors must be a non-empty list of strings")
+        url = record.get("url")
+        parsed = urlparse(url) if _nonempty(url) else None
+        if parsed is None or parsed.scheme != "https" or not parsed.netloc:
+            errors.append(f"{prefix}: url must be an absolute HTTPS URL")
+        for field in ("publication", "design", "decision"):
+            if not _nonempty(record.get(field)):
+                errors.append(f"{prefix}: {field} required")
+        for field in ("supports", "limitations"):
+            values = record.get(field)
+            if not isinstance(values, list) or not values or any(not _nonempty(v) for v in values):
+                errors.append(f"{prefix}: {field} must be a non-empty list of strings")
+    if len(ids) != len(set(ids)):
+        errors.append("ledger: duplicate evidence record id")
+    return {"valid": not errors, "record_count": len(records), "errors": errors,
+            "limitations": ["Structural checks do not verify source existence, peer-review status, factual accuracy, or whether the evidence supports the recorded decision."]}
+
+
 def validate_document(document):
     if not isinstance(document, dict):
         return {"valid": False, "errors": ["document: expected object"]}
@@ -323,13 +373,17 @@ def validate_document(document):
         errors.append("document: claims must be a list")
         claims = []
     errors.extend(error for i, claim in enumerate(claims) for error in validate_claim_axes(claim, i))
+    ledger = document.get("evidence_ledger")
+    ledger_result = validate_evidence_ledger(ledger) if ledger is not None else None
+    if ledger_result is not None and not ledger_result["valid"]:
+        errors.extend("evidence_ledger: " + error for error in ledger_result["errors"])
     benchmark = document.get("benchmark")
-    if not claims and benchmark is None:
-        errors.append("document: at least one claims or benchmark section is required")
+    if not claims and benchmark is None and ledger_result is None:
+        errors.append("document: at least one claims, benchmark, or evidence_ledger section is required")
     benchmark_result = validate_benchmark(benchmark) if benchmark is not None else None
     if benchmark_result is not None and not benchmark_result["valid"]:
         errors.extend("benchmark: " + error for error in benchmark_result["errors"])
-    return {"valid": not errors, "claim_count": len(claims), "benchmark": benchmark_result, "errors": errors}
+    return {"valid": not errors, "claim_count": len(claims), "evidence_ledger": ledger_result, "benchmark": benchmark_result, "errors": errors}
 
 
 def main():

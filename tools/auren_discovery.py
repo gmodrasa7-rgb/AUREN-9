@@ -135,14 +135,17 @@ def get_json(url,timeout,max_attempts=3,db_path=None,provider=None):
                 return payload
         except urllib.error.HTTPError as exc:
             last_error=exc
-            if exc.code not in (408,429,500,502,503,504) or attempt+1>=max_attempts: raise
-            delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
             if exc.code==429:
+                delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
+                # Publish the server deadline even when this is the final local attempt.
                 _set_provider_backoff(db_path,provider,delay)
                 # Do not retry early or sleep an unbounded workflow for long server delays.
-                # Persist the shared deadline and return the 429 to the caller instead.
-                if delay>60:
+                if delay>60 or attempt+1>=max_attempts:
                     raise
+            else:
+                if exc.code not in (408,500,502,503,504) or attempt+1>=max_attempts:
+                    raise
+                delay=_retry_delay(exc.headers.get('Retry-After','') if exc.headers else '',attempt)
         except (urllib.error.URLError,TimeoutError,ConnectionError) as exc:
             last_error=exc
             if attempt+1>=max_attempts: raise

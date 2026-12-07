@@ -154,7 +154,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
     status,error=con.execute("SELECT status,error FROM ingestion_runs").fetchone()
    self.assertEqual(status,'FAILED')
    self.assertNotIn(secret,error)
-   self.assertIn('[REDACTED]',urllib.parse.unquote(error))
+   self.assertIn('https://api.openalex.org',error)\n   self.assertNotIn('/works?',error)
 
  def test_provider_adapter_wrong_return_shape_is_failed(self):
   from types import SimpleNamespace

@@ -69,6 +69,7 @@ See [Web Research Reliability v1](research/WEB_RESEARCH_RELIABILITY_V1.md), [Ret
 - [HRIF changelog](research/HRIF_CHANGELOG.md)
 - Deterministic manifest/claim-axis validator: `python tools/auren_hrif.py --input hrif-manifest.json --task-set frozen_tasks.json`
 - HRIF 1.2.0 retires scalar L1-L5 grading and uses five orthogonal evidence axes. Validator success is structural only; `--task-set` additionally verifies byte identity. Neither proves truth, novelty, or field validity.
+- Claim/evidence linkage: when claims and an evidence ledger are supplied together, every claim must link valid ledger IDs, disclose relation/rationale, and record counter-evidence review.
 - Status: EXPERIMENTAL_SPECIFICATION_CANDIDATE; exact-head CI and independent review required.
 
 ## Evidence states

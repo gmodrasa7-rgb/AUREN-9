@@ -93,6 +93,52 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertFalse(meta['provider_complete'])
   self.assertEqual(meta['next_cursor'],'cursor-2')
 
+ def test_malformed_provider_candidates_are_partial_not_success(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   items=[
+    {'provider':'openalex','provider_id':'W1','doi':None,'title':'valid','url':'https://openalex.org/W1',
+     'year':'2026','authors':'','abstract':'','raw':{}},
+    {'provider':'openalex','provider_id':'W2'},
+   ]
+   completion={'provider_complete':True,'total_results':1,'pages':[{'page':1,'returned_count':2}]}
+   args=SimpleNamespace(db=tmp.name,provider='openalex',query='integrity',limit=5,timeout=5,
+                        max_pages=2,session=None,query_id=None)
+   with patch.object(discovery,'openalex',return_value=(items,completion)), contextlib.redirect_stdout(io.StringIO()):
+    discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,fetched,inserted,error=con.execute(
+     "SELECT status,fetched_count,inserted_count,error FROM ingestion_runs").fetchone()
+    count=con.execute("SELECT count(*) FROM source_candidates").fetchone()[0]
+   self.assertEqual(status,'PARTIAL')
+   self.assertEqual((fetched,inserted,count),(2,1,1))
+   self.assertIn('1 malformed',error)
+
+ def test_provider_error_sanitizer_removes_credentials_and_url_userinfo(self):
+  with patch.dict(discovery.os.environ,{'OPENALEX_API_KEY':'secret-key','OPENALEX_MAILTO':'private@example.test'},clear=True):
+   error=RuntimeError('failed https://user:pass@api.openalex.org/works?api_key=secret-key&mailto=private@example.test')
+   safe=discovery._safe_error(error)
+  decoded=urllib.parse.unquote(safe)
+  self.assertNotIn('secret-key',safe)
+  self.assertNotIn('private@example.test',safe)
+  self.assertNotIn('user:pass',safe)
+  self.assertIn('[REDACTED]',decoded)
+
+ def test_provider_adapter_wrong_return_shape_is_failed(self):
+  from types import SimpleNamespace
+  import contextlib, io
+  with tempfile.NamedTemporaryFile(suffix='.sqlite') as tmp:
+   args=SimpleNamespace(db=tmp.name,provider='openalex',query='integrity',limit=5,timeout=5,
+                        max_pages=2,session=None,query_id=None)
+   with patch.object(discovery,'openalex',return_value={'results':[]}), contextlib.redirect_stdout(io.StringIO()):
+    with self.assertRaises(SystemExit):
+     discovery.run(args)
+   with sqlite3.connect(tmp.name) as con:
+    status,error=con.execute("SELECT status,error FROM ingestion_runs").fetchone()
+   self.assertEqual(status,'FAILED')
+   self.assertIn('two-item tuple',error)
+
  def test_provider_limit_is_bounded(self):
   with self.assertRaises(ValueError): discovery.openalex('test',101,5)
   with self.assertRaises(ValueError): discovery.crossref('test',0,5)

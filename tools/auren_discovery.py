@@ -327,7 +327,10 @@ def run(a):
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
         skipped=0
         try:
-            items,completion=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5))
+            provider_result=openalex(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5)) if provider=='openalex' else crossref(a.query,a.limit,a.timeout,a.db,return_meta=True,max_pages=getattr(a,'max_pages',5))
+            if not isinstance(provider_result,tuple) or len(provider_result)!=2:
+                raise TypeError('provider adapter must return a two-item tuple')
+            items,completion=provider_result
             if not isinstance(items,list) or not isinstance(completion,dict):
                 raise TypeError('provider adapter must return (list, completion-dict)')
             fetched=len(items)

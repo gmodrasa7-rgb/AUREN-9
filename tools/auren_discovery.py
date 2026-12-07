@@ -42,7 +42,7 @@ def _safe_error(exc,limit=300):
 def _redacted_url(url):
     parts=urllib.parse.urlsplit(url)
     query=urllib.parse.parse_qsl(parts.query,keep_blank_values=True)
-    safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in ('api_key','token','access_token') else v) for k,v in query])
+    safe=urllib.parse.urlencode([(k,'[REDACTED]' if k.lower() in ('api_key','api-key','apikey','token','access_token','key','mailto') else v) for k,v in query])
     return urllib.parse.urlunsplit((parts.scheme,parts.netloc,parts.path,safe,''))
 
 def _cache_read(db_path,url,now=None):

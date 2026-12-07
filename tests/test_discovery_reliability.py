@@ -133,7 +133,7 @@ class DiscoveryReliabilityTests(unittest.TestCase):
   self.assertNotIn('secret-key',safe)
   self.assertNotIn('private@example.test',safe)
   self.assertNotIn('user:pass',safe)
-  self.assertIn('[REDACTED]',decoded)
+  self.assertIn('https://api.openalex.org',safe)
 
  def test_provider_adapter_wrong_return_shape_is_failed(self):
   from types import SimpleNamespace

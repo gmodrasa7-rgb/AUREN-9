@@ -105,7 +105,9 @@ def create_backup(source, destination):
             # quarantine; the verifier will reject the incomplete pair.
             try:
                 destination.unlink()
-            except FileNotFoundError:
+            except OSError:
+                # Preserve the original publication error; a leftover file
+                # will be rejected by verify_backup because its manifest is absent.
                 pass
             raise
         return manifest

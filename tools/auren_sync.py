@@ -923,3 +923,83 @@ def verify_target_deliveries(conn: sqlite3.Connection) -> list[dict[str, str]]:
                     errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
                                    "reason": "target_receipt_invalid"})
     return errors
+
+
+def dispatch_target_once(
+    source_conn: sqlite3.Connection,
+    receiver_conn: sqlite3.Connection,
+    *,
+    target_id: str,
+    apply: Callable[[sqlite3.Connection, dict[str, Any]], None],
+    limit: int = 20,
+    lease_seconds: int = 60,
+    max_attempts: int = 8,
+    now: str | None = None,
+    retry_random_value: float | None = None,
+) -> list[dict[str, str]]:
+    """Run one bounded local dispatch pass for one receiver.
+
+    The injected receiver connection/callback are local testable transport
+    boundaries, not a network transport. Sender claims, receiver effect+receipt,
+    and sender ACK remain separate durable transactions. Lost ACKs are safe:
+    the next delivery is deduplicated by receive_event and can return its
+    existing APPLIED receipt using the current lease token.
+    """
+    if not callable(apply):
+        raise ValueError("apply callback is required")
+    if not isinstance(target_id, str) or not target_id.strip():
+        raise ValueError("target_id is required")
+    if type(limit) is not int or limit < 1 or type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("limit and max_attempts must be positive integers")
+
+    claimed = claim_target_batch(
+        source_conn, target_id=target_id, limit=limit,
+        lease_seconds=lease_seconds, now=now)
+    outcomes: list[dict[str, str]] = []
+    for item in claimed:
+        event_id = item["event_id"]
+        try:
+            received = receive_event(
+                receiver_conn, item, consumer_id=target_id, apply=apply)
+            receiver_status = received["status"]
+            if receiver_status in {"ACCEPTED", "DUPLICATE"}:
+                receipt = get_receipt(
+                    receiver_conn, consumer_id=target_id, event_id=event_id,
+                    lease_token=item["lease_token"])
+                acknowledge_target(source_conn, receipt=receipt, now=now)
+                outcomes.append({
+                    "event_id": event_id, "target_id": target_id,
+                    "status": "ACKNOWLEDGED", "receiver_status": receiver_status,
+                })
+                continue
+
+            retry_status = defer_target_event(
+                source_conn, event_id=event_id, target_id=target_id,
+                lease_token=item["lease_token"],
+                error=f"receiver returned {receiver_status}",
+                max_attempts=max_attempts, now=now,
+                random_value=retry_random_value)
+            outcomes.append({
+                "event_id": event_id, "target_id": target_id,
+                "status": retry_status, "receiver_status": receiver_status,
+            })
+        except Exception as exc:
+            try:
+                retry_status = defer_target_event(
+                    source_conn, event_id=event_id, target_id=target_id,
+                    lease_token=item["lease_token"],
+                    error=f"{type(exc).__name__}: {exc}"[:2000],
+                    max_attempts=max_attempts, now=now,
+                    random_value=retry_random_value)
+                outcomes.append({
+                    "event_id": event_id, "target_id": target_id,
+                    "status": retry_status, "receiver_status": "ERROR",
+                })
+            except Exception as defer_exc:
+                outcomes.append({
+                    "event_id": event_id, "target_id": target_id,
+                    "status": "LEASE_LOST_OR_DEFER_FAILED",
+                    "receiver_status": type(exc).__name__,
+                    "error_type": type(defer_exc).__name__,
+                })
+    return outcomes

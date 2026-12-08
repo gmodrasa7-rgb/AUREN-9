@@ -262,3 +262,16 @@ Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, 
 - Follow-up CI configuration commit: `1f7f4eebbe24989ab2b0ae00dc9e180fdacf7d77` adds both new Python modules to the compile step. Exact-head CI run #837 / ID `48054795087` was IN_PROGRESS at the time of this update.
 - Scope: adapter is an opt-in conversion function; no automatic cross-repository dispatch, no network transport, no external writes, and no global event promotion. Mapping coverage remains caller-supplied and must be reviewed for each domain.
 - PR #66 remains DRAFT / OPEN / UNMERGED. Main remains unchanged.
+
+
+## Authorization guard primitive — 2026-12-08
+
+- Added `tools/auren_authorization.py` with a closed capability allowlist; unknown actions fail closed.
+- Privileged actions require an opaque one-use approval token bound to exact actor, action, resource, canonical parameter digest and expiry (maximum 10 minutes).
+- Token hashes only are stored. Issuance and consumption audit events are append-only. Consumption uses `BEGIN IMMEDIATE` and a conditional ACTIVE-to-CONSUMED transition to prevent replay/concurrent reuse.
+- Added eight tests: allowlist denial, approval required, exact-scope success, actor/action/resource/parameter mismatch, expiry, one-time replay rejection, append-only audit, and route-independent guard behavior.
+- A test review caught that approval issuance needed its own transaction boundary; corrected to atomically write approval + audit and reject an already-active caller transaction. The corrected exact-head run passed.
+- Exact head: `c3dd3b344b974e6a0b18b44ec0b63d49a132aa12`; Actions run #844 / ID `48055386368`: SUCCESS; **77 tests passed** in 2.807s; Python compile step passed for the adapter, validator and authorization guard.
+- C05 remains PARTIAL / NOT DEPLOYED: no CLI/API/worker/MCP handlers are wired to this guard. The module does not authenticate the human approver; token issuance must remain behind a trusted authenticated approval interface. No actual privileged route is claimed protected.
+- Global event adapter remains opt-in; no live sender/worker or external propagation.
+- PR #66 remains DRAFT / OPEN / UNMERGED; main unchanged.

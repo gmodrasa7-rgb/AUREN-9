@@ -33,6 +33,17 @@ class AuthorizationTests(unittest.TestCase):
         for case in cases:
           with self.assertRaisesRegex(PermissionError,"scope does not match"):
             authorize_action(self.db,now="2026-12-08T12:01:00Z",approval_token=token,**case)
+
+    def test_future_dated_approval_is_not_valid_before_issued_at(self):
+        self.approval["issued_at"]="2026-12-08T12:02:00Z"
+        self.approval["expires_at"]="2026-12-08T12:07:00Z"
+        token=self.token()
+        with self.assertRaisesRegex(PermissionError,"not yet valid"):
+          authorize_action(self.db,actor_id="agent-1",action="repo.merge",
+            resource="gmodrasa7-rgb/AUREN-9#66",
+            parameters={"head":"abc","method":"squash"},
+            now="2026-12-08T12:01:00Z",approval_token=token)
+
     def test_expired_approval_is_rejected(self):
         token=self.token()
         with self.assertRaisesRegex(PermissionError,"expired"):

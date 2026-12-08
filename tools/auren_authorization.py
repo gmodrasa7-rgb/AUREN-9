@@ -86,13 +86,14 @@ def authorize_action(conn: sqlite3.Connection, *, actor_id: str, action: str,
     digest=hashlib.sha256(approval_token.encode("utf-8")).hexdigest()
     conn.execute("BEGIN IMMEDIATE")
     try:
-        row=conn.execute("""SELECT actor_id,action,resource,parameters_sha256,expires_at,status
+        row=conn.execute("""SELECT actor_id,action,resource,parameters_sha256,issued_at,expires_at,status
           FROM auren_action_approvals WHERE token_sha256=?""",(digest,)).fetchone()
         if row is None: raise PermissionError("DENY: approval token is unknown")
-        a,act,res,param_hash,expiry,status=row
+        a,act,res,param_hash,issued,expiry,status=row
         if (a!=actor_id or act!=action or res!=resource or param_hash!=_hash(parameters)):
             raise PermissionError("DENY: approval scope does not match actor/action/resource/parameters")
         if status!="ACTIVE": raise PermissionError("DENY: approval is already consumed or revoked")
+        if current<_time(issued): raise PermissionError("DENY: approval is not yet valid")
         if current>=_time(expiry): raise PermissionError("DENY: approval has expired")
         changed=conn.execute("""UPDATE auren_action_approvals SET status='CONSUMED',consumed_at=?
           WHERE token_sha256=? AND status='ACTIVE'""",

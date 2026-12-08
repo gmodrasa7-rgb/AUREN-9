@@ -274,6 +274,7 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(tuple(cursor), (2, "evt-2"))
         self.assertEqual(self.target.execute("SELECT COUNT(*) FROM effects").fetchone()[0], 2)
         self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_quarantine").fetchone()[0], 1)
+        self.assertEqual(verify_sync_state(self.target), [])
 
     def test_receiver_quarantines_stale_aggregate_version(self):
         receive_event(self.target, self.event, consumer_id="replica-A",
@@ -295,6 +296,16 @@ class SyncTests(unittest.TestCase):
         self.target.execute("DELETE FROM sync_receipts WHERE consumer_id='replica-A' AND event_id='evt-1'")
         result = receive_event(self.target, self.event, consumer_id="replica-A")
         self.assertEqual(result["status"], "QUARANTINED")
+
+    def test_sync_audit_detects_aggregate_cursor_mismatch(self):
+        receive_event(self.target, self.event, consumer_id="replica-A",
+                      apply=lambda conn, body: None)
+        self.target.execute(
+            """UPDATE sync_aggregate_cursors SET last_version=9
+               WHERE consumer_id='replica-A' AND aggregate_type='claim' AND aggregate_id='clm-1'"""
+        )
+        errors = verify_sync_state(self.target)
+        self.assertIn("aggregate_cursor_event_mismatch", [e["reason"] for e in errors])
 
     def test_sync_audit_detects_outbox_payload_tampering(self):
         enqueue_event(self.source, self.event)

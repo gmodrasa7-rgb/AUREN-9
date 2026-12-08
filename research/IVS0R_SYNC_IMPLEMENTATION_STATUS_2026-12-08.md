@@ -19,9 +19,11 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 ## Implemented in the draft branch
 1. ACK now requires the exact active lease token, IN_FLIGHT state, and unexpired lease; stale-token and expired-lease regression tests were added.
 2. `claim_batch()` begins with `BEGIN IMMEDIATE` before selecting eligible events.
-5. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
-6. Every event receives a unique lease token.
-7. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
+3. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
+4. Every event receives a unique lease token.
+5. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
+6. Receiver enforces contiguous aggregate versions, quarantines gaps/stale events without issuing receipts, and accepts a retry after its predecessor is applied.
+7. Receiver validates envelope field types and maintains an auditable per-aggregate cursor.
 8. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
 9. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
 10. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.

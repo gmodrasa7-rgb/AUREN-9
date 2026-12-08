@@ -137,3 +137,25 @@ A preliminary concern that `receive_event()` might accept a first aggregate even
 - Corrected the migration test to expect version 4 and require `sync_outbox_deliveries` in the migrated table set.
 - Run #803 (GitHub Actions run ID `48044569522`) on exact corrected test commit `f990640a87ecbb50befd1c818a12b6bba901d84f`: SUCCESS; 52 tests passed; Python compile step passed.
 - This validates the isolated unit/integration test suite and syntax at that exact commit. It does not validate an actual production dispatcher, remote transport, snapshot/bootstrap, schema rollback, or multi-device recovery.
+
+
+## Current exact-head status — supersedes earlier stale status statements
+
+Inspection timestamp: 2026-12-08. This section is authoritative over earlier status paragraphs in this document where they conflict.
+
+- PR #66 head: `9aa1f454588689e9bb09149bb8f03761b06e45e8`.
+- Compare against main: 63 commits ahead, 0 behind; main base remains `7b3ffc08c76c626629ef1056108fc763d398afef`.
+- Exact-head GitHub Actions run ID `48044674666`: SUCCESS. The workflow result corresponds to the PR #66 head inspected in this audit. The status record reports 52 tests passing; retain the workflow run as the authoritative CI evidence.
+- SYNC-34 per-target delivery ledger primitives are present in the draft branch: target-scoped registration, claiming, ACK, defer/retry and verification functions, plus four regression tests. Therefore older statements that the branch has only single-target delivery or that the per-target ledger is wholly NOT_IMPLEMENTED are superseded.
+- SYNC-34 remains PARTIAL / HOLD: target registration is not yet wired into a live dispatcher and all production fan-out paths; no real network delivery or two-device end-to-end run was evidenced.
+- Still NOT_IMPLEMENTED / NOT_RUN: snapshot/bootstrap, automatic gap replay worker, read-after-write VERIFIED stage, authenticated transport, receiver identity binding, signed/MACed receipts, replay defense, destination read-back reconciliation, partial-success repair and production restore drill.
+- Schema version 4 is present in the draft branch and the migration test was corrected to expect v4 and the `sync_outbox_deliveries` table. The test suite passing does not establish production upgrade/rollback safety; a copied-database migration and rollback drill remains NOT_RUN.
+- PR #9/#10/#11 event-contract incompatibility remains unresolved; explicit adapter and cross-schema contract tests are required.
+- No production database migration, merge, deployment, Drive write, MCP deployment or external private-data transfer occurred.
+
+### Status correction ledger
+- Superseded: “One event can currently be assigned to only one destination” — per-target ledger primitives now exist; live fan-out remains incomplete.
+- Superseded: “G8 Multi-destination delivery: NOT_IMPLEMENTED” — change to PARTIAL / HOLD.
+- Superseded: “Current compare: 60 commits ahead” — exact current compare is 63 ahead / 0 behind.
+- Retained: “No real network delivery, multi-device run, authenticated transport, signed receipt, snapshot/bootstrap, or production DB migration occurred.”
+- Retained: all historical failed runs and sequencing defects; no failure is deleted or reclassified as success.

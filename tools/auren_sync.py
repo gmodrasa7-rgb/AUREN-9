@@ -100,10 +100,13 @@ def claim_batch(conn: sqlite3.Connection, *, target_id: str, limit: int = 20,
         raise RuntimeError("claim_batch requires a connection with no active transaction")
     now = now or utc_now()
     try:
-        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
     except ValueError as exc:
         raise ValueError("now must be an ISO-8601 timestamp") from exc
-    lease_until = (now_dt + timedelta(seconds=lease_seconds)).isoformat().replace("+00:00", "Z")
+    # Fixed-width UTC timestamps make SQLite's lexical expiry comparisons safe.
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    lease_until = (now_dt + timedelta(seconds=lease_seconds)).isoformat(
+        timespec="microseconds").replace("+00:00", "Z")
 
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -242,6 +245,11 @@ def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str],
     if receipt["outcome"] != "APPLIED":
         raise ValueError("receiver receipt outcome is not APPLIED")
     now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
     receipt_json = canonical_json({k: receipt[k] for k in required})
     receipt_digest = payload_hash({k: receipt[k] for k in required})
     event_id = receipt["event_id"]

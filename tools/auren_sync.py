@@ -99,6 +99,50 @@ def enqueue_event(conn: sqlite3.Connection, event: dict[str, Any]) -> str:
     return event_id
 
 
+def enqueue_domain_event(conn: sqlite3.Connection, *, event_type: str,
+                         aggregate_type: str, aggregate_id: str,
+                         payload: dict[str, Any], sensitivity: str = "INTERNAL",
+                         access_scope: str = "RESTRICTED",
+                         source_ref: str = "", source_commit: str = "") -> str:
+    """Atomically version and enqueue a full-state domain event.
+
+    Call only after the domain mutation, inside the same active SQLite
+    transaction. The version counter and outbox row therefore roll back with
+    the domain write. Existing outbox versions are considered during recovery.
+    """
+    if not conn.in_transaction:
+        raise RuntimeError("enqueue_domain_event requires the caller's active domain transaction")
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be an object")
+    current = conn.execute(
+        """SELECT MAX(v) FROM (
+             SELECT last_version AS v FROM sync_aggregate_versions
+             WHERE aggregate_type=? AND aggregate_id=?
+             UNION ALL
+             SELECT aggregate_version AS v FROM sync_outbox
+             WHERE aggregate_type=? AND aggregate_id=?
+           )""",
+        (aggregate_type, aggregate_id, aggregate_type, aggregate_id),
+    ).fetchone()[0]
+    version = int(current or 0) + 1
+    conn.execute(
+        """INSERT INTO sync_aggregate_versions(aggregate_type,aggregate_id,last_version)
+           VALUES(?,?,?)
+           ON CONFLICT(aggregate_type,aggregate_id)
+           DO UPDATE SET last_version=excluded.last_version""",
+        (aggregate_type, aggregate_id, version),
+    )
+    event = make_event(
+        event_id="evt_" + uuid.uuid4().hex,
+        event_type=event_type, schema_version=1,
+        aggregate_type=aggregate_type, aggregate_id=aggregate_id,
+        aggregate_version=version, payload=payload,
+        source_ref=source_ref, source_commit=source_commit,
+        sensitivity=sensitivity, access_scope=access_scope,
+    )
+    return enqueue_event(conn, event)
+
+
 def claim_batch(conn: sqlite3.Connection, *, target_id: str, limit: int = 20,
                 lease_seconds: int = 60, now: str | None = None) -> list[dict[str, Any]]:
     """Atomically lease eligible events; return only rows actually updated.

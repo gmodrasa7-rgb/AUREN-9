@@ -10,6 +10,10 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Lease-bound ACK code: `fa46e682b78a824b0afc7c1e22eed257be26f3ec`, `4581fb176e14d1bb93513b9993d433d74498e896`, UTC normalization `648068f77889cbe1ab9c4d57164e6344bebac2eb`.
 - Receiver aggregate cursor/gap handling: `2e85bb205c4ac19c4ff2af67db75bd6bf035fa18`, schema v2 `5fc4ef526ca035b1bf0ddc7e05bb0cd98420cbef`, test fixture `116f5d6fc7150c6d95e41002f6970bcf3468ca98`, envelope validation `83b5a5a347763beb38b94a0cf552d2d1f7ad8816`, malformed-envelope tests `bc18d44bc71e99f72d47ee2628060ac0845f2408`, cursor audit `d51325528442a2a029be1ac75ce7dc5dccab768b`, cursor-audit tests `e264da7f0232d4ee630e4227820fc061bd78b584`.
 - SYNC-29 retry implementation: capped exponential full-jitter scheduler `b9ecc39c9074cbbcc0c29e8fcefc9a41ddddaeef`, deterministic retry tests `a06b690da0f7dcad592a2855e86463afd2b537be`, corrected timing expectation `3f9bc13b9908324f4cc348b0bcf465d509663c23`.
+- SYNC-31 write-path integration: transaction-bound event/version helper `de1ab0ea08d24496621f3160127cc60af07bde61`, aggregate version schema v3 `7d9c486a225361dc72ebd89581524d1a8cebb886`, helper regression tests `700cd826c9aa74de556a93451bb8d14339926ae6`, KB mutations `fed9e7e777fee3e21dc1be3d63c0ac398ca938a0` and adjudication atomicity `ac69619680697a7dbfffec84354eb0914029a6d8`, academic discovery run/candidate paths `9fb0d4476bb65d878bef5f1f2bc0b00fb77893fd` and accept/reject `74281666a9f7856f725808c7addd11d223755fc7`, community discovery `ea74a3462cf5881d7ecf899030af54e3a0dc0ac1`, integration tests `aea33cf456ac19924ebe1a29744e86db7a3a770f` and assertion correction `d6313127029817cad58c186c0719954b6daa7082`, CI compile extension `bb6da0879625bc997988e5a91b6c0dce3bfa7712`.
+- Run #781: SUCCESS; 48 tests passed.
+- Run #782: SUCCESS; 48 tests passed.
+- Run #783 on branch head `bb6da0879625bc997988e5a91b6c0dce3bfa7712`: SUCCESS; 48 tests passed and `tools/auren_sync.py` plus all three mutation modules passed Python compilation.
 - Run #769: SUCCESS; implementation code passed against existing suite.
 - Run #770: FAIL; deterministic defer test expected a 2-second delay but attempt 2 correctly produced 4 seconds under exponential backoff. Test expectation corrected; failure preserved.
 - Run #771 on exact code/test head `3f9bc13b9908324f4cc348b0bcf465d509663c23`: SUCCESS; 43 tests passed; Python compile step passed.
@@ -31,7 +35,9 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 8. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
 9. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
 10. Retry scheduling uses capped exponential full jitter; supports RFC 9110 Retry-After delta-seconds and HTTP-date as a minimum delay; stale/expired workers cannot defer a newer lease; max-attempt exhaustion quarantines.
-11. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, capped jitter, Retry-After, stale defer rejection, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
+11. All mutation paths identified in the main write-path audit are now connected: KB source/claim/evidence/adjudication/review; academic ingestion run/candidate creation/accept/reject/source creation; community ingestion run/candidate creation. Domain writes, aggregate version increments and Outbox insertion share one SQLite transaction.
+12. The new `sync_aggregate_versions` table and `enqueue_domain_event()` helper generate per-aggregate versions and full-state event payloads; all three CLI modules initialize the isolated sync schema before writes.
+13. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, capped jitter, Retry-After, stale defer rejection, domain/outbox rollback, KB mutation coverage, academic discovery accept/reject, community discovery, missing apply callback, idempotency, quarantine, schema initialization, stale-lease rejection, and expired-lease rejection.
 
 ## Current main write-path audit
 Exact main source blobs inspected:

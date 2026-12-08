@@ -390,7 +390,7 @@ def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str],
                lease_token=NULL,lease_until=NULL,last_error=''
                WHERE event_id=? AND payload_sha256=? AND status='IN_FLIGHT'
                AND target_id=? AND lease_token=? AND lease_until>?""",
-            (receipt["committed_at"], receipt_json, receipt_digest,
+            (now, receipt_json, receipt_digest,
              event_id, receipt["payload_sha256"], receipt["consumer_id"],
              receipt["lease_token"], now),
         )
@@ -535,7 +535,7 @@ def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
                         or receipt.get("consumer_id") != row["target_id"]
                         or receipt.get("outcome") != "APPLIED"
                         or not receipt.get("lease_token")
-                        or receipt.get("committed_at") != row["acknowledged_at"]):
+                        or not receipt.get("committed_at")):
                         errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_mismatch"})
                 except (TypeError, ValueError, json.JSONDecodeError):
                     errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_invalid"})

@@ -7,9 +7,10 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Main base at branch creation: `7b3ffc08c76c626629ef1056108fc763d398afef`
 - Current implementation branch: `fix/sync-claim-atomic-v2-20261208`
 - PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/66
-- Previous validated code head: `19db1ada9fe7f4e62930e5a223e8df26b0814f2d` (run #753: 33 tests passed).
-- Lease-bound ACK implementation commits: `fa46e682b78a824b0afc7c1e22eed257be26f3ec` and `4581fb176e14d1bb93513b9993d433d74498e896`.
-- Exact latest-head CI must be recorded after the new commits; do not inherit run #753 as validation for these changes.
+- Lease-bound ACK code and tests: `fa46e682b78a824b0afc7c1e22eed257be26f3ec`, `4581fb176e14d1bb93513b9993d433d74498e896`, and UTC normalization `648068f77889cbe1ab9c4d57164e6344bebac2eb`.
+- Run #755: FAIL during the transitional module-only commit; two tests still called the old `get_receipt()` signature without `lease_token`. Exact log confirms TypeError; failure preserved.
+- Run #756: SUCCESS; 35 tests passed and compile step passed after test callers were updated.
+- Run #758: SUCCESS on code head `648068f77889cbe1ab9c4d57164e6344bebac2eb`; 35 tests passed and compile step passed. This is the exact-head validation for the lease-bound ACK implementation.
 - Main core schema remains separate; `database/schema.sql` SHA at inspection: `766cc89cabf6c55b689a02706aec8633891e6de0`.
 
 ## Implemented in the draft branch
@@ -50,6 +51,7 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 
 ## Preserved negative results / operational correction
 - Run #746: aggregate-order fixture failed because the predecessor status change was not committed.
+- Run #755: lease-bound ACK implementation commit was tested before the test callers were updated to pass `lease_token`; two expected transitional TypeErrors occurred. The follow-up test update passed in #756; the failure is retained as a sequencing defect.
 - Run #747: a test-file update reached main without its module and caused import failure. The file was deleted from main.
 - Run #749: the first clean-base copy retained the same missing fixture commit.
 - Current main tree comparison against pre-incident main commit `d51f0e4a203d049c41e5e4df16df0cb72bd739b3` reports zero changed files. Two corrective commits remain in history; no force rewrite was performed.

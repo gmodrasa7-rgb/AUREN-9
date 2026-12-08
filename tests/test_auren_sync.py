@@ -10,6 +10,7 @@ from tools.auren_sync import (
     get_receipt, make_event, receive_event, verify_sync_state, payload_hash,
     enqueue_domain_event, register_event_targets, claim_target_batch,
     acknowledge_target, defer_target_event, verify_target_deliveries,
+    replay_quarantined_gaps,
 )
 
 
@@ -713,6 +714,73 @@ class SyncTests(unittest.TestCase):
             acknowledge_target(self.source, receipt=stale_receipt,
                                now="2099-11-17T00:00:03Z")
         self.assertNotEqual(first["lease_token"], second["lease_token"])
+
+
+    def test_quarantined_gap_replays_missing_predecessors_in_order(self):
+        first = make_event(
+            event_id="evt-replay-1", event_type="CLAIM_CREATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-replay", aggregate_version=1,
+            payload={"claim_text": "first"}, recorded_at="2099-11-17T00:00:00Z")
+        second = make_event(
+            event_id="evt-replay-2", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-replay", aggregate_version=2,
+            payload={"claim_text": "second"}, recorded_at="2099-11-17T00:00:01Z")
+
+        gap = receive_event(
+            self.target, second, consumer_id="replica-A",
+            apply=lambda conn, body: conn.execute(
+                "INSERT INTO effects(event_id,value) VALUES(?,?)",
+                (body["event_id"], body["payload"]["claim_text"])))
+        self.assertEqual(gap["status"], "GAP")
+        self.assertEqual(self.target.execute(
+            "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
+
+        fetched = []
+        def fetch_event(aggregate_type, aggregate_id, version):
+            fetched.append((aggregate_type, aggregate_id, version))
+            return first if version == 1 else None
+
+        def apply(conn, body):
+            conn.execute(
+                "INSERT INTO effects(event_id,value) VALUES(?,?)",
+                (body["event_id"], body["payload"]["claim_text"]))
+
+        results = replay_quarantined_gaps(
+            self.target, consumer_id="replica-A", apply=apply,
+            fetch_event=fetch_event, max_events=5)
+
+        self.assertEqual(fetched, [("claim", "clm-replay", 1)])
+        self.assertEqual(results[0]["status"], "ACCEPTED")
+        self.assertEqual(results[0]["replayed_events"], 1)
+        self.assertEqual(self.target.execute(
+            "SELECT last_version FROM sync_aggregate_cursors "
+            "WHERE consumer_id='replica-A' AND aggregate_type='claim' "
+            "AND aggregate_id='clm-replay'").fetchone()[0], 2)
+        self.assertEqual(
+            self.target.execute(
+                "SELECT event_id,value FROM effects ORDER BY rowid").fetchall(),
+            [("evt-replay-1", "first"), ("evt-replay-2", "second")])
+        self.assertEqual(self.target.execute(
+            "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 2)
+
+    def test_quarantined_gap_remains_blocked_when_predecessor_missing(self):
+        second = make_event(
+            event_id="evt-replay-blocked", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-blocked", aggregate_version=2,
+            payload={"claim_text": "second"}, recorded_at="2099-11-17T00:00:01Z")
+        receive_event(
+            self.target, second, consumer_id="replica-A",
+            apply=lambda conn, body: None)
+
+        results = replay_quarantined_gaps(
+            self.target, consumer_id="replica-A", apply=lambda conn, body: None,
+            fetch_event=lambda aggregate_type, aggregate_id, version: None,
+            max_events=5)
+
+        self.assertEqual(results[0]["status"], "BLOCKED")
+        self.assertEqual(results[0]["expected_version"], 1)
+        self.assertEqual(self.target.execute(
+            "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

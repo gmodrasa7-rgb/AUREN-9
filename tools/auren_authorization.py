@@ -49,18 +49,26 @@ def issue_approval(conn: sqlite3.Connection, *, approved_by: str, actor_id: str,
     start,end=_time(issued_at),_time(expires_at)
     if end<=start or end-start>timedelta(seconds=MAX_APPROVAL_TTL_SECONDS):
         raise ValueError("approval expiry must be future and no more than 10 minutes")
+    if conn.in_transaction:
+        raise RuntimeError("issue_approval requires a connection with no active transaction")
     token=secrets.token_urlsafe(32)
     digest=hashlib.sha256(token.encode("utf-8")).hexdigest()
-    conn.execute("""INSERT INTO auren_action_approvals
-      (token_sha256,approved_by,actor_id,action,resource,parameters_sha256,issued_at,expires_at)
-      VALUES(?,?,?,?,?,?,?,?)""",
-      (digest,approved_by,actor_id,action,resource,_hash(parameters),
-       start.isoformat().replace("+00:00","Z"),end.isoformat().replace("+00:00","Z")))
-    conn.execute("""INSERT INTO auren_approval_audit
-      (token_sha256,event_type,actor_id,action,resource,occurred_at)
-      VALUES(?,'ISSUED',?,?,?,?)""",
-      (digest,actor_id,action,resource,start.isoformat().replace("+00:00","Z")))
-    return token
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("""INSERT INTO auren_action_approvals
+          (token_sha256,approved_by,actor_id,action,resource,parameters_sha256,issued_at,expires_at)
+          VALUES(?,?,?,?,?,?,?,?)""",
+          (digest,approved_by,actor_id,action,resource,_hash(parameters),
+           start.isoformat().replace("+00:00","Z"),end.isoformat().replace("+00:00","Z")))
+        conn.execute("""INSERT INTO auren_approval_audit
+          (token_sha256,event_type,actor_id,action,resource,occurred_at)
+          VALUES(?,'ISSUED',?,?,?,?)""",
+          (digest,actor_id,action,resource,start.isoformat().replace("+00:00","Z")))
+        conn.commit()
+        return token
+    except Exception:
+        conn.rollback()
+        raise
 
 def authorize_action(conn: sqlite3.Connection, *, actor_id: str, action: str,
                      resource: str, parameters: Any, now: str,

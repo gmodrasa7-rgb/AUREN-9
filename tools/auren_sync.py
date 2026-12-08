@@ -328,6 +328,105 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
     return {"status": "ACCEPTED", "event_id": event_id, "payload_sha256": digest}
 
 
+
+def replay_quarantined_gaps(
+    conn: sqlite3.Connection, *, consumer_id: str,
+    apply: Callable[[sqlite3.Connection, dict[str, Any]], None],
+    fetch_event: Callable[[str, str, int], dict[str, Any] | None],
+    max_events: int = 100,
+) -> list[dict[str, Any]]:
+    """Replay quarantined aggregate gaps after fetching missing predecessors.
+
+    This is a bounded local orchestration primitive, not a background worker
+    or network client. fetch_event(aggregate_type, aggregate_id, version) is
+    supplied by the caller and must return a hash-valid event envelope or
+    None. Each event is applied through receive_event's inbox/effect/receipt
+    transaction. Quarantine rows remain immutable audit evidence.
+    """
+    if not isinstance(consumer_id, str) or not consumer_id.strip():
+        raise ValueError("consumer_id is required")
+    if not callable(apply) or not callable(fetch_event):
+        raise ValueError("apply and fetch_event callbacks are required")
+    if type(max_events) is not int or max_events < 1:
+        raise ValueError("max_events must be a positive integer")
+
+    rows = conn.execute(
+        """SELECT event_id,payload_sha256,event_json
+           FROM sync_quarantine
+           WHERE consumer_id=? AND reason LIKE 'aggregate version gap:%'
+           ORDER BY quarantine_id""",
+        (consumer_id,),
+    ).fetchall()
+    outcomes: list[dict[str, Any]] = []
+    replayed = 0
+
+    for row in rows:
+        body = json.loads(row["event_json"])
+        if payload_hash(body) != row["payload_sha256"]:
+            raise ValueError("quarantined gap event hash mismatch")
+        gap_event = {**body, "payload_sha256": row["payload_sha256"]}
+        aggregate_type, aggregate_id = body["aggregate_type"], body["aggregate_id"]
+        target_version = body["aggregate_version"]
+
+        cursor = conn.execute(
+            """SELECT last_version FROM sync_aggregate_cursors
+               WHERE consumer_id=? AND aggregate_type=? AND aggregate_id=?""",
+            (consumer_id, aggregate_type, aggregate_id),
+        ).fetchone()
+        current = cursor["last_version"] if cursor else 0
+
+        while current < target_version - 1:
+            if replayed >= max_events:
+                outcomes.append({
+                    "event_id": row["event_id"], "status": "LIMIT_REACHED",
+                    "replayed_events": replayed,
+                })
+                return outcomes
+            expected = current + 1
+            predecessor = fetch_event(aggregate_type, aggregate_id, expected)
+            if predecessor is None:
+                outcomes.append({
+                    "event_id": row["event_id"], "status": "BLOCKED",
+                    "expected_version": expected, "current_version": current,
+                })
+                break
+            predecessor_body = _event_body(predecessor)
+            if (predecessor_body["aggregate_type"] != aggregate_type
+                or predecessor_body["aggregate_id"] != aggregate_id
+                or predecessor_body["aggregate_version"] != expected):
+                raise ValueError("fetched predecessor does not match requested aggregate version")
+            result = receive_event(
+                conn, predecessor, consumer_id=consumer_id, apply=apply
+            )
+            if result["status"] not in {"ACCEPTED", "DUPLICATE"}:
+                outcomes.append({
+                    "event_id": row["event_id"], "status": "BLOCKED",
+                    "expected_version": expected, "predecessor_status": result["status"],
+                })
+                break
+            replayed += 1
+            updated = conn.execute(
+                """SELECT last_version FROM sync_aggregate_cursors
+                   WHERE consumer_id=? AND aggregate_type=? AND aggregate_id=?""",
+                (consumer_id, aggregate_type, aggregate_id),
+            ).fetchone()
+            current = updated["last_version"] if updated else 0
+            if current < expected:
+                raise RuntimeError("predecessor receipt exists without advancing aggregate cursor")
+        else:
+            result = receive_event(
+                conn, gap_event, consumer_id=consumer_id, apply=apply
+            )
+            outcomes.append({
+                "event_id": row["event_id"], "status": result["status"],
+                "replayed_events": replayed,
+            })
+            continue
+        # A missing predecessor or non-applicable predecessor blocks this gap;
+        # later quarantined gaps for other aggregates may still be processed.
+    return outcomes
+
+
 def get_receipt(conn: sqlite3.Connection, *, consumer_id: str, event_id: str,
                 lease_token: str) -> dict[str, str]:
     """Read a durable receipt and echo the token from this delivery attempt.

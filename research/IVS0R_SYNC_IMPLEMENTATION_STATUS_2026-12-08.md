@@ -103,3 +103,30 @@ SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide invent
 - G7 Recovery/independent review: NOT_RUN.
 
 Overall: MODIFY + HOLD. No automatic promotion.
+
+
+## SYNC-34 bounded implementation update — 2026-12-08
+
+### Implemented in draft branch; not yet promoted
+- Added additive schema table `sync_outbox_deliveries(event_id,target_id,...)` with independent status, attempts, availability, lease token/expiry, ACK time, receipt JSON/hash and error fields.
+- Added `register_event_targets()`: explicitly registers the target set inside the caller's event transaction; repeated registration is idempotent.
+- Added `claim_target_batch()`: target-scoped lease expiry, claim token, attempts and aggregate ordering. One target's state is not consulted as another target's delivery state.
+- Added `acknowledge_target()`: target identity, payload hash, APPLIED receipt, current lease token and unexpired lease required; duplicate identical ACK is idempotent.
+- Added `defer_target_event()`: target-scoped retry/quarantine using the existing capped exponential full-jitter and Retry-After scheduler.
+- Added `verify_target_deliveries()`: checks event references, lease-state consistency and receipt hashes/identity.
+- Added four regression tests for independent ACK, independent retry, per-target aggregate ordering and stale-lease ACK rejection.
+- Core `database/schema.sql` remains unchanged. Existing single-target APIs and columns remain for compatibility.
+
+### Validation boundary
+- Commits: source `4a6172ae3d55d06d7fa4373a08ddbc9629fae87a`; additive schema `d45bb406d234a2c908b85deb0f1c04fdab5a6f19`; tests `5ea06559b70acfd8edbf973d53071fb28c2ba7a8`.
+- Current compare: branch is 60 commits ahead of main, 0 behind; base remains `7b3ffc08c76c626629ef1056108fc763d398afef`.
+- GitHub Actions lookup for the exact test commit `5ea06559b70acfd8edbf973d53071fb28c2ba7a8` returned no workflow run at inspection time. Therefore the four new tests are NOT_RUN by CI; syntax/runtime correctness is not yet established.
+- The tests use an in-memory fixture table matching the new schema shape; the migration runner applying schema version 4 has not yet been independently exercised.
+- The new per-target API is not yet wired into a live dispatcher or all production mutation paths. Target registration must be performed atomically when the destination set is known. Legacy `claim_batch()/acknowledge()/defer_event()` still operate on the old event-global delivery fields.
+- No real network delivery, multi-device run, authenticated transport, signed receipt, snapshot/bootstrap, or production DB migration occurred.
+
+### Decision
+SYNC-34 = PARTIAL / HOLD. The per-target ledger primitives and test cases are committed to the draft branch, but do not claim multi-target synchronization is operational until exact-head CI passes, migration upgrade/rollback is tested, event fan-out registration is integrated, and end-to-end two-target fault-injection passes.
+
+### Audit correction
+A preliminary concern that `receive_event()` might accept a first aggregate event above version 1 was rechecked against the actual source. The code sets an absent cursor to version 0 and rejects any incoming version other than 1 as a gap. The concern is withdrawn; no defect is recorded for that path.

@@ -102,8 +102,7 @@ The default-branch README describes the current main branch, not the unmerged PR
 ## 3. Immediate implementation sequence
 
 ### Gate A — PR #66 integrity and migration truth
-1. Correct the stale schema comment in `database/sync_schema.sql`: it labels the current sync schema as v10 while the migration ledger and tests identify version 4. The comment must say v4; do not change migration numbers.
-2. Add a test asserting the migration ledger's latest version equals the documented schema version.
+1. [x] Reconcile sync-schema version comment: current `database/sync_schema.sql` labels the isolated extension v4; the existing migration test asserts the latest ledger version is 4. No migration number was changed. The earlier v10 discrepancy is not present at this branch head.
 3. Test upgrade on a copy of a v3/core database, then verify rollback/restore from backup. Do not run migrations against user production data.
 4. Reconcile stale CI prose; exact commit SHA is mandatory for every CI claim.
 5. Explicitly record that isolated sync schema v4 is not the same thing as core `database/schema.sql` v3.
@@ -121,6 +120,13 @@ The default-branch README describes the current main branch, not the unmerged PR
 3. Repeated import with same manifest must be idempotent; mismatched hash or partial import must fail closed.
 4. Bootstrap cursor explicitly establishes the version baseline. Events after the cutoff are replayed in contiguous order.
 5. Gap replay must quarantine v(n+1) until v(n) or an approved snapshot baseline is present; bounded retries and manual repair are required.
+
+### Gate C — bounded receiver gap replay (local primitive)
+- Added `replay_quarantined_gaps()` in `tools/auren_sync.py`.
+- It reads immutable GAP quarantine records, verifies their stored payload digest, fetches each missing aggregate predecessor through an injected callback, validates aggregate identity/version/hash, and applies predecessors plus the original gap event through `receive_event()` so inbox/effect/APPLIED receipt/cursor remain transactional.
+- The operation is bounded by `max_events`; missing predecessors return BLOCKED; malformed or mismatched predecessor data fails closed. Quarantine history is preserved.
+- Added regression tests for ordered v1→v2 replay and missing-predecessor blocking.
+- Scope limitation: this is a deterministic local replay primitive, not a scheduled worker, network transport, or automatic recovery service. C03 remains PARTIAL until worker scheduling, sender fetch integration, crash recovery and exact-head CI pass.
 
 ### Gate D — authorization, provenance, and agent traces
 1. Central policy/capability check at the final effect boundary for CLI/API/worker/MCP.

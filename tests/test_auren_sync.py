@@ -161,21 +161,71 @@ class SyncTests(unittest.TestCase):
     def test_ack_requires_matching_durable_receipt(self):
         enqueue_event(self.source, self.event)
         self.source.commit()
-        claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
+        claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         with self.assertRaises(ValueError):
-            get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
+            get_receipt(self.target, consumer_id="replica-A", event_id="evt-1",
+                        lease_token=claimed[0]["lease_token"])
 
     def test_ack_after_receiver_receipt(self):
         enqueue_event(self.source, self.event)
         self.source.commit()
-        claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
-        receive_event(self.target, self.event, consumer_id="replica-A", apply=lambda conn, body: None)
-        receipt = get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
+        claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
+        receive_event(self.target, claimed[0], consumer_id="replica-A", apply=lambda conn, body: None)
+        receipt = get_receipt(self.target, consumer_id="replica-A", event_id="evt-1",
+                              lease_token=claimed[0]["lease_token"])
         self.assertEqual(receipt["outcome"], "APPLIED")
-        acknowledge(self.source, receipt=receipt)
-        acknowledge(self.source, receipt=receipt)
+        acknowledge(self.source, receipt=receipt, now="2099-11-17T00:00:30Z")
+        acknowledge(self.source, receipt=receipt, now="2099-11-17T00:00:30Z")
         self.assertEqual(self.source.execute("SELECT status FROM sync_outbox").fetchone()[0], "ACKNOWLEDGED")
         self.assertEqual(verify_sync_state(self.source), [])
+
+    def test_stale_receipt_cannot_acknowledge_reclaimed_lease(self):
+        enqueue_event(self.source, self.event)
+        self.source.commit()
+        first = claim_batch(self.source, target_id="replica-A",
+                            now="2099-11-17T00:00:00Z", lease_seconds=1)[0]
+        receive_event(self.target, first, consumer_id="replica-A",
+                      apply=lambda conn, body: conn.execute(
+                          "INSERT INTO effects VALUES(?,?)", (body["event_id"], "done")))
+        stale_receipt = get_receipt(
+            self.target, consumer_id="replica-A", event_id="evt-1",
+            lease_token=first["lease_token"])
+        second = claim_batch(self.source, target_id="replica-A",
+                             now="2099-11-17T00:00:02Z", lease_seconds=60)[0]
+        self.assertNotEqual(first["lease_token"], second["lease_token"])
+        duplicate = receive_event(self.target, second, consumer_id="replica-A",
+                                  apply=lambda conn, body: self.fail("duplicate event reapplied"))
+        self.assertEqual(duplicate["status"], "DUPLICATE")
+        with self.assertRaisesRegex(ValueError, "stale receipt"):
+            acknowledge(self.source, receipt=stale_receipt,
+                        now="2099-11-17T00:00:03Z")
+        current_receipt = get_receipt(
+            self.target, consumer_id="replica-A", event_id="evt-1",
+            lease_token=second["lease_token"])
+        acknowledge(self.source, receipt=current_receipt,
+                    now="2099-11-17T00:00:03Z")
+        self.assertEqual(
+            self.source.execute("SELECT status FROM sync_outbox WHERE event_id='evt-1'").fetchone()[0],
+            "ACKNOWLEDGED")
+        self.assertEqual(
+            self.target.execute("SELECT COUNT(*) FROM effects WHERE event_id='evt-1'").fetchone()[0],
+            1)
+
+    def test_ack_rejects_expired_lease_even_before_reclaim(self):
+        enqueue_event(self.source, self.event)
+        self.source.commit()
+        claimed = claim_batch(self.source, target_id="replica-A",
+                              now="2099-11-17T00:00:00Z", lease_seconds=1)[0]
+        receive_event(self.target, claimed, consumer_id="replica-A",
+                      apply=lambda conn, body: None)
+        receipt = get_receipt(
+            self.target, consumer_id="replica-A", event_id="evt-1",
+            lease_token=claimed["lease_token"])
+        with self.assertRaisesRegex(ValueError, "expired delivery lease"):
+            acknowledge(self.source, receipt=receipt, now="2099-11-17T00:00:02Z")
+        self.assertEqual(
+            self.source.execute("SELECT status FROM sync_outbox WHERE event_id='evt-1'").fetchone()[0],
+            "IN_FLIGHT")
 
     def test_existing_inbox_without_receipt_is_quarantined(self):
         receive_event(self.target, self.event, consumer_id="replica-A", apply=lambda conn, body: None)

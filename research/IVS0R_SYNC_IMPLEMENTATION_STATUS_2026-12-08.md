@@ -15,6 +15,7 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Run #782: SUCCESS; 48 tests passed.
 - Run #783 on branch head `bb6da0879625bc997988e5a91b6c0dce3bfa7712`: SUCCESS; 48 tests passed and `tools/auren_sync.py` plus all three mutation modules passed Python compilation.
 - Run #785 on branch head `42089561232f52e032b27ff685a4821e2e7db3bd`: SUCCESS; 48 tests passed and the same four Python modules compiled.
+- GitHub Actions maintenance: Node 20 deprecation warnings were observed in #783–#785. Workflow pins were upgraded to `actions/checkout` v7.0.1 commit `3d3c42e5aac5ba805825da76410c181273ba90b1` and `actions/setup-python` v7.0.0 commit `5fda3b95a4ea91299a34e894583c3862153e4b97`, both confirmed to declare Node 24. CI after this workflow-only upgrade is pending.
 - Run #769: SUCCESS; implementation code passed against existing suite.
 - Run #770: FAIL; deterministic defer test expected a 2-second delay but attempt 2 correctly produced 4 seconds under exponential backoff. Test expectation corrected; failure preserved.
 - Run #771 on exact code/test head `3f9bc13b9908324f4cc348b0bcf465d509663c23`: SUCCESS; 43 tests passed; Python compile step passed.
@@ -24,6 +25,7 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Run #762–#766: SUCCESS after each dependent code/schema/test correction.
 - Run #766 on exact current head `e264da7f0232d4ee630e4227820fc061bd78b584`: SUCCESS; 39 tests passed; Python compile step passed.
 - Main core schema remains separate; `database/schema.sql` SHA at inspection: `766cc89cabf6c55b689a02706aec8633891e6de0`.
+- Main branch currently remains `7b3ffc08c76c626629ef1056108fc763d398afef`; GitHub API reports `protected=false`. No branch protection/ruleset is configured. This remains a material guardrail gap.
 
 ## Implemented in the draft branch
 1. ACK now requires the exact active lease token, IN_FLIGHT state, and unexpired lease; stale-token and expired-lease regression tests were added.
@@ -72,6 +74,7 @@ SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide search
   - PR #9/#10 are based on old main `620af350d18fb4d3b9c56804882759644bc138a2`; PR #11 is stacked on PR #10. All three remain open drafts and need rebase/revalidation against current main before merge.
 - No live network transport, Drive integration, MCP deployment, or native ChatGPT Memory synchronization exists.
 - Existing pre-instrumentation database records have not been backfilled into the Outbox.
+- One event can currently be assigned to only one destination. Multi-destination delivery is not supported.
 
 ## Preserved negative results / operational correction
 - Run #746: aggregate-order fixture failed because the predecessor status change was not committed.
@@ -95,6 +98,7 @@ SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide search
 - G3 Ordering: PARTIAL; sender-side known-version gate plus receiver contiguous cursor/gap quarantine; automatic replay/bootstrap still absent.
 - G4 Transport/authentication: NOT_IMPLEMENTED; no transport, authenticated peer identity, MAC/signature, or replay protection.
 - G5 Destination reconciliation: NOT_IMPLEMENTED; no destination read-back verification, per-destination cursor, or repair workflow.
+- G8 Multi-destination delivery: NOT_IMPLEMENTED; current outbox is single-target.
 - G6 Privacy/permissions: PARTIAL design; no live enforcement.
 - G7 Recovery/independent review: NOT_RUN.
 

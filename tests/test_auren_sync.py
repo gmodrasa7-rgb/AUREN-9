@@ -783,5 +783,73 @@ class SyncTests(unittest.TestCase):
             "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
 
 
+    def test_gap_replay_rejects_predecessor_from_wrong_aggregate(self):
+        gap = make_event(
+            event_id="evt-gap-wrong", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-expected", aggregate_version=2,
+            payload={"claim_text": "gap"}, recorded_at="2099-11-17T00:00:01Z")
+        receive_event(self.target, gap, consumer_id="replica-A", apply=lambda conn, body: None)
+        wrong = make_event(
+            event_id="evt-wrong-aggregate", event_type="CLAIM_CREATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-other", aggregate_version=1,
+            payload={"claim_text": "wrong"}, recorded_at="2099-11-17T00:00:00Z")
+        with self.assertRaisesRegex(ValueError, "does not match requested"):
+            replay_quarantined_gaps(
+                self.target, consumer_id="replica-A", apply=lambda conn, body: None,
+                fetch_event=lambda aggregate_type, aggregate_id, version: wrong,
+                max_events=5)
+        self.assertEqual(self.target.execute(
+            "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
+
+    def test_gap_replay_rejects_predecessor_hash_tampering(self):
+        gap = make_event(
+            event_id="evt-gap-hash", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-hash", aggregate_version=2,
+            payload={"claim_text": "gap"}, recorded_at="2099-11-17T00:00:01Z")
+        receive_event(self.target, gap, consumer_id="replica-A", apply=lambda conn, body: None)
+        predecessor = make_event(
+            event_id="evt-hash-predecessor", event_type="CLAIM_CREATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-hash", aggregate_version=1,
+            payload={"claim_text": "first"}, recorded_at="2099-11-17T00:00:00Z")
+        predecessor["payload"]["claim_text"] = "tampered"
+        with self.assertRaisesRegex(ValueError, "payload hash mismatch"):
+            replay_quarantined_gaps(
+                self.target, consumer_id="replica-A", apply=lambda conn, body: None,
+                fetch_event=lambda aggregate_type, aggregate_id, version: predecessor,
+                max_events=5)
+        self.assertEqual(self.target.execute(
+            "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
+
+    def test_gap_replay_event_limit_is_resumable(self):
+        events = [
+            make_event(
+                event_id=f"evt-limit-{version}",
+                event_type="CLAIM_CREATED" if version == 1 else "CLAIM_UPDATED",
+                schema_version=1, aggregate_type="claim", aggregate_id="clm-limit",
+                aggregate_version=version, payload={"version": version},
+                recorded_at=f"2099-11-17T00:00:0{version}Z")
+            for version in (1, 2, 3)
+        ]
+        receive_event(self.target, events[2], consumer_id="replica-A", apply=lambda conn, body: None)
+        def fetch(aggregate_type, aggregate_id, version):
+            return events[version - 1] if 1 <= version <= 2 else None
+        first = replay_quarantined_gaps(
+            self.target, consumer_id="replica-A", apply=lambda conn, body: None,
+            fetch_event=fetch, max_events=1)
+        self.assertEqual(first[0]["status"], "LIMIT_REACHED")
+        self.assertEqual(self.target.execute(
+            "SELECT last_version FROM sync_aggregate_cursors "
+            "WHERE consumer_id='replica-A' AND aggregate_type='claim' "
+            "AND aggregate_id='clm-limit'").fetchone()[0], 1)
+        second = replay_quarantined_gaps(
+            self.target, consumer_id="replica-A", apply=lambda conn, body: None,
+            fetch_event=fetch, max_events=2)
+        self.assertEqual(second[0]["status"], "ACCEPTED")
+        self.assertEqual(self.target.execute(
+            "SELECT last_version FROM sync_aggregate_cursors "
+            "WHERE consumer_id='replica-A' AND aggregate_type='claim' "
+            "AND aggregate_id='clm-limit'").fetchone()[0], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

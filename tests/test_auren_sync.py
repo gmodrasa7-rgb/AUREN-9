@@ -357,7 +357,7 @@ class SyncTests(unittest.TestCase):
                         error="late worker", now="2099-11-17T00:00:03Z")
         status = defer_event(
             self.source, event_id="evt-1", lease_token=second["lease_token"],
-            error="temporary error", base_delay_seconds=4, max_delay_seconds=20,
+            error="temporary error", base_delay_seconds=2, max_delay_seconds=20,
             random_value=0.5, now="2099-11-17T00:00:03Z")
         self.assertEqual(status, "RETRY_WAIT")
         available = self.source.execute(

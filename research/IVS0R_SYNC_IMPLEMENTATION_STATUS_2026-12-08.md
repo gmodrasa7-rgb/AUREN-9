@@ -130,3 +130,10 @@ SYNC-34 = PARTIAL / HOLD. The per-target ledger primitives and test cases are co
 
 ### Audit correction
 A preliminary concern that `receive_event()` might accept a first aggregate event above version 1 was rechecked against the actual source. The code sets an absent cursor to version 0 and rejects any incoming version other than 1 as a gap. The concern is withdrawn; no defect is recorded for that path.
+
+
+### Exact-head CI outcome after SYNC-34
+- Run #802 on the prior branch head failed: all four new target-ledger tests passed, but the pre-existing schema migration test still expected version 3 after schema version 4 was added. Failure preserved as a migration-fixture synchronization defect.
+- Corrected the migration test to expect version 4 and require `sync_outbox_deliveries` in the migrated table set.
+- Run #803 (GitHub Actions run ID `48044569522`) on exact corrected test commit `f990640a87ecbb50befd1c818a12b6bba901d84f`: SUCCESS; 52 tests passed; Python compile step passed.
+- This validates the isolated unit/integration test suite and syntax at that exact commit. It does not validate an actual production dispatcher, remote transport, snapshot/bootstrap, schema rollback, or multi-device recovery.

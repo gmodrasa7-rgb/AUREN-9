@@ -8,7 +8,8 @@ from pathlib import Path
 from tools.auren_sync import (
     acknowledge, claim_batch, compute_retry_available_at, defer_event, enqueue_event,
     get_receipt, make_event, receive_event, verify_sync_state, payload_hash,
-    enqueue_domain_event,
+    enqueue_domain_event, register_event_targets, claim_target_batch,
+    acknowledge_target, defer_target_event, verify_target_deliveries,
 )
 
 
@@ -52,6 +53,15 @@ CREATE TABLE sync_aggregate_cursors(
  PRIMARY KEY(consumer_id,aggregate_type,aggregate_id)
 );
 CREATE TABLE effects(event_id TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE sync_outbox_deliveries(
+ event_id TEXT NOT NULL,target_id TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'PENDING',
+ attempts INTEGER NOT NULL DEFAULT 0,
+ available_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ lease_token TEXT,lease_until TEXT,acknowledged_at TEXT,
+ receiver_receipt_json TEXT,receiver_receipt_sha256 TEXT,last_error TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(event_id,target_id)
+);
 """
 
 
@@ -500,6 +510,103 @@ class SyncTests(unittest.TestCase):
             finally:
                 check.close()
 
+
+    def _apply_and_ack_target(self, claimed):
+        received = receive_event(
+            self.target, claimed, consumer_id=claimed["target_id"],
+            apply=lambda conn, body: conn.execute(
+                "INSERT OR IGNORE INTO effects(event_id,value) VALUES(?,?)",
+                (body["event_id"], body["payload"]["claim_text"])))
+        self.assertEqual(received["status"], "ACCEPTED")
+        receipt = get_receipt(
+            self.target, consumer_id=claimed["target_id"],
+            event_id=claimed["event_id"], lease_token=claimed["lease_token"])
+        acknowledge_target(self.source, receipt=receipt,
+                           now="2099-11-17T00:00:10Z")
+
+    def test_multi_target_ack_is_independent(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1",
+                               target_ids=["replica-A", "replica-B"])
+        self.source.commit()
+        a = claim_target_batch(self.source, target_id="replica-A",
+                               now="2099-11-17T00:00:00Z")[0]
+        b = claim_target_batch(self.source, target_id="replica-B",
+                               now="2099-11-17T00:00:00Z")[0]
+        self._apply_and_ack_target(a)
+        rows = self.source.execute(
+            "SELECT target_id,status FROM sync_outbox_deliveries ORDER BY target_id").fetchall()
+        self.assertEqual([(r["target_id"], r["status"]) for r in rows],
+                         [("replica-A", "ACKNOWLEDGED"), ("replica-B", "IN_FLIGHT")])
+        self._apply_and_ack_target(b)
+        self.assertEqual(verify_target_deliveries(self.source), [])
+
+    def test_retry_of_one_target_does_not_change_other_target(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1",
+                               target_ids=["replica-A", "replica-B"])
+        self.source.commit()
+        a = claim_target_batch(self.source, target_id="replica-A",
+                               now="2099-11-17T00:00:00Z")[0]
+        claim_target_batch(self.source, target_id="replica-B",
+                           now="2099-11-17T00:00:00Z")
+        status = defer_target_event(
+            self.source, event_id="evt-1", target_id="replica-A",
+            lease_token=a["lease_token"], error="temporary",
+            now="2099-11-17T00:00:01Z", random_value=0.5)
+        self.assertEqual(status, "RETRY_WAIT")
+        rows = self.source.execute(
+            "SELECT target_id,status,attempts FROM sync_outbox_deliveries ORDER BY target_id").fetchall()
+        self.assertEqual([(r["target_id"], r["status"], r["attempts"]) for r in rows],
+                         [("replica-A", "RETRY_WAIT", 1), ("replica-B", "IN_FLIGHT", 1)])
+
+    def test_target_aggregate_order_is_independent(self):
+        second = make_event(
+            event_id="evt-2", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-1", aggregate_version=2,
+            payload={"claim_text": "updated"}, recorded_at="2099-11-17T00:00:01Z")
+        enqueue_event(self.source, self.event)
+        enqueue_event(self.source, second)
+        for event_id in ("evt-1", "evt-2"):
+            register_event_targets(self.source, event_id=event_id,
+                                   target_ids=["replica-A", "replica-B"])
+        self.source.commit()
+        for target in ("replica-A", "replica-B"):
+            claimed = claim_target_batch(self.source, target_id=target,
+                                          limit=10, now="2099-11-17T00:00:00Z")
+            self.assertEqual([e["event_id"] for e in claimed], ["evt-1"])
+        for target in ("replica-A", "replica-B"):
+            row = self.source.execute(
+                "SELECT * FROM sync_outbox_deliveries WHERE event_id='evt-1' AND target_id=?",
+                (target,)).fetchone()
+            receipt = {
+                "consumer_id": target, "event_id": "evt-1",
+                "payload_sha256": self.event["payload_sha256"],
+                "outcome": "APPLIED", "committed_at": "2099-11-17T00:00:05Z",
+                "lease_token": row["lease_token"]}
+            acknowledge_target(self.source, receipt=receipt, now="2099-11-17T00:00:06Z")
+        for target in ("replica-A", "replica-B"):
+            claimed = claim_target_batch(self.source, target_id=target,
+                                          limit=10, now="2099-11-17T00:00:07Z")
+            self.assertEqual([e["event_id"] for e in claimed], ["evt-2"])
+
+    def test_expired_target_lease_rejects_old_ack(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1", target_ids=["replica-A"])
+        self.source.commit()
+        first = claim_target_batch(self.source, target_id="replica-A",
+                                   lease_seconds=1, now="2099-11-17T00:00:00Z")[0]
+        second = claim_target_batch(self.source, target_id="replica-A",
+                                    now="2099-11-17T00:00:02Z")[0]
+        stale_receipt = {
+            "consumer_id": "replica-A", "event_id": "evt-1",
+            "payload_sha256": self.event["payload_sha256"],
+            "outcome": "APPLIED", "committed_at": "2099-11-17T00:00:01Z",
+            "lease_token": first["lease_token"]}
+        with self.assertRaisesRegex(ValueError, "stale receipt"):
+            acknowledge_target(self.source, receipt=stale_receipt,
+                               now="2099-11-17T00:00:03Z")
+        self.assertNotEqual(first["lease_token"], second["lease_token"])
 
 
 if __name__ == "__main__":

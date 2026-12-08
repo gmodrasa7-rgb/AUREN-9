@@ -41,7 +41,10 @@ def migrate_database(database: str|Path, backup: str|Path, *,
         source.execute("PRAGMA foreign_keys=ON")
         source.backup(backup_conn)
         backup_conn.commit()
-        backup_conn.execute("PRAGMA integrity_check")
+        backup_integrity=backup_conn.execute("PRAGMA integrity_check").fetchone()[0]
+        backup_fk=backup_conn.execute("PRAGMA foreign_key_check").fetchall()
+        if backup_integrity != "ok" or backup_fk:
+            raise RuntimeError(f"backup validation failed: integrity={backup_integrity}, foreign_keys={len(backup_fk)}")
         backup_conn.close()
         backup_conn=None
         before=_versions(source)
@@ -54,7 +57,8 @@ def migrate_database(database: str|Path, backup: str|Path, *,
             raise RuntimeError("schema migration ledger missing")
         source.commit()
         return {"database":str(db),"backup":str(bak),"before_versions":before,
-                "after_versions":after,**validation,"status":"MIGRATED"}
+                "after_versions":after,"backup_integrity_check":backup_integrity,
+                "backup_foreign_key_violations":len(backup_fk),**validation,"status":"MIGRATED"}
     except BaseException:
         if backup_conn is not None: backup_conn.close()
         source.close()

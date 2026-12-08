@@ -193,3 +193,11 @@ Implementation: PARTIAL.
 Independent reproduction: NOT_RUN for new gates.
 Deployment: NOT_DEPLOYED.
 Decision: MODIFY + HOLD.
+
+
+### 2026-12-08 verification addendum
+- Added adversarial gap-replay tests for mismatched aggregate identity, modified predecessor payload/hash, and bounded replay resumption.
+- CI workflow now includes push runs for `fix/**` branches and compiles `tools/auren_snapshot.py`.
+- Latest exact head `92d0e4eb388c892142c5771e226325bd2cf3ed71` (and subsequent status-ledger-only commit) has no Actions run / combined status visible through the connected GitHub API at the time of audit. New tests therefore remain NOT_VERIFIED_BY_CI.
+- Last known green CI is still exact SHA `8abd1c9a61e3d7f2f1a748312d36e6fe0e64bf4f` / run `48047212597`; it predates gap replay.
+- C03 remains PARTIAL. Local primitive does not equal automatic worker or network repair.

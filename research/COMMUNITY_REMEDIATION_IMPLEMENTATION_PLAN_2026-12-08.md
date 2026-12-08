@@ -201,3 +201,47 @@ Decision: MODIFY + HOLD.
 - Latest exact head `92d0e4eb388c892142c5771e226325bd2cf3ed71` (and subsequent status-ledger-only commit) has no Actions run / combined status visible through the connected GitHub API at the time of audit. New tests therefore remain NOT_VERIFIED_BY_CI.
 - Last known green CI is still exact SHA `8abd1c9a61e3d7f2f1a748312d36e6fe0e64bf4f` / run `48047212597`; it predates gap replay.
 - C03 remains PARTIAL. Local primitive does not equal automatic worker or network repair.
+
+
+## 7. Additional community research — memory and agent-security evaluation
+
+### Memory benchmark candidates
+- LongMemEval: conversational recall, multi-session evidence, preference and knowledge updates, temporal reasoning.
+- LongMemEval-V2: memory over web-agent trajectories and changing environments; report retrieval quality and downstream task accuracy separately.
+- LoCoMo: single-hop, multi-hop, open-domain and temporal dialogue memory.
+- AMA-Bench: agentic trajectory memory, including recall, causal inference, state updates and abstraction.
+- MemoryAgentBench / BEAM: additional long-context and agent-memory stress dimensions.
+- Agent Memory Bench: useful methodology reference because it separates ingestion, retrieval, context construction and final reading, and cautions against combining incomparable runs into a single leaderboard.
+
+### AUREN benchmark protocol (proposed; not yet executed)
+1. Freeze and hash the exact corpus, benchmark revision, question set, and license metadata. Use public datasets or synthetic/de-identified fixtures; do not upload private household conversations to external judges.
+2. Keep FTS5/BM25 as the no-cost baseline. Compare optional dense/hybrid/entity/temporal retrieval only under equal context/token budgets and identical answerer/judge settings.
+3. Separate layer metrics: ingestion coverage; evidence Recall@K and Precision@K; answer accuracy; temporal-currentness; stale-memory false acceptance; contradiction resolution; abstention precision/recall; latency; tokens; storage; operational cost.
+4. Report per-category results and confidence intervals; use multiple seeds where model sampling is involved. Never compare a retrieval-only score with an end-to-end LLM-judged score as if they were the same metric.
+5. Require exact reproduction command, dependency lock, corpus checksum, raw machine-readable results and failure cases. No aggregate leaderboard score unless the underlying task, judge, model, budget and corpus are comparable.
+6. Promote an indexing or vector-store change only if the measured gain exceeds storage, latency, privacy, and maintenance costs.
+
+### Agent-security regression candidates
+- OWASP Agent Security Cheat Sheet and MCP authorization guidance define the control requirements: trusted pre-execution authorization, parameter-bound approval, least privilege, audience-bound tokens, no token passthrough, and regression tests for prompt injection, tool misuse, memory poisoning, exfiltration and approval bypass.
+- `agent-security-bench` is a candidate open test corpus for injection, misuse, exfiltration, persistence and approval-bypass scenarios. Treat it as an external test candidate, not as a validated security guarantee.
+- Every retrieved web page, issue, README, Discord post, MCP tool description and model-generated summary must remain untrusted data until independently validated.
+
+### Discord ingestion boundary
+- Use official Bot/API access only after server-owner authorization; explicitly list allowed servers/channels, request only required intents, minimize retention, and honor per-route/global rate limits and Retry-After.
+- Do not scrape private channels, bypass Message Content Intent, or ingest personal messages by default.
+- Preserve source URL, author/source ID where permitted, event timestamp, fetch timestamp, revision/hash, license/permission basis, and provenance chain.
+- Popularity, reactions and repost count are discovery signals, not truth or quality evidence.
+
+Sources:
+- https://github.com/xiaowu0162/LongMemEval
+- https://github.com/xiaowu0162/LongMemEval-V2
+- https://github.com/snap-research/locomo
+- https://ama-bench.github.io/
+- https://github.com/thomasfevre/agent-memory-bench
+- https://github.com/mattpartida/agent-security-bench
+- https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/basic/authorization/security-considerations.mdx
+- https://github.com/discord/discord-api-docs/blob/main/developers/topics/rate-limits.mdx
+- https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx
+
+Evidence boundary: this section records a research-derived protocol and source shortlist. It does not claim benchmark execution, benchmark score improvements, Discord integration, or a security certification.

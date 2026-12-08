@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 from tools.auren_sync import (
-    acknowledge, claim_batch, defer_event, enqueue_event, get_receipt, make_event,
-    receive_event, verify_sync_state, payload_hash,
+    acknowledge, claim_batch, compute_retry_available_at, defer_event, enqueue_event,
+    get_receipt, make_event, receive_event, verify_sync_state, payload_hash,
 )
 
 
@@ -318,6 +318,58 @@ class SyncTests(unittest.TestCase):
         self.target.execute("DELETE FROM sync_receipts WHERE consumer_id='replica-A' AND event_id='evt-1'")
         errors = verify_sync_state(self.target)
         self.assertIn("inbox_receipt_missing_or_mismatched", [e["reason"] for e in errors])
+
+    def test_retry_backoff_uses_capped_exponential_full_jitter(self):
+        first = compute_retry_available_at(
+            attempt=1, now="2099-11-17T00:00:00Z",
+            base_delay_seconds=2, max_delay_seconds=10, random_value=0.5)
+        third = compute_retry_available_at(
+            attempt=3, now="2099-11-17T00:00:00Z",
+            base_delay_seconds=2, max_delay_seconds=10, random_value=0.5)
+        capped = compute_retry_available_at(
+            attempt=8, now="2099-11-17T00:00:00Z",
+            base_delay_seconds=2, max_delay_seconds=10, random_value=0.5)
+        self.assertEqual(first, "2099-11-17T00:00:01.000000Z")
+        self.assertEqual(third, "2099-11-17T00:00:04.000000Z")
+        self.assertEqual(capped, "2099-11-17T00:00:05.000000Z")
+
+    def test_retry_after_is_a_minimum_for_seconds_and_http_date(self):
+        seconds = compute_retry_available_at(
+            attempt=1, now="2099-11-17T00:00:00Z",
+            base_delay_seconds=1, max_delay_seconds=10,
+            retry_after="20", random_value=0.5)
+        http_date = compute_retry_available_at(
+            attempt=1, now="2099-11-17T00:00:00Z",
+            base_delay_seconds=1, max_delay_seconds=10,
+            retry_after="Tue, 17 Nov 2099 00:00:30 GMT", random_value=0.5)
+        self.assertEqual(seconds, "2099-11-17T00:00:20.000000Z")
+        self.assertEqual(http_date, "2099-11-17T00:00:30.000000Z")
+
+    def test_defer_event_schedules_retry_and_rejects_stale_lease(self):
+        enqueue_event(self.source, self.event)
+        self.source.commit()
+        first = claim_batch(self.source, target_id="replica-A",
+                            now="2099-11-17T00:00:00Z", lease_seconds=1)[0]
+        second = claim_batch(self.source, target_id="replica-A",
+                             now="2099-11-17T00:00:02Z", lease_seconds=60)[0]
+        with self.assertRaisesRegex(ValueError, "active, unexpired lease"):
+            defer_event(self.source, event_id="evt-1", lease_token=first["lease_token"],
+                        error="late worker", now="2099-11-17T00:00:03Z")
+        status = defer_event(
+            self.source, event_id="evt-1", lease_token=second["lease_token"],
+            error="temporary error", base_delay_seconds=4, max_delay_seconds=20,
+            random_value=0.5, now="2099-11-17T00:00:03Z")
+        self.assertEqual(status, "RETRY_WAIT")
+        available = self.source.execute(
+            "SELECT available_at FROM sync_outbox WHERE event_id='evt-1'").fetchone()[0]
+        self.assertEqual(available, "2099-11-17T00:00:05.000000Z")
+
+    def test_retry_after_validation_rejects_invalid_values(self):
+        with self.assertRaises(ValueError):
+            compute_retry_available_at(attempt=0, now="2099-11-17T00:00:00Z")
+        with self.assertRaises(ValueError):
+            compute_retry_available_at(
+                attempt=1, now="2099-11-17T00:00:00Z", retry_after="not-a-date")
 
     def test_retry_budget_quarantines_after_limit(self):
         enqueue_event(self.source, self.event)

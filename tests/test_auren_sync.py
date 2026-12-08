@@ -231,6 +231,13 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(receipt["outcome"], "APPLIED")
         acknowledge(self.source, receipt=receipt, now="2099-11-17T00:00:30Z")
         acknowledge(self.source, receipt=receipt, now="2099-11-17T00:00:30Z")
+        row = self.source.execute(
+            "SELECT acknowledged_at,receiver_receipt_json FROM sync_outbox WHERE event_id='evt-1'"
+        ).fetchone()
+        stored_receipt = json.loads(row["receiver_receipt_json"])
+        self.assertEqual(row["acknowledged_at"], "2099-11-17T00:00:30.000000Z")
+        self.assertNotEqual(row["acknowledged_at"], stored_receipt["committed_at"])
+        self.assertEqual(verify_sync_state(self.source), [])
         self.assertEqual(self.source.execute("SELECT status FROM sync_outbox").fetchone()[0], "ACKNOWLEDGED")
         self.assertEqual(verify_sync_state(self.source), [])
 

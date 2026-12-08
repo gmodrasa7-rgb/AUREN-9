@@ -106,6 +106,7 @@ class SyncTests(unittest.TestCase):
 
     def test_claimed_event_can_be_received_with_lease_metadata(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")[0]
         result = receive_event(self.target, claimed, consumer_id="replica-A")
         self.assertEqual(result["status"], "ACCEPTED")
@@ -152,6 +153,7 @@ class SyncTests(unittest.TestCase):
 
     def test_ack_requires_matching_durable_receipt(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         with self.assertRaises(ValueError):
             get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
@@ -186,6 +188,7 @@ class SyncTests(unittest.TestCase):
 
     def test_retry_budget_quarantines_after_limit(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         first = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")[0]
         status = defer_event(self.source, event_id="evt-1", lease_token=first["lease_token"], error="network down", max_attempts=1)
         self.assertEqual(status, "QUARANTINED")
@@ -207,6 +210,7 @@ class SyncTests(unittest.TestCase):
         )
         enqueue_event(self.source, self.event)
         enqueue_event(self.source, second)
+        self.source.commit()
         first_claim = claim_batch(self.source, target_id="replica-A", limit=10,
                                   now="2099-11-17T00:00:00Z")
         self.assertEqual([e["event_id"] for e in first_claim], ["evt-1"])
@@ -224,6 +228,7 @@ class SyncTests(unittest.TestCase):
             setup.row_factory = sqlite3.Row
             setup.executescript(SCHEMA)
             enqueue_event(setup, self.event)
+            setup.commit()
             setup.close()
             barrier = threading.Barrier(2)
             results, errors = [], []

@@ -84,6 +84,18 @@ def _aggregate_cursors(conn: sqlite3.Connection) -> dict[str, int]:
     }
 
 
+def _publish_new_file(temporary: Path, destination: Path) -> None:
+    """Atomically publish without replacing a concurrently-created destination."""
+    os.link(temporary, destination)
+    temporary.unlink()
+    if os.name != "nt":
+        directory_fd = os.open(destination.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
+
 def _inspect(path: Path) -> dict[str, Any]:
     conn = sqlite3.connect(f"file:{path.resolve().as_posix()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
@@ -138,7 +150,7 @@ def create_snapshot(source_db: str | Path, snapshot_path: str | Path, *,
 
         inspected = _inspect(temporary)
         digest = _sha256(temporary)
-        os.replace(temporary, destination)
+        _publish_new_file(temporary, destination)
         return {
             "format_version": FORMAT_VERSION,
             "source_db_id": source_db_id,
@@ -202,7 +214,7 @@ def import_snapshot_atomic(snapshot_path: str | Path, receiver_db: str | Path,
         with temporary.open("rb") as stream:
             os.fsync(stream.fileno())
         verify_snapshot(temporary, manifest)
-        os.replace(temporary, destination)
+        _publish_new_file(temporary, destination)
         return {
             "imported": True,
             "receiver_db": str(destination),

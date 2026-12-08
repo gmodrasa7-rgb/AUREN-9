@@ -204,3 +204,9 @@ Inspection timestamp: 2026-12-08. This section is authoritative over earlier sta
 - End-to-end multi-target dispatch/network: NOT_IMPLEMENTED.
 - Authenticated transport and destination verification: NOT_IMPLEMENTED.
 - Overall decision: MODIFY + HOLD; PR remains DRAFT / UNMERGED; no merge or deployment.
+
+
+### Snapshot publication hardening follow-up
+- Commit `6381c0544e952559729d6919954ae0c8fec0819b` changes snapshot and receiver publication to same-directory hard-link creation, which fails rather than overwriting a destination created in a race; it then removes the temporary name and fsyncs the parent directory on non-Windows systems.
+- Exact code SHA `6381c0544e952559729d6919954ae0c8fec0819b`: Actions run `48047137319` SUCCESS; 59 tests passed in 1.105 seconds; Python compilation passed.
+- This improves local file publication durability and no-overwrite behavior; it does not prove crash consistency under power loss, filesystem corruption, or network filesystems.

@@ -580,3 +580,237 @@ def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
         except (TypeError, ValueError, json.JSONDecodeError):
             errors.append({"event_id": row["last_event_id"], "reason": "aggregate_cursor_event_invalid"})
     return errors
+
+
+# Multi-target fan-out (SYNC-34). The immutable event remains in sync_outbox;
+# each target owns an independent delivery state in sync_outbox_deliveries.
+def register_event_targets(conn: sqlite3.Connection, *, event_id: str,
+                           target_ids: list[str]) -> int:
+    """Register immutable event fan-out inside the caller's transaction."""
+    if not conn.in_transaction:
+        raise RuntimeError("register_event_targets requires the caller's active transaction")
+    if not isinstance(event_id, str) or not event_id.strip():
+        raise ValueError("event_id is required")
+    if not isinstance(target_ids, list) or not target_ids:
+        raise ValueError("at least one target_id is required")
+    targets = list(dict.fromkeys(target_ids))
+    if any(not isinstance(t, str) or not t.strip() for t in targets):
+        raise ValueError("target IDs must be non-empty strings")
+    if not conn.execute("SELECT 1 FROM sync_outbox WHERE event_id=?", (event_id,)).fetchone():
+        raise ValueError("outbox event not found")
+    before = conn.total_changes
+    for target in targets:
+        conn.execute(
+            """INSERT OR IGNORE INTO sync_outbox_deliveries
+               (event_id,target_id,status) VALUES(?,?,'PENDING')""",
+            (event_id, target),
+        )
+    return conn.total_changes - before
+
+
+def claim_target_batch(conn: sqlite3.Connection, *, target_id: str,
+                       limit: int = 20, lease_seconds: int = 60,
+                       now: str | None = None) -> list[dict[str, Any]]:
+    """Claim events for one target without changing any other target's state."""
+    if not isinstance(target_id, str) or not target_id.strip() or limit < 1 or lease_seconds < 1:
+        raise ValueError("target_id, positive limit and positive lease are required")
+    if conn.in_transaction:
+        raise RuntimeError("claim_target_batch requires a connection with no active transaction")
+    now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    lease_until = (now_dt + timedelta(seconds=lease_seconds)).isoformat(
+        timespec="microseconds").replace("+00:00", "Z")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute(
+            """UPDATE sync_outbox_deliveries
+               SET status='RETRY_WAIT',lease_token=NULL,lease_until=NULL,
+                   last_error='lease expired before acknowledgement'
+               WHERE target_id=? AND status='IN_FLIGHT' AND lease_until<=?""",
+            (target_id, now),
+        )
+        rows = conn.execute(
+            """SELECT d.event_id,o.event_json,o.payload_sha256
+               FROM sync_outbox_deliveries d
+               JOIN sync_outbox o ON o.event_id=d.event_id
+               WHERE d.target_id=? AND d.status IN ('PENDING','RETRY_WAIT')
+                 AND d.available_at<=?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM sync_outbox_deliveries prior_d
+                   JOIN sync_outbox prior_o ON prior_o.event_id=prior_d.event_id
+                   WHERE prior_d.target_id=d.target_id
+                     AND prior_o.aggregate_type=o.aggregate_type
+                     AND prior_o.aggregate_id=o.aggregate_id
+                     AND prior_o.aggregate_version<o.aggregate_version
+                     AND prior_d.status<>'ACKNOWLEDGED'
+                 )
+               ORDER BY o.created_at,o.event_id LIMIT ?""",
+            (target_id, now, limit),
+        ).fetchall()
+        claimed = []
+        for row in rows:
+            token = uuid.uuid4().hex
+            cur = conn.execute(
+                """UPDATE sync_outbox_deliveries
+                   SET status='IN_FLIGHT',lease_token=?,lease_until=?,attempts=attempts+1
+                   WHERE event_id=? AND target_id=? AND status IN ('PENDING','RETRY_WAIT')
+                     AND available_at<=?""",
+                (token, lease_until, row["event_id"], target_id, now),
+            )
+            if cur.rowcount != 1:
+                continue
+            event = json.loads(row["event_json"])
+            event["payload_sha256"] = row["payload_sha256"]
+            event["lease_token"] = token
+            event["target_id"] = target_id
+            claimed.append(event)
+        conn.commit()
+        return claimed
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def acknowledge_target(conn: sqlite3.Connection, *, receipt: dict[str, str],
+                       now: str | None = None) -> None:
+    """Acknowledge one target's exact active lease; never mutate sibling targets."""
+    required = ("consumer_id", "event_id", "payload_sha256", "outcome",
+                "committed_at", "lease_token")
+    if not isinstance(receipt, dict) or any(not receipt.get(k) for k in required):
+        raise ValueError("complete durable receipt and delivery lease token are required")
+    if receipt["outcome"] != "APPLIED":
+        raise ValueError("receiver receipt outcome is not APPLIED")
+    target_id, event_id = receipt["consumer_id"], receipt["event_id"]
+    now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    canonical_receipt = {k: receipt[k] for k in required}
+    receipt_json = canonical_json(canonical_receipt)
+    receipt_digest = payload_hash(canonical_receipt)
+    row = conn.execute(
+        """SELECT d.status,d.lease_token,d.lease_until,d.receiver_receipt_json,
+                  o.payload_sha256
+           FROM sync_outbox_deliveries d JOIN sync_outbox o ON o.event_id=d.event_id
+           WHERE d.event_id=? AND d.target_id=?""", (event_id, target_id)
+    ).fetchone()
+    if not row:
+        raise ValueError("target delivery not found")
+    if row["payload_sha256"] != receipt["payload_sha256"]:
+        raise ValueError("receiver receipt payload does not match event")
+    if row["status"] == "ACKNOWLEDGED":
+        if row["receiver_receipt_json"] == receipt_json:
+            return
+        raise ValueError("acknowledged target delivery conflicts with supplied receipt")
+    if row["status"] != "IN_FLIGHT" or row["lease_token"] != receipt["lease_token"]:
+        raise ValueError("stale receipt: target lease is not active")
+    if not row["lease_until"] or row["lease_until"] <= now:
+        raise ValueError("expired target lease cannot be acknowledged")
+    with conn:
+        cur = conn.execute(
+            """UPDATE sync_outbox_deliveries
+               SET status='ACKNOWLEDGED',acknowledged_at=?,receiver_receipt_json=?,
+                   receiver_receipt_sha256=?,lease_token=NULL,lease_until=NULL,last_error=''
+               WHERE event_id=? AND target_id=? AND status='IN_FLIGHT'
+                 AND lease_token=? AND lease_until>?""",
+            (now, receipt_json, receipt_digest, event_id, target_id,
+             receipt["lease_token"], now),
+        )
+        if cur.rowcount != 1:
+            raise ValueError("target lease expired or changed before acknowledgement")
+
+
+def defer_target_event(conn: sqlite3.Connection, *, event_id: str, target_id: str,
+                       lease_token: str, error: str, max_attempts: int = 8,
+                       available_at: str | None = None,
+                       retry_after: str | int | float | None = None,
+                       base_delay_seconds: float = 1.0,
+                       max_delay_seconds: float = 300.0,
+                       random_value: float | None = None,
+                       now: str | None = None) -> str:
+    """Schedule retry/quarantine for one target only."""
+    if not isinstance(error, str) or not error:
+        raise ValueError("error must be a non-empty string")
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("max_attempts must be a positive integer")
+    now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    row = conn.execute(
+        """SELECT attempts FROM sync_outbox_deliveries
+           WHERE event_id=? AND target_id=? AND status='IN_FLIGHT'
+             AND lease_token=? AND lease_until>?""",
+        (event_id, target_id, lease_token, now),
+    ).fetchone()
+    if not row:
+        raise ValueError("active, unexpired target lease not found")
+    status = "QUARANTINED" if row["attempts"] >= max_attempts else "RETRY_WAIT"
+    if available_at is None:
+        available_at = compute_retry_available_at(
+            attempt=row["attempts"], now=now, base_delay_seconds=base_delay_seconds,
+            max_delay_seconds=max_delay_seconds, retry_after=retry_after,
+            random_value=random_value)
+    else:
+        try:
+            dt = datetime.fromisoformat(available_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except ValueError as exc:
+            raise ValueError("available_at must be an ISO-8601 timestamp") from exc
+        available_at = dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    with conn:
+        cur = conn.execute(
+            """UPDATE sync_outbox_deliveries
+               SET status=?,available_at=?,last_error=?,lease_token=NULL,lease_until=NULL
+               WHERE event_id=? AND target_id=? AND status='IN_FLIGHT'
+                 AND lease_token=? AND lease_until>?""",
+            (status, available_at, error[:2000], event_id, target_id, lease_token, now),
+        )
+        if cur.rowcount != 1:
+            raise ValueError("target lease expired or changed before retry was scheduled")
+    return status
+
+
+def verify_target_deliveries(conn: sqlite3.Connection) -> list[dict[str, str]]:
+    """Audit target delivery rows independently from legacy single-target state."""
+    errors: list[dict[str, str]] = []
+    for row in conn.execute(
+        """SELECT d.*,o.payload_sha256 AS event_hash
+           FROM sync_outbox_deliveries d LEFT JOIN sync_outbox o ON o.event_id=d.event_id"""
+    ):
+        if row["event_hash"] is None:
+            errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                           "reason": "delivery_event_missing"})
+        if row["status"] == "IN_FLIGHT" and not all(
+            row[k] for k in ("lease_token", "lease_until")
+        ):
+            errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                           "reason": "target_lease_incomplete"})
+        if row["status"] != "IN_FLIGHT" and row["lease_token"]:
+            errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                           "reason": "target_lease_present_outside_inflight"})
+        if row["status"] == "ACKNOWLEDGED":
+            if not row["receiver_receipt_json"] or not row["receiver_receipt_sha256"]:
+                errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                               "reason": "target_ack_without_receipt"})
+            else:
+                try:
+                    receipt = json.loads(row["receiver_receipt_json"])
+                    if (payload_hash(receipt) != row["receiver_receipt_sha256"]
+                        or receipt.get("event_id") != row["event_id"]
+                        or receipt.get("consumer_id") != row["target_id"]
+                        or receipt.get("payload_sha256") != row["event_hash"]
+                        or receipt.get("outcome") != "APPLIED"):
+                        errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                                       "reason": "target_receipt_mismatch"})
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    errors.append({"event_id": row["event_id"], "target_id": row["target_id"],
+                                   "reason": "target_receipt_invalid"})
+    return errors

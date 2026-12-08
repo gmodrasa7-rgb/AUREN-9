@@ -304,3 +304,34 @@ This section is the current implementation ledger. Earlier numbered sections and
 - Remaining authorization limitations are unchanged: `approved_by` is a caller-supplied label, no trusted approver identity provider exists, `authorize_action()` commits token consumption before the downstream effect, and no actual CLI/API/Worker/MCP route has yet been integrated. The primitive must not be described as end-to-end enforcement.
 
 - Verification update: exact-head Actions run #870 / `48064288278` for branch head `c09fcff51e26f32c4cc87e003385b8e3ca174c91` completed SUCCESS. Both unit-test and Python compilation steps passed. This includes the approval not-before regression test. No live service or production DB was exercised.
+
+
+## IVS-0R execution update — 2026-12-08
+
+### External primary-source findings
+- MCP Authorization specification (2025-11-25): resource servers must validate audience/resource binding; token passthrough is forbidden; clients must use the resource parameter. This is a future HTTP-MCP requirement, not a reason to add OAuth to the current local-only SQLite pilot.
+- LangGraph fault-tolerance documentation: retries are at-least-once; side effects outside checkpoint boundaries can repeat. AUREN therefore requires stable idempotency keys and provider-side deduplication before any remote side effect.
+- OWASP AI Exchange general controls: tool permissions belong in backend enforcement, using per-operation allowlists and deny-by-default handling; prompts are not an authorization boundary.
+- Memory evaluation: LongMemEval/LoCoMo and MemoryAgentBench cover distinct recall, temporal, multi-hop, and memory-operation behaviours. Scores from vendor reports are not comparable without a fixed model, judge, prompt, retrieval budget, and dataset split.
+
+### Code changes in this iteration
+- Added explicit KB write capability names to the authorization allowlist.
+- Added capability checks before KB CLI writes: source, claim, evidence, adjudication proposal, and adjudication review.
+- Removed implicit sync-schema DDL from the general KB connection helper. Schema creation now occurs only through explicit init.
+- Added tests/test_auren_kb_auth.py for no-hidden-schema-write, explicit initialization, allowlist denial, and guard-before-mutation.
+- Migration now checks source DB integrity before backup, validates the backup integrity and foreign keys, and only attempts restore from a backup that passed validation.
+- Updated adjudication test fixture to initialize both core and sync schema explicitly.
+
+### Failure ledger and correction
+- First CI after the connection-helper change failed: test_mixed_evidence_creates_proposal_without_changing_claim had initialized only core schema and therefore lacked the sync outbox required by the newly explicit write path.
+- Corrected the test fixture to initialize database/sync_schema.sql explicitly.
+- This is a test-fixture compatibility failure, not evidence that a production database was migrated. Await exact-head CI for commit 8f6b67950256e8473421d3e836fec7bcc2b11796.
+
+### Authorization boundary limitation
+The current KB CLI uses a fixed local-cli actor label. This is a capability allowlist check, not proof of OS-user identity, a trusted human approver, or an authenticated principal. It does not protect direct SQL writes or all discovery/worker routes. Do not describe this as complete route-wide authorization.
+
+### Not executed
+- No live Discord ingestion or privileged intents.
+- No HTTP MCP server/OAuth deployment.
+- No LongMemEval/LoCoMo/MemoryAgentBench score run.
+- No production DB migration, external private-data export, PR merge, or deployment.

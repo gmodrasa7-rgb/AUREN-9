@@ -293,3 +293,12 @@ This section is the current implementation ledger. Earlier numbered sections and
 
 ### Operating status
 **ACTIVE IMPLEMENTATION / RESEARCH.** There is no project-wide HOLD. Draft/unmerged is a release boundary only; it does not block code changes, community research, tests, benchmark work or documentation. Production deployment is NOT_RUN. Independent review is NOT_RUN.
+
+
+### 2026-12-08 follow-up — approval not-before enforcement
+- Code review found that `authorize_action()` checked approval expiry but did not check the stored `issued_at` timestamp. A token issued with a future not-before time could therefore be accepted early.
+- Fixed the authorization query to load `issued_at` and reject `now < issued_at` with `DENY: approval is not yet valid`.
+- Added regression test `test_future_dated_approval_is_not_valid_before_issued_at`.
+- Code commit: `81591760b39edc4693df21ab400306d8951ecc7d`; test commit: `c5e577c8d757f9c3cf9a2e0c2db112e66a54d1f0`.
+- Exact-head Actions run #868 / `48064220681` was QUEUED when checked; the fix is not yet CI-verified.
+- Remaining authorization limitations are unchanged: `approved_by` is a caller-supplied label, no trusted approver identity provider exists, `authorize_action()` commits token consumption before the downstream effect, and no actual CLI/API/Worker/MCP route has yet been integrated. The primitive must not be described as end-to-end enforcement.

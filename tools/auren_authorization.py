@@ -108,3 +108,65 @@ def authorize_action(conn: sqlite3.Connection, *, actor_id: str, action: str,
     except Exception:
         conn.rollback()
         raise
+
+
+def execute_authorized_action(conn: sqlite3.Connection, *, actor_id: str,
+                              action: str, resource: str, parameters: Any,
+                              now: str, approval_token: str,
+                              effect: Any) -> Any:
+    """Consume approval and apply a local SQLite effect in one transaction.
+
+    The callback must use this connection and must not commit or perform
+    network/filesystem/process side effects. External effects require a
+    transactional outbox and provider-side idempotency/reconciliation.
+    """
+    if action not in PRIVILEGED_ACTIONS:
+        raise PermissionError("DENY: transactional execution is restricted to privileged actions")
+    if not callable(effect):
+        raise TypeError("effect must be callable")
+    if not all(isinstance(v, str) and v.strip() for v in (actor_id, resource, approval_token)):
+        raise PermissionError("DENY: actor, resource and approval are required")
+    current = _time(now)
+    digest = hashlib.sha256(approval_token.encode("utf-8")).hexdigest()
+    if conn.in_transaction:
+        raise RuntimeError("execute_authorized_action requires a connection with no active transaction")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        row = conn.execute(
+            """SELECT actor_id,action,resource,parameters_sha256,issued_at,expires_at,status
+               FROM auren_action_approvals WHERE token_sha256=?""", (digest,)
+        ).fetchone()
+        if row is None:
+            raise PermissionError("DENY: approval token is unknown")
+        a, act, res, param_hash, issued, expiry, status = row
+        if (a != actor_id or act != action or res != resource or
+                param_hash != _hash(parameters)):
+            raise PermissionError("DENY: approval scope does not match actor/action/resource/parameters")
+        if status != "ACTIVE":
+            raise PermissionError("DENY: approval is already consumed or revoked")
+        if current < _time(issued):
+            raise PermissionError("DENY: approval is not yet valid")
+        if current >= _time(expiry):
+            raise PermissionError("DENY: approval has expired")
+        changed = conn.execute(
+            """UPDATE auren_action_approvals SET status='CONSUMED',consumed_at=?
+               WHERE token_sha256=? AND status='ACTIVE'""",
+            (current.isoformat().replace("+00:00", "Z"), digest)
+        ).rowcount
+        if changed != 1:
+            raise PermissionError("DENY: approval was concurrently consumed")
+        conn.execute(
+            """INSERT INTO auren_approval_audit
+               (token_sha256,event_type,actor_id,action,resource,occurred_at)
+               VALUES(?,'CONSUMED',?,?,?,?)""",
+            (digest, actor_id, action, resource, current.isoformat().replace("+00:00", "Z"))
+        )
+        result = effect(conn)
+        if conn.in_transaction is False:
+            raise RuntimeError("effect callback ended the authorization transaction")
+        conn.commit()
+        return result
+    except BaseException:
+        if conn.in_transaction:
+            conn.rollback()
+        raise

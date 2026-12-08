@@ -39,6 +39,12 @@ CREATE TABLE sync_quarantine(
  quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
  UNIQUE(consumer_id,event_id,payload_sha256)
 );
+CREATE TABLE sync_aggregate_cursors(
+ consumer_id TEXT NOT NULL,aggregate_type TEXT NOT NULL,aggregate_id TEXT NOT NULL,
+ last_version INTEGER NOT NULL CHECK(last_version>=1),last_event_id TEXT NOT NULL,
+ updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ PRIMARY KEY(consumer_id,aggregate_type,aggregate_id)
+);
 CREATE TABLE effects(event_id TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -98,9 +104,10 @@ class SyncTests(unittest.TestCase):
         try:
             con.executescript(schema.read_text(encoding="utf-8"))
             version = con.execute("SELECT MAX(version) FROM sync_schema_migrations").fetchone()[0]
-            self.assertEqual(version, 1)
+            self.assertEqual(version, 2)
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            self.assertTrue({"sync_outbox", "sync_inbox", "sync_receipts", "sync_quarantine"} <= tables)
+            self.assertTrue({"sync_outbox", "sync_inbox", "sync_receipts",
+                             "sync_quarantine", "sync_aggregate_cursors"} <= tables)
         finally:
             con.close()
 
@@ -226,6 +233,51 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(
             self.source.execute("SELECT status FROM sync_outbox WHERE event_id='evt-1'").fetchone()[0],
             "IN_FLIGHT")
+
+    def test_receiver_rejects_gap_then_accepts_replay_after_predecessor(self):
+        second = make_event(
+            event_id="evt-2", event_type="CLAIM_UPDATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-1", aggregate_version=2,
+            payload={"claim_text": "updated"}, recorded_at="2099-11-17T00:00:01Z",
+        )
+        gap = receive_event(self.target, second, consumer_id="replica-A",
+                            apply=lambda conn, body: conn.execute(
+                                "INSERT INTO effects VALUES(?,?)", (body["event_id"], "done")))
+        self.assertEqual(gap["status"], "GAP")
+        self.assertEqual(gap["expected_version"], "1")
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_inbox").fetchone()[0], 0)
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 0)
+
+        first = receive_event(self.target, self.event, consumer_id="replica-A",
+                              apply=lambda conn, body: conn.execute(
+                                  "INSERT INTO effects VALUES(?,?)", (body["event_id"], "done")))
+        self.assertEqual(first["status"], "ACCEPTED")
+        replay = receive_event(self.target, second, consumer_id="replica-A",
+                               apply=lambda conn, body: conn.execute(
+                                   "INSERT INTO effects VALUES(?,?)", (body["event_id"], "done")))
+        self.assertEqual(replay["status"], "ACCEPTED")
+        cursor = self.target.execute(
+            """SELECT last_version,last_event_id FROM sync_aggregate_cursors
+               WHERE consumer_id='replica-A' AND aggregate_type='claim' AND aggregate_id='clm-1'"""
+        ).fetchone()
+        self.assertEqual(tuple(cursor), (2, "evt-2"))
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM effects").fetchone()[0], 2)
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_quarantine").fetchone()[0], 1)
+
+    def test_receiver_quarantines_stale_aggregate_version(self):
+        receive_event(self.target, self.event, consumer_id="replica-A",
+                      apply=lambda conn, body: None)
+        stale = make_event(
+            event_id="evt-old", event_type="CLAIM_CREATED", schema_version=1,
+            aggregate_type="claim", aggregate_id="clm-1", aggregate_version=1,
+            payload={"claim_text": "older competing event"},
+            recorded_at="2099-11-16T00:00:00Z",
+        )
+        result = receive_event(self.target, stale, consumer_id="replica-A",
+                               apply=lambda conn, body: self.fail("stale event must not apply"))
+        self.assertEqual(result["status"], "STALE")
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_inbox").fetchone()[0], 1)
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 1)
 
     def test_existing_inbox_without_receipt_is_quarantined(self):
         receive_event(self.target, self.event, consumer_id="replica-A", apply=lambda conn, body: None)

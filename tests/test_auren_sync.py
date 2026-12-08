@@ -161,11 +161,11 @@ class SyncTests(unittest.TestCase):
         try:
             con.executescript(schema.read_text(encoding="utf-8"))
             version = con.execute("SELECT MAX(version) FROM sync_schema_migrations").fetchone()[0]
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"sync_outbox", "sync_inbox", "sync_receipts",
                              "sync_quarantine", "sync_aggregate_cursors",
-                             "sync_aggregate_versions"} <= tables)
+                             "sync_aggregate_versions", "sync_outbox_deliveries"} <= tables)
         finally:
             con.close()
 

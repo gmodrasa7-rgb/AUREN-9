@@ -176,3 +176,29 @@ Inspection timestamp: 2026-12-08. This section is authoritative over earlier sta
 - Additive/idempotent schema regression test: TESTED at exact SHA above.
 - Per-target dispatcher, snapshot/bootstrap, automatic gap replay, authenticated transport, destination reconciliation, real-database migration/rollback, independent review and restore drill: NOT_IMPLEMENTED / NOT_RUN.
 - Overall: MODIFY + HOLD. Do not merge or deploy.
+
+
+## Follow-up: fan-out isolation and snapshot bootstrap — 2026-12-08
+
+### Changes
+- `tools/auren_sync.py` commit `9fe2ce25998f3c1e650ab1595c2c943ca414ceaf`: legacy single-target `claim_batch()` now excludes any event already registered in `sync_outbox_deliveries`. This prevents the legacy queue from stealing a fan-out event and bypassing independent per-target state.
+- `tools/auren_sync.py` also accepts optional `target_ids` in `enqueue_domain_event()`; when supplied, domain event creation and per-target registration occur in the caller's same active SQLite transaction.
+- `tests/test_auren_sync.py` commits `f15d07c0df77c10f6c526a8699bbf59073354545` and `d9422716caba97ea08700d6a8f8977a36998e244`: test legacy-queue exclusion, sibling-target isolation, and atomic domain-event + target registration. The first test attempt failed because a sqlite3 connection context manager does not start a transaction without a write; the fixture was corrected to issue explicit `BEGIN IMMEDIATE`. The failed run remains preserved.
+- Added `tools/auren_snapshot.py` (commit `02799ae9424fef3d9da70aa669055f1e8f6e1ca7`) and `tests/test_auren_snapshot.py` (commit `e65e1abd3497b8506d045c08db753b0261261ad3`). It creates a consistent local SQLite backup and manifest containing source DB ID, SHA-256, schema versions, row counts, aggregate version map and receiver cursors; verifies byte hash plus SQLite integrity/FK checks; imports atomically into a new receiver path and refuses to overwrite an existing receiver.
+- Exact latest code/test commit `d9422716caba97ea08700d6a8f8977a36998e244`: GitHub Actions run `48046783175` SUCCESS; 59 tests passed in 1.176 seconds; Python compilation passed. Log: https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48046783175 (canonical run: https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48046783175).
+- Latest tested branch head at this update: `d9422716caba97ea08700d6a8f8977a36998e244`. Branch comparison: 72 commits ahead, 0 behind main.
+
+### Exact scope limits
+- Snapshot/bootstrap is now IMPLEMENTED + TESTED for local SQLite file creation, manifest verification, and atomic import to a new receiver DB. It does not provide authenticated remote transfer, manifest signatures, active-database replacement, automatic post-bootstrap gap replay, or multi-device verification.
+- Multi-target dispatch is PARTIAL: atomic registration and legacy queue isolation are tested; no network sender/worker loop, live transport, authenticated receiver identity, destination read-back verification, or partial-success repair exists.
+- Receiver APPLIED transaction and duplicate handling are covered by unit tests; hard process-kill crash-window testing and independent recovery reproduction remain NOT_RUN.
+- Migration/rollback against a copied real user DB remains NOT_RUN. The existing schema test is in-memory; do not run migration against user production data.
+- PR #9/#10/#11 were inspected. PR #9 distinguishes sender-stored receipt evidence from receiver-local receipt state; PR #10 defines the global lifecycle/event envelope; PR #11 implements a limited dependency-free validator. An explicit adapter plus cross-schema compatibility tests remain required.
+- Community collector still leaves Discourse disabled; Discord is not integrated. No private channel access or bot credentials were used.
+
+### Current status supersedes older statements above
+- Snapshot/bootstrap local primitive: IMPLEMENTED + TESTED.
+- Multi-target registration/queue isolation: IMPLEMENTED + TESTED (local SQLite only).
+- End-to-end multi-target dispatch/network: NOT_IMPLEMENTED.
+- Authenticated transport and destination verification: NOT_IMPLEMENTED.
+- Overall decision: MODIFY + HOLD; PR remains DRAFT / UNMERGED; no merge or deployment.

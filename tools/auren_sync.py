@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable
 
 
@@ -352,21 +354,109 @@ def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str],
             raise ValueError("outbox event changed, expired, or lease was replaced before acknowledgement")
 
 
+def compute_retry_available_at(*, attempt: int, now: str | None = None,
+                               base_delay_seconds: float = 1.0,
+                               max_delay_seconds: float = 300.0,
+                               retry_after: str | int | float | None = None,
+                               random_value: float | None = None) -> str:
+    """Return a capped exponential full-jitter retry time.
+
+    Retry-After accepts RFC 9110 delay-seconds or HTTP-date. A valid server
+    delay is a minimum and is not shortened by the local exponential cap.
+    random_value is injectable for deterministic tests; production uses
+    random.random().
+    """
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError("attempt must be a positive integer")
+    if base_delay_seconds <= 0 or max_delay_seconds <= 0:
+        raise ValueError("retry delay bounds must be positive")
+    now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+
+    ceiling = min(float(base_delay_seconds), float(max_delay_seconds))
+    for _ in range(min(attempt - 1, 64)):
+        ceiling = min(float(max_delay_seconds), ceiling * 2.0)
+        if ceiling >= max_delay_seconds:
+            break
+    sample = random.random() if random_value is None else float(random_value)
+    if not 0.0 <= sample <= 1.0:
+        raise ValueError("random_value must be between 0 and 1")
+    delay = sample * ceiling
+
+    if retry_after is not None:
+        if isinstance(retry_after, (int, float)) and not isinstance(retry_after, bool):
+            server_delay = float(retry_after)
+        elif isinstance(retry_after, str):
+            value = retry_after.strip()
+            if value.isdigit():
+                server_delay = float(value)
+            else:
+                try:
+                    retry_dt = parsedate_to_datetime(value)
+                    if retry_dt.tzinfo is None:
+                        retry_dt = retry_dt.replace(tzinfo=timezone.utc)
+                    server_delay = (retry_dt.astimezone(timezone.utc) - now_dt).total_seconds()
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError("Retry-After must be delay-seconds or HTTP-date") from exc
+        else:
+            raise ValueError("Retry-After must be delay-seconds or HTTP-date")
+        if server_delay < 0:
+            server_delay = 0.0
+        delay = max(delay, server_delay)
+
+    return (now_dt + timedelta(seconds=delay)).isoformat(
+        timespec="microseconds").replace("+00:00", "Z")
+
+
 def defer_event(conn: sqlite3.Connection, *, event_id: str, lease_token: str,
-                error: str, max_attempts: int = 8, available_at: str | None = None) -> str:
+                error: str, max_attempts: int = 8, available_at: str | None = None,
+                retry_after: str | int | float | None = None,
+                base_delay_seconds: float = 1.0,
+                max_delay_seconds: float = 300.0,
+                random_value: float | None = None,
+                now: str | None = None) -> str:
+    if not isinstance(error, str) or not error:
+        raise ValueError("error must be a non-empty string")
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("max_attempts must be a positive integer")
+    now = now or utc_now()
+    try:
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError as exc:
+        raise ValueError("now must be an ISO-8601 timestamp") from exc
+    now = now_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
     row = conn.execute(
-        "SELECT attempts FROM sync_outbox WHERE event_id=? AND status='IN_FLIGHT' AND lease_token=?",
-        (event_id, lease_token),
+        """SELECT attempts FROM sync_outbox
+           WHERE event_id=? AND status='IN_FLIGHT' AND lease_token=? AND lease_until>?""",
+        (event_id, lease_token, now),
     ).fetchone()
     if not row:
-        raise ValueError("active lease not found")
+        raise ValueError("active, unexpired lease not found")
     status = "QUARANTINED" if row["attempts"] >= max_attempts else "RETRY_WAIT"
+    if available_at is None:
+        available_at = compute_retry_available_at(
+            attempt=row["attempts"], now=now,
+            base_delay_seconds=base_delay_seconds,
+            max_delay_seconds=max_delay_seconds,
+            retry_after=retry_after, random_value=random_value)
+    else:
+        try:
+            available_dt = datetime.fromisoformat(available_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except ValueError as exc:
+            raise ValueError("available_at must be an ISO-8601 timestamp") from exc
+        available_at = available_dt.isoformat(timespec="microseconds").replace("+00:00", "Z")
     with conn:
-        conn.execute(
+        cur = conn.execute(
             """UPDATE sync_outbox SET status=?,available_at=?,last_error=?,
-               lease_token=NULL,lease_until=NULL WHERE event_id=? AND lease_token=?""",
-            (status, available_at or utc_now(), error[:2000], event_id, lease_token),
+               lease_token=NULL,lease_until=NULL
+               WHERE event_id=? AND status='IN_FLIGHT' AND lease_token=? AND lease_until>?""",
+            (status, available_at, error[:2000], event_id, lease_token, now),
         )
+        if cur.rowcount != 1:
+            raise ValueError("lease expired or changed before retry was scheduled")
     return status
 
 

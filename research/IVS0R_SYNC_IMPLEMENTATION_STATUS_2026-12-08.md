@@ -239,3 +239,14 @@ Latest branch head at this audit: `92d0e4eb388c892142c5771e226325bd2cf3ed71`.
 ### Decision
 C03 = PARTIAL (local bounded primitive implemented; worker, sender integration, bootstrap cursor repair, crash-window tests and exact-head CI absent).
 Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, deployment, production DB change, external transfer, or paid service.
+
+
+## Exact-head CI result — 2026-12-08 11:50 UTC
+
+- Tested commit: `42036619e904489e7fd4d812af30762cd8f9b336`.
+- GitHub Actions run: [#48053667100](https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48053667100).
+- Conclusion: SUCCESS.
+- Unit tests: **64 passed**, 1.435 seconds.
+- Python compilation: SUCCESS for `auren_sync.py`, `auren_snapshot.py`, `auren_kb.py`, `auren_discovery.py`, and `auren_community_discovery.py`.
+- New replay regression tests all passed: ordered predecessor replay, missing predecessor blocking, wrong aggregate rejection, tampered digest rejection, and bounded resumable replay.
+- CI scope remains unit tests and compilation. It does not prove network delivery, worker scheduling, real database migration/restore, two-device crash recovery, authentication, or independent review.

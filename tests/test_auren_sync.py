@@ -236,6 +236,51 @@ class SyncTests(unittest.TestCase):
         result = receive_event(self.target, claimed, consumer_id="replica-A", apply=lambda conn, body: None)
         self.assertEqual(result["status"], "ACCEPTED")
 
+    def test_legacy_claim_cannot_steal_registered_fanout_event(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1",
+                               target_ids=["replica-A", "replica-B"])
+        self.source.commit()
+
+        # The legacy single-target queue must not race or consume an event
+        # already assigned to the independent per-target delivery ledger.
+        self.assertEqual(
+            claim_batch(self.source, target_id="legacy-target",
+                        now="2099-11-17T00:00:00Z"),
+            [],
+        )
+        claimed = claim_target_batch(
+            self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
+        self.assertEqual([event["event_id"] for event in claimed], ["evt-1"])
+        sibling = self.source.execute(
+            "SELECT status FROM sync_outbox_deliveries "
+            "WHERE event_id='evt-1' AND target_id='replica-B'"
+        ).fetchone()
+        self.assertEqual(sibling["status"], "PENDING")
+
+    def test_domain_event_registers_targets_in_same_transaction(self):
+        with self.source:
+            event_id = enqueue_domain_event(
+                self.source, event_type="CLAIM_UPSERT",
+                aggregate_type="claim", aggregate_id="clm-fanout",
+                payload={"claim_id": "clm-fanout", "claim_text": "v1"},
+                target_ids=["replica-A", "replica-B"],
+            )
+            rows = self.source.execute(
+                "SELECT target_id,status FROM sync_outbox_deliveries "
+                "WHERE event_id=? ORDER BY target_id", (event_id,)
+            ).fetchall()
+            self.assertEqual(
+                [(row["target_id"], row["status"]) for row in rows],
+                [("replica-A", "PENDING"), ("replica-B", "PENDING")],
+            )
+        self.assertEqual(
+            self.source.execute(
+                "SELECT COUNT(*) FROM sync_outbox WHERE event_id=?", (event_id,)
+            ).fetchone()[0],
+            1,
+        )
+
     def test_claim_batch_creates_lease(self):
         enqueue_event(self.source, self.event)
         self.source.commit()

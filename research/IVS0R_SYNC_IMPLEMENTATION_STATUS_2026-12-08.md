@@ -250,3 +250,15 @@ Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, 
 - Python compilation: SUCCESS for `auren_sync.py`, `auren_snapshot.py`, `auren_kb.py`, `auren_discovery.py`, and `auren_community_discovery.py`.
 - New replay regression tests all passed: ordered predecessor replay, missing predecessor blocking, wrong aggregate rejection, tampered digest rejection, and bounded resumable replay.
 - CI scope remains unit tests and compilation. It does not prove network delivery, worker scheduling, real database migration/restore, two-device crash recovery, authentication, or independent review.
+
+
+## Global event contract adapter — 2026-12-08
+
+- Added the PR #10 global event JSON Schema and PR #11 dependency-free validator to this isolated remediation branch.
+- Added `tools/auren_sync_contract.py`: explicit conversion from the local AUREN envelope to global schema v1.0.0. It verifies the local payload digest, canonicalizes the local `evt_<32 hex>` identifier to UUID, requires explicit domain/project/actor/classification/epistemic/sync-state/payload-location inputs, requires an explicit event-type map, and requires explicit source-reference kind when a source reference exists.
+- No event semantics, timestamps, classifications, repository payload paths, or source kinds are silently inferred. Missing/ambiguous inputs fail closed. Global schema validation runs before returning an envelope.
+- Added five contract-adapter regression tests covering valid conversion, unknown event mapping, missing occurrence time, missing source-reference kind, and VERIFIED-without-PASS rejection.
+- Exact code/test commit: `c3631ab7a4281c108a6d9fe5a34a86cc89b4cdf3`; GitHub Actions run #835 / ID `48054631512`: SUCCESS; 69 tests passed in 1.296s.
+- Follow-up CI configuration commit: `1f7f4eebbe24989ab2b0ae00dc9e180fdacf7d77` adds both new Python modules to the compile step. Exact-head CI run #837 / ID `48054795087` was IN_PROGRESS at the time of this update.
+- Scope: adapter is an opt-in conversion function; no automatic cross-repository dispatch, no network transport, no external writes, and no global event promotion. Mapping coverage remains caller-supplied and must be reviewed for each domain.
+- PR #66 remains DRAFT / OPEN / UNMERGED. Main remains unchanged.

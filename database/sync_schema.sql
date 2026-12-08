@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS sync_schema_migrations (
  description TEXT NOT NULL
 );
 
--- Schema v10: local transactional outbox, receiver inbox, durable receipts and quarantine.
+-- Sync schema v4: local transactional outbox, receiver inbox, durable receipts and quarantine.
 -- Delivery remains at-least-once; network transport and cross-repository rollout are separate.
 CREATE TABLE IF NOT EXISTS sync_outbox (
  event_id TEXT PRIMARY KEY,

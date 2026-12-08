@@ -294,3 +294,18 @@ Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, 
 - Crash after receiver commit but before sender ACK leaves the sender lease IN_FLIGHT while receiver effect + receipt are durable. After lease expiry, the local dispatcher redelivers; receiver deduplication returns DUPLICATE and the sender ACKs with the new lease token. Domain effect count remains exactly one.
 - Exact code/test SHA `fc56ccccc5ddcfb035db7266bc84bb0b5edc9237`; Actions run #853 / ID `48056150671`: SUCCESS; **82 tests passed** in 1.348s.
 - This validates two explicit local SQLite process-death windows. It does not prove power-loss durability, filesystem/network-FS behavior, real user DB migration/rollback, or remote transport recovery.
+
+
+## Backup-first migration and rollback harness — 2026-12-08
+
+- Added `tools/auren_migrate.py`: explicit local migration command, refuses missing DB / same source-backup path / existing backup, takes a SQLite online backup before applying idempotent core+sync schema scripts, validates integrity and foreign keys, retains backup on success.
+- On any migration or validation exception, closes the target and restores the pre-migration SQLite backup. No implicit migration at import or startup.
+- Three isolated tests cover: v3 core DB → sync schema v4 with existing claim data preserved; injected post-migration failure restores the pre-migration schema/data; existing backup is never overwritten.
+- Exact code/test/workflow head `87812101abf566841981c692d47a3d0c6dfbe1ed`; Actions run #860 / ID `48056841231`: SUCCESS; **85 tests passed** in 1.679s; `py_compile` passed including migration tool.
+- This is a disposable test DB harness only. No user data directory, actual device DB, cloud Drive, or production DB was opened or migrated. WAL sidecar/power-loss and cross-filesystem recovery remain outside this test.
+
+## Execution posture update
+
+- Development status: ACTIVE. Do not globally freeze research or implementation.
+- Safety gates apply only to live irreversible/high-impact effects: production DB writes/migrations, external publication/export, connector writes, privileged process execution, merge/deployment.
+- Continue local implementation, isolated tests, evidence collection, review, and documentation without waiting for those production gates.

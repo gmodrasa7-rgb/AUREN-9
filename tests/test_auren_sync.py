@@ -8,6 +8,7 @@ from pathlib import Path
 from tools.auren_sync import (
     acknowledge, claim_batch, compute_retry_available_at, defer_event, enqueue_event,
     get_receipt, make_event, receive_event, verify_sync_state, payload_hash,
+    enqueue_domain_event,
 )
 
 
@@ -39,6 +40,11 @@ CREATE TABLE sync_quarantine(
  quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
  UNIQUE(consumer_id,event_id,payload_sha256)
 );
+CREATE TABLE sync_aggregate_versions(
+ aggregate_type TEXT NOT NULL,aggregate_id TEXT NOT NULL,
+ last_version INTEGER NOT NULL CHECK(last_version>=1),
+ PRIMARY KEY(aggregate_type,aggregate_id)
+);
 CREATE TABLE sync_aggregate_cursors(
  consumer_id TEXT NOT NULL,aggregate_type TEXT NOT NULL,aggregate_id TEXT NOT NULL,
  last_version INTEGER NOT NULL CHECK(last_version>=1),last_event_id TEXT NOT NULL,
@@ -66,6 +72,47 @@ class SyncTests(unittest.TestCase):
     def tearDown(self):
         self.source.close()
         self.target.close()
+
+    def test_domain_event_requires_active_domain_transaction(self):
+        with self.assertRaisesRegex(RuntimeError, "active domain transaction"):
+            enqueue_domain_event(
+                self.source, event_type="CLAIM_UPSERT",
+                aggregate_type="claim", aggregate_id="clm-1",
+                payload={"claim_id": "clm-1", "claim_text": "test"})
+
+    def test_domain_event_versions_increment_and_rollback_together(self):
+        self.source.execute("CREATE TABLE domain_rows(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+        with self.source:
+            self.source.execute("INSERT INTO domain_rows VALUES('clm-1','v1')")
+            first_id = enqueue_domain_event(
+                self.source, event_type="CLAIM_UPSERT",
+                aggregate_type="claim", aggregate_id="clm-1",
+                payload={"claim_id": "clm-1", "claim_text": "v1"})
+        first = self.source.execute(
+            "SELECT aggregate_version FROM sync_outbox WHERE event_id=?", (first_id,)).fetchone()[0]
+        self.assertEqual(first, 1)
+        with self.assertRaises(RuntimeError):
+            with self.source:
+                self.source.execute("UPDATE domain_rows SET body='v2' WHERE id='clm-1'")
+                second_id = enqueue_domain_event(
+                    self.source, event_type="CLAIM_UPSERT",
+                    aggregate_type="claim", aggregate_id="clm-1",
+                    payload={"claim_id": "clm-1", "claim_text": "v2"})
+                raise RuntimeError("simulated rollback")
+        self.assertEqual(self.source.execute("SELECT body FROM domain_rows").fetchone()[0], "v1")
+        self.assertEqual(self.source.execute("SELECT COUNT(*) FROM sync_outbox").fetchone()[0], 1)
+        self.assertEqual(self.source.execute(
+            "SELECT last_version FROM sync_aggregate_versions WHERE aggregate_type='claim' AND aggregate_id='clm-1'"
+        ).fetchone()[0], 1)
+        with self.source:
+            self.source.execute("UPDATE domain_rows SET body='v2' WHERE id='clm-1'")
+            second_id = enqueue_domain_event(
+                self.source, event_type="CLAIM_UPSERT",
+                aggregate_type="claim", aggregate_id="clm-1",
+                payload={"claim_id": "clm-1", "claim_text": "v2"})
+        second = self.source.execute(
+            "SELECT aggregate_version FROM sync_outbox WHERE event_id=?", (second_id,)).fetchone()[0]
+        self.assertEqual(second, 2)
 
     def test_enqueue_is_idempotent_for_same_event(self):
         self.assertEqual(enqueue_event(self.source, self.event), "evt-1")
@@ -104,10 +151,11 @@ class SyncTests(unittest.TestCase):
         try:
             con.executescript(schema.read_text(encoding="utf-8"))
             version = con.execute("SELECT MAX(version) FROM sync_schema_migrations").fetchone()[0]
-            self.assertEqual(version, 2)
+            self.assertEqual(version, 3)
             tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"sync_outbox", "sync_inbox", "sync_receipts",
-                             "sync_quarantine", "sync_aggregate_cursors"} <= tables)
+                             "sync_quarantine", "sync_aggregate_cursors",
+                             "sync_aggregate_versions"} <= tables)
         finally:
             con.close()
 

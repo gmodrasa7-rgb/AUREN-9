@@ -259,21 +259,22 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(sibling["status"], "PENDING")
 
     def test_domain_event_registers_targets_in_same_transaction(self):
-        with self.source:
-            event_id = enqueue_domain_event(
-                self.source, event_type="CLAIM_UPSERT",
-                aggregate_type="claim", aggregate_id="clm-fanout",
-                payload={"claim_id": "clm-fanout", "claim_text": "v1"},
-                target_ids=["replica-A", "replica-B"],
-            )
-            rows = self.source.execute(
-                "SELECT target_id,status FROM sync_outbox_deliveries "
-                "WHERE event_id=? ORDER BY target_id", (event_id,)
-            ).fetchall()
-            self.assertEqual(
-                [(row["target_id"], row["status"]) for row in rows],
-                [("replica-A", "PENDING"), ("replica-B", "PENDING")],
-            )
+        self.source.execute("BEGIN IMMEDIATE")
+        event_id = enqueue_domain_event(
+            self.source, event_type="CLAIM_UPSERT",
+            aggregate_type="claim", aggregate_id="clm-fanout",
+            payload={"claim_id": "clm-fanout", "claim_text": "v1"},
+            target_ids=["replica-A", "replica-B"],
+        )
+        rows = self.source.execute(
+            "SELECT target_id,status FROM sync_outbox_deliveries "
+            "WHERE event_id=? ORDER BY target_id", (event_id,)
+        ).fetchall()
+        self.assertEqual(
+            [(row["target_id"], row["status"]) for row in rows],
+            [("replica-A", "PENDING"), ("replica-B", "PENDING")],
+        )
+        self.source.commit()
         self.assertEqual(
             self.source.execute(
                 "SELECT COUNT(*) FROM sync_outbox WHERE event_id=?", (event_id,)

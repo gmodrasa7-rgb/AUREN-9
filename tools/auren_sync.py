@@ -54,7 +54,18 @@ def make_event(*, event_id: str, event_type: str, schema_version: int,
 
 
 def _event_body(event: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(event, dict):
+        raise ValueError("event envelope must be an object")
     body = {k: v for k, v in event.items() if k not in {"payload_sha256", "lease_token", "target_id"}}
+    required_text = ("event_id", "event_type", "aggregate_type", "aggregate_id")
+    if any(not isinstance(body.get(k), str) or not body[k].strip() for k in required_text):
+        raise ValueError("event identity/type fields must be non-empty strings")
+    if type(body.get("schema_version")) is not int or body["schema_version"] < 1:
+        raise ValueError("schema_version must be a positive integer")
+    if type(body.get("aggregate_version")) is not int or body["aggregate_version"] < 1:
+        raise ValueError("aggregate_version must be a positive integer")
+    if not isinstance(body.get("payload"), dict):
+        raise ValueError("event payload must be an object")
     digest = payload_hash(body)
     if event.get("payload_sha256") != digest:
         raise ValueError("event payload hash mismatch")

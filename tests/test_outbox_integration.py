@@ -44,7 +44,7 @@ class OutboxIntegrationTests(unittest.TestCase):
         claim = self.output(auren_kb.add_claim, SimpleNamespace(
             db=self.db, text="Example claim", scope="test",
             status="UNVERIFIED", confidence=0.5))
-        self.output(auren_kb.add_evidence, SimpleNamespace(
+        evidence = self.output(auren_kb.add_evidence, SimpleNamespace(
             db=self.db, claim=claim["claim_id"], source=source["source_id"],
             direction="SUPPORTS", locator="p. 1", summary="Evidence",
             method="inspection", limitations="test only"))
@@ -60,7 +60,7 @@ class OutboxIntegrationTests(unittest.TestCase):
             by_type.setdefault((aggregate_type, aggregate_id), []).append((version, event_type))
         self.assertEqual(by_type[("source", source["source_id"])], [(1, "SOURCE_UPSERT")])
         self.assertEqual(by_type[("claim", claim["claim_id"])], [(1, "CLAIM_UPSERT")])
-        self.assertEqual(by_type[("evidence", rows[2][1])][0][0], 1)
+        self.assertEqual(by_type[("evidence", evidence["evidence_id"])], [(1, "EVIDENCE_UPSERT")])
         self.assertEqual(by_type[("adjudication", adjudication["adjudication_id"])],
                          [(1, "ADJUDICATION_UPSERT"), (2, "ADJUDICATION_UPSERT")])
 

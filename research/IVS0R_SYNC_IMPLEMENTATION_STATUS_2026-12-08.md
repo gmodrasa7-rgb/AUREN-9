@@ -9,6 +9,10 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/66
 - Lease-bound ACK code: `fa46e682b78a824b0afc7c1e22eed257be26f3ec`, `4581fb176e14d1bb93513b9993d433d74498e896`, UTC normalization `648068f77889cbe1ab9c4d57164e6344bebac2eb`.
 - Receiver aggregate cursor/gap handling: `2e85bb205c4ac19c4ff2af67db75bd6bf035fa18`, schema v2 `5fc4ef526ca035b1bf0ddc7e05bb0cd98420cbef`, test fixture `116f5d6fc7150c6d95e41002f6970bcf3468ca98`, envelope validation `83b5a5a347763beb38b94a0cf552d2d1f7ad8816`, malformed-envelope tests `bc18d44bc71e99f72d47ee2628060ac0845f2408`, cursor audit `d51325528442a2a029be1ac75ce7dc5dccab768b`, cursor-audit tests `e264da7f0232d4ee630e4227820fc061bd78b584`.
+- SYNC-29 retry implementation: capped exponential full-jitter scheduler `b9ecc39c9074cbbcc0c29e8fcefc9a41ddddaeef`, deterministic retry tests `a06b690da0f7dcad592a2855e86463afd2b537be`, corrected timing expectation `3f9bc13b9908324f4cc348b0bcf465d509663c23`.
+- Run #769: SUCCESS; implementation code passed against existing suite.
+- Run #770: FAIL; deterministic defer test expected a 2-second delay but attempt 2 correctly produced 4 seconds under exponential backoff. Test expectation corrected; failure preserved.
+- Run #771 on exact code/test head `3f9bc13b9908324f4cc348b0bcf465d509663c23`: SUCCESS; 43 tests passed; Python compile step passed.
 - Run #755: FAIL during transitional ACK API change; two tests used the old `get_receipt()` signature without `lease_token`. Failure preserved; follow-up #756 passed.
 - Run #760: FAIL because cursor code landed before its schema table; `no such table: sync_aggregate_cursors`. Preserved.
 - Run #761: FAIL because schema v2 landed before the test fixture expected migration v2 and created the cursor table. Preserved.
@@ -26,7 +30,8 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 7. Receiver validates envelope field types and maintains an auditable per-aggregate cursor.
 8. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
 9. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
-10. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
+10. Retry scheduling uses capped exponential full jitter; supports RFC 9110 Retry-After delta-seconds and HTTP-date as a minimum delay; stale/expired workers cannot defer a newer lease; max-attempt exhaustion quarantines.
+11. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, capped jitter, Retry-After, stale defer rejection, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
 
 ## Current main write-path audit
 Exact main source blobs inspected:
@@ -47,7 +52,7 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 - Lease-bound ACK is now implemented in the draft branch: the receipt envelope echoes the token from the current delivery attempt; sender ACK requires exact token equality, IN_FLIGHT state, and an unexpired lease in the conditional UPDATE. Expired or reclaimed-lease receipts are rejected. Duplicate ACK with the same receipt remains idempotent.
 - The receiver's durable APPLIED receipt remains immutable and is not rewritten on redelivery; the current delivery token is attached only to the response envelope. This prevents a stale attempt from ACKing a newer lease without coupling durable apply state to sender lease lifecycle.
 - This token check is a concurrency/fencing guard, not cryptographic authentication. SYNC-32 still requires authenticated transport, receiver identity binding, signed/MACed receipt, and replay defense.
-- SYNC-29: centralized exponential backoff, jitter, Retry-After, and max-delay policy remain incomplete.
+- SYNC-29 PARTIAL: deterministic capped exponential full-jitter scheduling and Retry-After parsing are implemented; automatic transport worker integration and retry quota/circuit-breaker policy remain absent.
 - SYNC-31: all mutation paths need atomic outbox insertion or explicit documented exclusion.
 - SYNC-32: no authenticated transport, receiver-bound identity, signed receipt, or replay defense.
 - SYNC-33: no per-destination cursor, read-after-write reconciliation, partial-success repair, or restore drill.

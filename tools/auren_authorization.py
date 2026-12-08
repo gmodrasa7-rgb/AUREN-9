@@ -5,7 +5,7 @@ import hashlib, json, secrets, sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-ALLOWED_ACTIONS = {"research.read","evidence.append","sync.enqueue","sync.receive","repo.branch.write","repo.merge","db.migrate","connector.write","external.publish","data.export","filesystem.delete","process.execute"}
+ALLOWED_ACTIONS = {"research.read","evidence.append","kb.source.write","kb.claim.write","kb.evidence.write","kb.adjudication.propose","kb.adjudication.review","sync.enqueue","sync.receive","repo.branch.write","repo.merge","db.migrate","connector.write","external.publish","data.export","filesystem.delete","process.execute"}
 PRIVILEGED_ACTIONS = {"repo.merge","db.migrate","connector.write","external.publish","data.export","filesystem.delete","process.execute"}
 MAX_APPROVAL_TTL_SECONDS = 600
 

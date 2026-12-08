@@ -98,18 +98,32 @@ def accept_candidate(a):
             existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(row['doi'],)).fetchone()
             if existing:
                 con.execute("UPDATE source_candidates SET review_status='DUPLICATE' WHERE candidate_id=?",(a.candidate_id,))
-                print(json.dumps({'status':'DUPLICATE','existing_source_id':existing['source_id']},ensure_ascii=False)); return
-        url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
-        sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
-        con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
-         (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
-        con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
-    print(json.dumps({'status':'ACCEPTED','source_id':sid,'canonical_url':url},ensure_ascii=False))
+                updated=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
+                enqueue_domain_event(con,event_type='SOURCE_CANDIDATE_UPSERT',aggregate_type='source_candidate',aggregate_id=a.candidate_id,payload=dict(updated))
+                result={'status':'DUPLICATE','existing_source_id':existing['source_id']}
+            else:
+                result=None
+        else:
+            result=None
+        if result is None:
+            url=('https://doi.org/'+row['doi']) if row['doi'] else row['landing_url']
+            sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
+            con.execute('INSERT INTO sources(source_id,canonical_url,doi,title,authors,publisher,published_at,source_type,abstract_or_summary) VALUES(?,?,?,?,?,?,?,?,?)',
+             (sid,url,row['doi'],row['title'],row['authors'],'OpenAlex/Crossref',row['published_at'],'academic_metadata',row['abstract']))
+            source_row=con.execute('SELECT * FROM sources WHERE source_id=?',(sid,)).fetchone()
+            enqueue_domain_event(con,event_type='SOURCE_UPSERT',aggregate_type='source',aggregate_id=sid,payload=dict(source_row))
+            con.execute("UPDATE source_candidates SET review_status='ACCEPTED' WHERE candidate_id=?",(a.candidate_id,))
+            updated=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
+            enqueue_domain_event(con,event_type='SOURCE_CANDIDATE_UPSERT',aggregate_type='source_candidate',aggregate_id=a.candidate_id,payload=dict(updated))
+            result={'status':'ACCEPTED','source_id':sid,'canonical_url':url}
+    print(json.dumps(result,ensure_ascii=False))
 def reject_candidate(a):
     ensure_db(a.db)
     with connect(a.db) as con:
         cur=con.execute("UPDATE source_candidates SET review_status='REJECTED' WHERE candidate_id=? AND review_status='PENDING'",(a.candidate_id,))
         if cur.rowcount!=1: raise SystemExit('candidate not found or not PENDING')
+        row=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
+        enqueue_domain_event(con,event_type='SOURCE_CANDIDATE_UPSERT',aggregate_type='source_candidate',aggregate_id=a.candidate_id,payload=dict(row))
     print(json.dumps({'status':'REJECTED','candidate_id':a.candidate_id},ensure_ascii=False))
 def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(required=True)

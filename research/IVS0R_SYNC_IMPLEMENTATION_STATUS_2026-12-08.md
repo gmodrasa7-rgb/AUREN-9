@@ -159,3 +159,20 @@ Inspection timestamp: 2026-12-08. This section is authoritative over earlier sta
 - Superseded: “Current compare: 60 commits ahead” — exact current compare is 63 ahead / 0 behind.
 - Retained: “No real network delivery, multi-device run, authenticated transport, signed receipt, snapshot/bootstrap, or production DB migration occurred.”
 - Retained: all historical failed runs and sequencing defects; no failure is deleted or reclassified as success.
+
+
+## Follow-up implementation and CI — 2026-12-08
+
+- Added `research/COMMUNITY_REMEDIATION_IMPLEMENTATION_PLAN_2026-12-08.md` (commit `1ab780d9662d5ec96b25bb2009d13511086885df`). It records new benchmark/security evidence and maps it to AUREN gates without adding paid runtime dependencies.
+- Corrected the misleading `database/sync_schema.sql` header from “Schema v10” to “Sync schema v4” (commit `663d9985b6622dc411c0a43ed7265a0f60ac7343`). Migration records and existing tests already identify the isolated extension as v4; no migration number or schema object was changed by this correction.
+- Added `test_sync_schema_is_additive_and_idempotent_over_core_v3` to `tests/test_auren_sync.py` (commit `27eb4b58460f5145dae1f824fc2aba1e35db5c2d`). It applies core schema v3, applies isolated sync schema v4 twice, and checks that core migration version/tables remain unchanged, sync migration remains v4, and SQLite integrity/FK checks pass.
+- GitHub Actions run `48046221359` on exact commit `27eb4b58460f5145dae1f824fc2aba1e35db5c2d`: SUCCESS. The run executed 53 tests in 2.027 seconds; Python compilation passed. Job log is available at https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48046221359/job/147407967777.
+- This test proves fresh in-memory additive/idempotent schema application only. It does NOT prove upgrade/rollback against a real user database, backup restoration, dispatcher fan-out, snapshot/bootstrap, network delivery, or multi-device recovery.
+- PR #66 remains DRAFT / OPEN / UNMERGED. Branch comparison at the time of this follow-up: 67 commits ahead, 0 behind main. No merge, deployment, Drive write, MCP deployment, or private-data transfer occurred.
+- Branch-protection API read returned 403 `Resource not accessible by integration`; current branch protection cannot be independently reverified through this connection. The PR body records a prior `protected=false` observation; treat it as a prior report, not a fresh check.
+
+### Updated decision
+- Schema comment correction: IMPLEMENTED.
+- Additive/idempotent schema regression test: TESTED at exact SHA above.
+- Per-target dispatcher, snapshot/bootstrap, automatic gap replay, authenticated transport, destination reconciliation, real-database migration/rollback, independent review and restore drill: NOT_IMPLEMENTED / NOT_RUN.
+- Overall: MODIFY + HOLD. Do not merge or deploy.

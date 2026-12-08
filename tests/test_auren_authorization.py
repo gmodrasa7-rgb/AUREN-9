@@ -1,5 +1,5 @@
 import sqlite3, unittest
-from tools.auren_authorization import init_authorization_schema, issue_approval, authorize_action
+from tools.auren_authorization import init_authorization_schema, issue_approval, authorize_action, execute_authorized_action
 
 class AuthorizationTests(unittest.TestCase):
     def setUp(self):
@@ -57,4 +57,32 @@ class AuthorizationTests(unittest.TestCase):
         self.assertEqual(authorize_action(self.db,**args),"ALLOW")
         for _route in ("CLI","API","WORKER","MCP"):
           with self.assertRaisesRegex(PermissionError,"consumed"): authorize_action(self.db,**args)
+
+
+    def test_local_effect_and_approval_consumption_commit_atomically(self):
+        token=self.token()
+        self.db.execute("CREATE TABLE local_effects(value TEXT)")
+        result=execute_authorized_action(self.db,actor_id="agent-1",action="repo.merge",
+          resource="gmodrasa7-rgb/AUREN-9#66",
+          parameters={"head":"abc","method":"squash"},now="2026-12-08T12:01:00Z",
+          approval_token=token,
+          effect=lambda conn: conn.execute("INSERT INTO local_effects VALUES('applied')").rowcount)
+        self.assertEqual(result,1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],1)
+        self.assertEqual(self.db.execute("SELECT status FROM auren_action_approvals").fetchone()[0],"CONSUMED")
+
+    def test_local_effect_failure_rolls_back_approval_consumption(self):
+        token=self.token()
+        self.db.execute("CREATE TABLE local_effects(value TEXT)")
+        def fail(conn):
+            conn.execute("INSERT INTO local_effects VALUES('partial')")
+            raise RuntimeError("effect failed")
+        with self.assertRaisesRegex(RuntimeError,"effect failed"):
+            execute_authorized_action(self.db,actor_id="agent-1",action="repo.merge",
+              resource="gmodrasa7-rgb/AUREN-9#66",
+              parameters={"head":"abc","method":"squash"},now="2026-12-08T12:01:00Z",
+              approval_token=token,effect=fail)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],0)
+        self.assertEqual(self.db.execute("SELECT status FROM auren_action_approvals").fetchone()[0],"ACTIVE")
+
 if __name__=="__main__": unittest.main()

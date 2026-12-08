@@ -15,7 +15,7 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Run #782: SUCCESS; 48 tests passed.
 - Run #783 on branch head `bb6da0879625bc997988e5a91b6c0dce3bfa7712`: SUCCESS; 48 tests passed and `tools/auren_sync.py` plus all three mutation modules passed Python compilation.
 - Run #785 on branch head `42089561232f52e032b27ff685a4821e2e7db3bd`: SUCCESS; 48 tests passed and the same four Python modules compiled.
-- GitHub Actions maintenance: Node 20 deprecation warnings were observed in #783–#785. Workflow pins were upgraded to `actions/checkout` v7.0.1 commit `3d3c42e5aac5ba805825da76410c181273ba90b1` and `actions/setup-python` v7.0.0 commit `5fda3b95a4ea91299a34e894583c3862153e4b97`, both confirmed to declare Node 24. CI after this workflow-only upgrade is pending.
+- GitHub Actions maintenance: Node 20 deprecation warnings were observed in #783–#785. Workflow pins were upgraded to `actions/checkout` v7.0.1 commit `3d3c42e5aac5ba805825da76410c181273ba90b1` and `actions/setup-python` v7.0.0 commit `5fda3b95a4ea91299a34e894583c3862153e4b97`, both confirmed to declare Node 24. Run #787 on the workflow upgrade commit: SUCCESS; 48 tests passed and all four Python modules compiled. Run #788 on the exact branch head: SUCCESS; 48 tests passed and compile step passed. No Node 20 deprecation warning appeared in those runs.
 - Run #769: SUCCESS; implementation code passed against existing suite.
 - Run #770: FAIL; deterministic defer test expected a 2-second delay but attempt 2 correctly produced 4 seconds under exponential backoff. Test expectation corrected; failure preserved.
 - Run #771 on exact code/test head `3f9bc13b9908324f4cc348b0bcf465d509663c23`: SUCCESS; 43 tests passed; Python compile step passed.

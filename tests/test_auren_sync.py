@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tools.auren_sync import (
     acknowledge, claim_batch, defer_event, enqueue_event, get_receipt, make_event,
-    receive_event, verify_sync_state,
+    receive_event, verify_sync_state, payload_hash,
 )
 
 
@@ -233,6 +233,17 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(
             self.source.execute("SELECT status FROM sync_outbox WHERE event_id='evt-1'").fetchone()[0],
             "IN_FLIGHT")
+
+    def test_receiver_rejects_malformed_aggregate_version_even_with_valid_hash(self):
+        malformed = dict(self.event)
+        malformed["aggregate_version"] = "2"
+        body = {k: v for k, v in malformed.items() if k != "payload_sha256"}
+        malformed["payload_sha256"] = payload_hash(body)
+        with self.assertRaisesRegex(ValueError, "aggregate_version must be a positive integer"):
+            receive_event(self.target, malformed, consumer_id="replica-A",
+                          apply=lambda conn, event: self.fail("malformed event must not apply"))
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_inbox").fetchone()[0], 0)
+        self.assertEqual(self.target.execute("SELECT COUNT(*) FROM sync_aggregate_cursors").fetchone()[0], 0)
 
     def test_receiver_rejects_gap_then_accepts_replay_after_predecessor(self):
         second = make_event(

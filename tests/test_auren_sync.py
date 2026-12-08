@@ -113,6 +113,7 @@ class SyncTests(unittest.TestCase):
 
     def test_claim_batch_creates_lease(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         self.assertEqual(len(claimed), 1)
         row = self.source.execute("SELECT status,attempts,target_id FROM sync_outbox").fetchone()
@@ -160,6 +161,7 @@ class SyncTests(unittest.TestCase):
 
     def test_ack_after_receiver_receipt(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z")
         receive_event(self.target, self.event, consumer_id="replica-A")
         receipt = get_receipt(self.target, consumer_id="replica-A", event_id="evt-1")
@@ -196,6 +198,7 @@ class SyncTests(unittest.TestCase):
 
     def test_expired_lease_can_be_retried(self):
         enqueue_event(self.source, self.event)
+        self.source.commit()
         claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:00Z", lease_seconds=1)
         claimed = claim_batch(self.source, target_id="replica-A", now="2099-11-17T00:00:02Z")
         self.assertEqual(len(claimed), 1)
@@ -254,7 +257,7 @@ class SyncTests(unittest.TestCase):
             check = sqlite3.connect(db_path)
             try:
                 row = check.execute("SELECT status,attempts FROM sync_outbox WHERE event_id='evt-1'").fetchone()
-                self.assertEqual(row, ("IN_FLIGHT", 1))
+                self.assertEqual(tuple(row), ("IN_FLIGHT", 1))
             finally:
                 check.close()
 

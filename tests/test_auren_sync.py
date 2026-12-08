@@ -155,6 +155,66 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.source.execute("SELECT COUNT(*) FROM domain_rows").fetchone()[0], 0)
         self.assertEqual(self.source.execute("SELECT COUNT(*) FROM sync_outbox").fetchone()[0], 0)
 
+    def test_sync_schema_is_additive_and_idempotent_over_core_v3(self):
+        root = Path(__file__).resolve().parents[1]
+        core_schema = (root / "database" / "schema.sql").read_text(encoding="utf-8")
+        sync_schema = (root / "database" / "sync_schema.sql").read_text(encoding="utf-8")
+        con = sqlite3.connect(":memory:")
+        try:
+            con.execute("PRAGMA foreign_keys=ON")
+            con.executescript(core_schema)
+            core_version_before = con.execute(
+                "SELECT MAX(version) FROM schema_migrations"
+            ).fetchone()[0]
+            self.assertEqual(core_version_before, 3)
+
+            con.executescript(sync_schema)
+            sync_version = con.execute(
+                "SELECT MAX(version) FROM sync_schema_migrations"
+            ).fetchone()[0]
+            self.assertEqual(sync_version, 4)
+
+            core_tables_before = {
+                row[0] for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%'"
+                )
+            }
+            sync_tables_before = {
+                row[0] for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'sync_%'"
+                )
+            }
+
+            # Reapplying the isolated extension must be safe and must not
+            # silently advance or mutate the core schema migration ledger.
+            con.executescript(sync_schema)
+            self.assertEqual(
+                con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
+                core_version_before,
+            )
+            self.assertEqual(
+                con.execute("SELECT MAX(version) FROM sync_schema_migrations").fetchone()[0],
+                sync_version,
+            )
+            self.assertEqual(
+                {row[0] for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' "
+                    "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%'"
+                )},
+                core_tables_before,
+            )
+            self.assertEqual(
+                {row[0] for row in con.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'sync_%'"
+                )},
+                sync_tables_before,
+            )
+            self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
+        finally:
+            con.close()
+
     def test_sync_schema_migrates_as_isolated_extension(self):
         schema = Path(__file__).resolve().parents[1] / "database" / "sync_schema.sql"
         con = sqlite3.connect(":memory:")

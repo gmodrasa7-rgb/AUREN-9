@@ -757,8 +757,8 @@ class SyncTests(unittest.TestCase):
             "WHERE consumer_id='replica-A' AND aggregate_type='claim' "
             "AND aggregate_id='clm-replay'").fetchone()[0], 2)
         self.assertEqual(
-            self.target.execute(
-                "SELECT event_id,value FROM effects ORDER BY rowid").fetchall(),
+            [tuple(row) for row in self.target.execute(
+                "SELECT event_id,value FROM effects ORDER BY rowid").fetchall()],
             [("evt-replay-1", "first"), ("evt-replay-2", "second")])
         self.assertEqual(self.target.execute(
             "SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 2)

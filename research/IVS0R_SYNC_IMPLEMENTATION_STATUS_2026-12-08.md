@@ -275,3 +275,13 @@ Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, 
 - C05 remains PARTIAL / NOT DEPLOYED: no CLI/API/worker/MCP handlers are wired to this guard. The module does not authenticate the human approver; token issuance must remain behind a trusted authenticated approval interface. No actual privileged route is claimed protected.
 - Global event adapter remains opt-in; no live sender/worker or external propagation.
 - PR #66 remains DRAFT / OPEN / UNMERGED; main unchanged.
+
+
+## Bounded local target dispatcher — 2026-12-08
+
+- Added `dispatch_target_once()` to run a bounded local sender/receiver pass for one destination: target-scoped claim, receiver transactional apply, durable receipt retrieval, sender target ACK, and retry scheduling on receiver error or non-APPLIED result.
+- Lost-ACK recovery is supported by re-delivery through receiver deduplication and the current attempt's lease token. Partial fan-out destinations advance independently.
+- Added three tests: successful apply/receipt/ACK, receiver apply failure→RETRY_WAIT without receipt, and independent two-target progress.
+- Exact head `10bdf9f3fe041240431fed8b27d14a011aeca40e`; Actions run #849 / ID `48055815217`: SUCCESS; **80 tests passed** in 0.487s; Python compile step passed.
+- Scope boundary: injected SQLite connections and callback only. This is not network transport, background scheduling, remote identity authentication, sender-side history service, or automated bootstrap repair. C01 remains PARTIAL.
+- Main unchanged; PR #66 remains DRAFT / OPEN / UNMERGED.

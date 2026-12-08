@@ -423,4 +423,26 @@ def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
         ).fetchone()
         if not inbox or inbox["payload_sha256"] != row["payload_sha256"]:
             errors.append({"event_id": row["event_id"], "reason": "receipt_inbox_missing_or_mismatched"})
+    for row in conn.execute("SELECT * FROM sync_aggregate_cursors"):
+        inbox = conn.execute(
+            """SELECT payload_sha256,event_json FROM sync_inbox
+               WHERE consumer_id=? AND event_id=?""",
+            (row["consumer_id"], row["last_event_id"]),
+        ).fetchone()
+        receipt = conn.execute(
+            """SELECT payload_sha256 FROM sync_receipts
+               WHERE consumer_id=? AND event_id=?""",
+            (row["consumer_id"], row["last_event_id"]),
+        ).fetchone()
+        if not inbox or not receipt or inbox["payload_sha256"] != receipt["payload_sha256"]:
+            errors.append({"event_id": row["last_event_id"], "reason": "aggregate_cursor_receipt_missing"})
+            continue
+        try:
+            body = json.loads(inbox["event_json"])
+            if (body.get("aggregate_type") != row["aggregate_type"]
+                or body.get("aggregate_id") != row["aggregate_id"]
+                or body.get("aggregate_version") != row["last_version"]):
+                errors.append({"event_id": row["last_event_id"], "reason": "aggregate_cursor_event_mismatch"})
+        except (TypeError, ValueError, json.JSONDecodeError):
+            errors.append({"event_id": row["last_event_id"], "reason": "aggregate_cursor_event_invalid"})
     return errors

@@ -14,6 +14,7 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Run #781: SUCCESS; 48 tests passed.
 - Run #782: SUCCESS; 48 tests passed.
 - Run #783 on branch head `bb6da0879625bc997988e5a91b6c0dce3bfa7712`: SUCCESS; 48 tests passed and `tools/auren_sync.py` plus all three mutation modules passed Python compilation.
+- Run #785 on branch head `42089561232f52e032b27ff685a4821e2e7db3bd`: SUCCESS; 48 tests passed and the same four Python modules compiled.
 - Run #769: SUCCESS; implementation code passed against existing suite.
 - Run #770: FAIL; deterministic defer test expected a 2-second delay but attempt 2 correctly produced 4 seconds under exponential backoff. Test expectation corrected; failure preserved.
 - Run #771 on exact code/test head `3f9bc13b9908324f4cc348b0bcf465d509663c23`: SUCCESS; 43 tests passed; Python compile step passed.
@@ -63,8 +64,14 @@ SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide search
 - SYNC-31: implemented for the audited paths in the three modules above; repository-wide search for other independent writers remains NOT_RUN.
 - SYNC-32: no authenticated transport, receiver-bound identity, signed receipt, or replay defense.
 - SYNC-33: no per-destination cursor, read-after-write reconciliation, partial-success repair, or restore drill.
-- PR #9/#10/#11 event envelope compatibility remains unresolved.
+- PR #9/#10/#11 use a different event contract from this local Outbox envelope and are not interchangeable:
+  - PR #9 local outbox uses integer `schema_version` and `aggregate_version`, inline `payload`, string `source_ref`, and `payload_sha256`.
+  - PR #10 global governance schema uses string `schema_version="1.0.0"`, `occurred_at`, `domain`, `project`, repository/path/commit metadata, enum-governed epistemic/sync/classification states, an array `source_ref`, and `payload_ref`.
+  - PR #11 validates the PR #10 schema subset; it does not convert or validate the local PR #66 envelope.
+  - Event type vocabularies and ID formats also differ. A mapping/adapter and cross-schema contract tests are required; no silent coercion is allowed.
+  - PR #9/#10 are based on old main `620af350d18fb4d3b9c56804882759644bc138a2`; PR #11 is stacked on PR #10. All three remain open drafts and need rebase/revalidation against current main before merge.
 - No live network transport, Drive integration, MCP deployment, or native ChatGPT Memory synchronization exists.
+- Existing pre-instrumentation database records have not been backfilled into the Outbox.
 
 ## Preserved negative results / operational correction
 - Run #746: aggregate-order fixture failed because the predecessor status change was not committed.
@@ -86,8 +93,8 @@ SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide search
 - G1 Provenance: PASS for cited GitHub blobs/commits.
 - G2 Local implementation: PARTIAL; exact-head CI and CLI integration tests pass; live transport, large-scale concurrency, and full recovery behavior remain untested.
 - G3 Ordering: PARTIAL; sender-side known-version gate plus receiver contiguous cursor/gap quarantine; automatic replay/bootstrap still absent.
-- G4 Transport/authentication: NOT_IMPLEMENTED.
-- G5 Destination reconciliation: NOT_IMPLEMENTED.
+- G4 Transport/authentication: NOT_IMPLEMENTED; no transport, authenticated peer identity, MAC/signature, or replay protection.
+- G5 Destination reconciliation: NOT_IMPLEMENTED; no destination read-back verification, per-destination cursor, or repair workflow.
 - G6 Privacy/permissions: PARTIAL design; no live enforcement.
 - G7 Recovery/independent review: NOT_RUN.
 

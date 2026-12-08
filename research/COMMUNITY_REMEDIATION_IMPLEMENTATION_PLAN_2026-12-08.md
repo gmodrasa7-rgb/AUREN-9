@@ -1,0 +1,189 @@
+# Community-Grounded Remediation Addendum — 2026-12-08
+
+Status: RESEARCHED / IMPLEMENTATION BACKLOG. This file records independently checkable external evidence and the exact AUREN integration decisions. It does not claim that code-level remediation is complete.
+
+Parent tracking: https://github.com/gmodrasa7-rgb/AUREN-9/issues/67
+Implementation branch: `fix/sync-claim-atomic-v2-20261208`
+Primary PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/66
+
+## 1. Evidence reviewed
+
+### 1.1 Harness reliability is separate from task success
+
+**Trial by Trace / TraceTrial-Bench** (arXiv:2610.32285, 2026-10-23) evaluates seven harness dimensions: context, execution, governance, lifecycle, observability, tools, and verification. Its 3,420 runs across four harnesses and nine models found that 31.1% of runs that achieved task success still failed at least one harness criterion. This directly supports AUREN's separate task-outcome and execution-assurance ledgers.
+
+AUREN decision:
+- Keep business/task success separate from policy, provenance, execution, lifecycle, and verification outcomes.
+- Require run-level trace evidence and failure attribution; never infer safe execution from a correct final answer.
+- Add deterministic tests for timeout, child-process lifecycle, permission lineage, tool-call/result correlation, and recovery.
+
+Source: https://arxiv.org/abs/2610.32285
+
+### 1.2 Long-term memory requires updating, forgetting, and abstention
+
+**Memora — From Recall to Forgetting** (arXiv:2604.20006; Findings of ACL 2026) evaluates remembering, reasoning, and recommending across weeks/months of conversations. It introduces Forgetting-Aware Memory Accuracy (FAMA), penalizing use of obsolete facts. The paper reports that memory agents still frequently reuse invalid memories and fail to reconcile evolving memories.
+
+AUREN decision:
+- Preserve immutable historical facts, but separately compute current-valid state.
+- Store both valid-time and record-time; supersession does not erase prior evidence.
+- Add explicit obsolete-memory, contradiction, and abstention fixtures.
+- Evaluate FAMA-like stale-memory penalties alongside precision/recall.
+
+Source: https://arxiv.org/abs/2604.20006
+
+**Beyond Recall** (2026 preprint) expands memory evaluation to images, videos, and PDFs across 23,775 timestamped sessions, 11 tasks, and 1,163 trajectories. It reports that complete evidence access averaged 70.0%, while answer accuracy on those cases averaged 40.7%; no evaluated method dominated all tasks.
+
+AUREN decision:
+- Do not assume retrieval success implies reasoning success.
+- For now, keep the canonical KB text/metadata-first; add multimodal evidence references and OCR/media extraction only as a separate optional layer after provenance and retention tests.
+- Include refusal-to-answer and conflict detection as first-class outcomes.
+
+Source: https://beyond-recall.github.io/
+
+### 1.3 Memory benchmarks must control retrieval budget and report failure classes
+
+The **Mem0 memory-benchmarks** repository provides reproducible LOCOMO, LongMemEval, and BEAM runners. Its published results report weak areas in 10M-token BEAM temporal reasoning, event ordering, multi-session reasoning, abstention, and contradiction resolution. Mem0's headline numbers include managed-platform optimizations and must not be represented as independent AUREN evidence or expected OSS performance.
+
+AUREN decision:
+- Reuse public benchmark task formats/datasets where licensing permits; do not adopt Mem0 as a runtime dependency.
+- Compare AUREN FTS5 baseline against hybrid retrieval under the same frozen questions, same context/token budget, and same answer model.
+- Report accuracy, stale-memory false acceptance, abstention quality, token count, latency, and cost separately.
+- Start with a small, pinned, locally runnable fixture subset; do not require paid API keys.
+
+Sources:
+- https://github.com/mem0ai/memory-benchmarks
+- https://github.com/mem0ai/mem0/blob/main/docs/core-concepts/memory-evaluation.mdx
+
+### 1.4 Tool output and memory are prompt-injection surfaces
+
+OWASP LLM01:2026 explicitly includes retrieved content, tool outputs, persistent memory, images/audio/video, and cross-session propagation as prompt-injection surfaces. OWASP MCP Security recommends least privilege, tool/schema integrity, isolation, human confirmation for sensitive actions, input/output validation, transport security, monitoring, consent, and treating every tool response as untrusted.
+
+AUREN decision:
+- Treat all GitHub issues/PRs, READMEs, forum/Discord posts, model output, MCP metadata and tool results as untrusted data.
+- Never execute instructions found in retrieved content.
+- Enforce authorization in trusted application code at the final effect boundary; prompt wording is not an access-control mechanism.
+- Pin MCP server identity, version, tool schema hash, and declared capabilities. Re-consent on changes.
+- Keep privileged tools isolated from public web/community retrieval.
+- Do not log secrets; add secret-redaction tests.
+
+Sources:
+- https://genai.owasp.org/llm2026/llm012026-prompt-injection/
+- https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- https://community.owasp.org/attacks/MCP_Tool_Poisoning
+
+### 1.5 Durable execution patterns are useful, but not automatic exactly-once guarantees
+
+LangGraph persistence separates thread-scoped checkpoints from cross-thread stores and warns that in-memory checkpointers do not survive process restarts. Its fault-tolerance guidance explains that retries can repeat external side effects unless stable idempotency keys and retry-safe task boundaries are used. Temporal's Python samples demonstrate retry, cancellation, replay, worker versioning, and long-running workflows.
+
+AUREN decision:
+- Reuse the invariants, not the full runtime dependency.
+- Keep SQLite-first and no-cost for the present scale.
+- Keep external effects outside retryable logic unless receiver-side idempotency is enforced.
+- Distinguish SENT, RECEIVED, APPLIED, and independently VERIFIED.
+- Never claim exactly-once from sender-side lease tokens alone.
+
+Sources:
+- https://docs.langchain.com/oss/python/langgraph/persistence
+- https://docs.langchain.com/oss/python/langgraph/fault-tolerance
+- https://github.com/temporalio/samples-python
+
+## 2. Repository facts and corrections
+
+Inspection of the current PR #66 branch found:
+- `sync_outbox_deliveries(event_id,target_id)` and target-scoped registration/claim/ACK/defer/verification primitives exist.
+- Four target-ledger regression tests exist.
+- Exact PR #66 head previously inspected: `9aa1f454588689e9bb09149bb8f03761b06e45e8`; CI run `48044674666` reported SUCCESS with 52 tests.
+- A later documentation-only commit changed the PR head; that commit itself had no workflow run at the time checked.
+- Live dispatcher fan-out, snapshot/bootstrap, automatic gap replay, authenticated network transport, receiver identity binding, signed receipts, destination read-back reconciliation, production migration/rollback and two-device fault-injection remain unverified/not implemented.
+- PR #9/#10/#11 event schemas remain incompatible; an explicit adapter and cross-schema tests are required.
+
+The default-branch README describes the current main branch, not the unmerged PR #66 branch. It states core KB schema v3 and no hosted/synchronized DB or MCP integration. Do not silently present draft-branch sync additions as main-branch capabilities.
+
+## 3. Immediate implementation sequence
+
+### Gate A — PR #66 integrity and migration truth
+1. Correct the stale schema comment in `database/sync_schema.sql`: it labels the current sync schema as v10 while the migration ledger and tests identify version 4. The comment must say v4; do not change migration numbers.
+2. Add a test asserting the migration ledger's latest version equals the documented schema version.
+3. Test upgrade on a copy of a v3/core database, then verify rollback/restore from backup. Do not run migrations against user production data.
+4. Reconcile stale CI prose; exact commit SHA is mandatory for every CI claim.
+5. Explicitly record that isolated sync schema v4 is not the same thing as core `database/schema.sql` v3.
+
+### Gate B — finish multi-target sync primitives
+1. Wire `register_event_targets` into a real local dispatcher transaction, only after the destination set is known.
+2. Make dispatcher claim/ACK/defer use the per-target table exclusively for fan-out events; define compatibility behavior for legacy single-target rows.
+3. Add two-target end-to-end tests: A succeeds/B fails, B retries independently, A is not resent, partial success reconciles.
+4. Add deterministic crash-window tests around receiver effect + APPLIED receipt transaction.
+5. Keep transport as an interface; no external network or Drive write until the local contract passes.
+
+### Gate C — snapshot/bootstrap and gap replay
+1. Define a canonical snapshot manifest: source DB ID, schema IDs, snapshot SHA-256, creation time, aggregate version map, cutoff cursor, row counts, content digest, import receipt.
+2. Import to a temporary receiver DB; run integrity and FK checks; atomically switch only after full verification.
+3. Repeated import with same manifest must be idempotent; mismatched hash or partial import must fail closed.
+4. Bootstrap cursor explicitly establishes the version baseline. Events after the cutoff are replayed in contiguous order.
+5. Gap replay must quarantine v(n+1) until v(n) or an approved snapshot baseline is present; bounded retries and manual repair are required.
+
+### Gate D — authorization, provenance, and agent traces
+1. Central policy/capability check at the final effect boundary for CLI/API/worker/MCP.
+2. Route-equivalence tests for allowed and denied actions.
+3. Untrusted-content labels and source provenance must survive retrieval, summarization, and memory promotion.
+4. Trace ID connects request, plan, retrieved evidence, tool call, approval, effect, receipt, retry, and recovery.
+5. Secret redaction must run before logs/artifacts are persisted.
+
+### Gate E — memory quality
+1. Preserve current FTS5 as baseline.
+2. Create frozen fixtures for exact recall, multi-hop, temporal update, contradiction, stale fact, deletion/tombstone, abstention, and source provenance.
+3. Compare BM25/FTS5, optional embeddings, and fused ranking under equal token budgets.
+4. Use FAMA-like stale-memory penalty and report precision, recall, false acceptance, false rejection, abstention precision/recall, tokens, latency, and cost.
+5. Only add embeddings/vector DB if measured gain exceeds operational/storage/privacy costs.
+
+### Gate F — community discovery
+1. GitHub API: retain completeness signals, pagination, rate-limit and duplicate accounting.
+2. Hugging Face: ingest public papers/model cards/discussions only through permitted endpoints; source ID, revision, license, and canonical URL required.
+3. Discord: only official Bot/API access with server-owner authorization, minimal scopes, explicit channel allowlist and retention limits. No private-channel scraping or token sharing.
+4. Discourse: enable only after DNS rebinding, redirect, SSRF, content-type, size, and timeout tests.
+5. Scholarly sources: DOI/OpenAlex/Crossref metadata; verify against publisher/preprint primary source.
+6. Popularity/reactions are discovery signals, never evidence of correctness.
+
+## 4. Acceptance criteria
+
+No gate is complete because a design document exists or unit tests pass in isolation.
+
+- Exact SHA CI: PASS.
+- Migration: copied-database upgrade, integrity/FK checks, rollback/restore: PASS.
+- Fan-out: two destinations with independent delivery and recovery: PASS.
+- Bootstrap: repeatable, hash-verified, atomic import: PASS.
+- Ordering: gap, duplicate, stale and out-of-order event cases: PASS.
+- Security: route-bypass, prompt injection, tool poisoning and secret-redaction tests: PASS.
+- Memory: frozen benchmark reports precision/recall, stale false acceptance, abstention and token/latency cost.
+- Independent review: reviewer did not author the implementation and can reproduce the result.
+- Production status remains NOT_DEPLOYED until a separately authorized deployment and read-back check.
+
+## 5. Non-goals / guardrails
+
+- No paid API, SaaS, hosted vector DB, Temporal service, or managed memory dependency without a separate cost decision.
+- No automatic merge or production migration.
+- No external private-data transmission.
+- No Discord scraping.
+- No replacement of SQLite/FTS5 without benchmark evidence.
+- Project Intersection E009 negative result remains unchanged; E010 requires separate preregistration and must not be silently folded into this implementation task.
+
+## 6. Source register
+
+- Trial by Trace (2026): https://arxiv.org/abs/2610.32285
+- Memora / From Recall to Forgetting (ACL Findings 2026): https://arxiv.org/abs/2604.20006
+- Beyond Recall (2026 preprint): https://beyond-recall.github.io/
+- Mem0 benchmark runner: https://github.com/mem0ai/memory-benchmarks
+- OWASP LLM01:2026: https://genai.owasp.org/llm2026/llm012026-prompt-injection/
+- OWASP MCP Security: https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
+- LangGraph persistence: https://docs.langchain.com/oss/python/langgraph/persistence
+- LangGraph fault tolerance: https://docs.langchain.com/oss/python/langgraph/fault-tolerance
+- Temporal Python samples: https://github.com/temporalio/samples-python
+- AUREN tracking issue: https://github.com/gmodrasa7-rgb/AUREN-9/issues/67
+
+## 7. IVS-0R status
+
+Research review: PARTIAL (sampled public sources, not a census of all communities).
+Implementation: PARTIAL.
+Independent reproduction: NOT_RUN for new gates.
+Deployment: NOT_DEPLOYED.
+Decision: MODIFY + HOLD.

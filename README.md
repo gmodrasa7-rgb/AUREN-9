@@ -15,6 +15,11 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - MCP integration or automatic ChatGPT memory synchronization.
 - Autonomous promotion of research claims.
 
+## Research source directories
+- [AI programmer, developer community, and engineering source registry](research/AI_PROGRAMMER_ENGINEERING_SOURCES_2026-11-20.md)
+- [Source discovery implementation and review controls](research/DISCOVERY.md)
+- [Claim-evidence adjudication limits](research/ADJUDICATION.md)
+
 ## Quick start
 ```bash
 python tools/auren_kb.py init
@@ -33,5 +38,3 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
-
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).

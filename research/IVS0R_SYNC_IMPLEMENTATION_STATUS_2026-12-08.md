@@ -285,3 +285,12 @@ Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, 
 - Exact head `10bdf9f3fe041240431fed8b27d14a011aeca40e`; Actions run #849 / ID `48055815217`: SUCCESS; **80 tests passed** in 0.487s; Python compile step passed.
 - Scope boundary: injected SQLite connections and callback only. This is not network transport, background scheduling, remote identity authentication, sender-side history service, or automated bootstrap repair. C01 remains PARTIAL.
 - Main unchanged; PR #66 remains DRAFT / OPEN / UNMERGED.
+
+
+## Hard process-crash recovery tests — 2026-12-08
+
+- Added subprocess crash tests using separate on-disk SQLite sender/receiver files.
+- Crash during the receiver apply callback (after effect statement but before transaction commit) exits the process abruptly; reopening confirms inbox, domain effect, APPLIED receipt and aggregate cursor all rolled back, and SQLite integrity remains OK.
+- Crash after receiver commit but before sender ACK leaves the sender lease IN_FLIGHT while receiver effect + receipt are durable. After lease expiry, the local dispatcher redelivers; receiver deduplication returns DUPLICATE and the sender ACKs with the new lease token. Domain effect count remains exactly one.
+- Exact code/test SHA `fc56ccccc5ddcfb035db7266bc84bb0b5edc9237`; Actions run #853 / ID `48056150671`: SUCCESS; **82 tests passed** in 1.348s.
+- This validates two explicit local SQLite process-death windows. It does not prove power-loss durability, filesystem/network-FS behavior, real user DB migration/rollback, or remote transport recovery.

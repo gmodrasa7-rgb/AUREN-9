@@ -6,10 +6,73 @@ ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
+
+import re
+
+def expected_schema_migrations(schema_sql):
+    pattern = re.compile(
+        r"INSERT\s+OR\s+IGNORE\s+INTO\s+schema_migrations\s*"
+        r"\(\s*version\s*,\s*description\s*\)\s*VALUES\s*"
+        r"\(\s*(\d+)\s*,\s*'((?:''|[^'])*)'\s*\)",
+        re.IGNORECASE,
+    )
+    return {
+        int(version): description.replace("''", "'")
+        for version, description in pattern.findall(schema_sql)
+    }
+
+def preflight_schema_history(con, schema_sql):
+    expected = expected_schema_migrations(schema_sql)
+    tables = {
+        row["name"] for row in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if not tables:
+        return
+    if "schema_migrations" not in tables:
+        raise SystemExit(
+            "SCHEMA_HISTORY_UNKNOWN: existing database has tables but no migration history; "
+            "refusing initialization before DDL"
+        )
+    existing = {
+        int(row["version"]): row["description"]
+        for row in con.execute("SELECT version,description FROM schema_migrations")
+    }
+    if not existing:
+        raise SystemExit(
+            "SCHEMA_HISTORY_EMPTY: existing database has no recorded migration versions; "
+            "refusing initialization before DDL"
+        )
+    unknown = sorted(set(existing) - set(expected))
+    if unknown:
+        raise SystemExit(
+            "SCHEMA_HISTORY_UNKNOWN_VERSION: refusing initialization before DDL: "
+            + json.dumps(unknown)
+        )
+    versions = sorted(existing)
+    if versions != list(range(1, max(versions) + 1)):
+        raise SystemExit(
+            "SCHEMA_HISTORY_GAP: refusing initialization before DDL: "
+            + json.dumps(versions)
+        )
+    conflicts = [
+        {"version": version, "expected": description, "found": existing[version]}
+        for version, description in expected.items()
+        if version in existing and existing[version] != description
+    ]
+    if conflicts:
+        raise SystemExit(
+            "SCHEMA_HISTORY_CONFLICT: refusing schema initialization before DDL: "
+            + json.dumps(conflicts, ensure_ascii=False, sort_keys=True)
+        )
+
 def init_db(a):
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
+    schema_sql = SCHEMA.read_text(encoding='utf-8')
     with connect(a.db) as con:
-        con.executescript(SCHEMA.read_text(encoding='utf-8'))
+        preflight_schema_history(con, schema_sql)
+        con.executescript(schema_sql)
         integrity=con.execute('PRAGMA integrity_check').fetchone()[0]
         fk=con.execute('PRAGMA foreign_key_check').fetchall()
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))

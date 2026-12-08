@@ -7,21 +7,24 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Main base at branch creation: `7b3ffc08c76c626629ef1056108fc763d398afef`
 - Current implementation branch: `fix/sync-claim-atomic-v2-20261208`
 - PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/66
-- Lease-bound ACK code and tests: `fa46e682b78a824b0afc7c1e22eed257be26f3ec`, `4581fb176e14d1bb93513b9993d433d74498e896`, and UTC normalization `648068f77889cbe1ab9c4d57164e6344bebac2eb`.
-- Run #755: FAIL during the transitional module-only commit; two tests still called the old `get_receipt()` signature without `lease_token`. Exact log confirms TypeError; failure preserved.
-- Run #756: SUCCESS; 35 tests passed and compile step passed after test callers were updated.
-- Run #758: SUCCESS on code head `648068f77889cbe1ab9c4d57164e6344bebac2eb`; 35 tests passed and compile step passed. This is the exact-head validation for the lease-bound ACK implementation.
+- Lease-bound ACK code: `fa46e682b78a824b0afc7c1e22eed257be26f3ec`, `4581fb176e14d1bb93513b9993d433d74498e896`, UTC normalization `648068f77889cbe1ab9c4d57164e6344bebac2eb`.
+- Receiver aggregate cursor/gap handling: `2e85bb205c4ac19c4ff2af67db75bd6bf035fa18`, schema v2 `5fc4ef526ca035b1bf0ddc7e05bb0cd98420cbef`, test fixture `116f5d6fc7150c6d95e41002f6970bcf3468ca98`, envelope validation `83b5a5a347763beb38b94a0cf552d2d1f7ad8816`, malformed-envelope tests `bc18d44bc71e99f72d47ee2628060ac0845f2408`, cursor audit `d51325528442a2a029be1ac75ce7dc5dccab768b`, cursor-audit tests `e264da7f0232d4ee630e4227820fc061bd78b584`.
+- Run #755: FAIL during transitional ACK API change; two tests used the old `get_receipt()` signature without `lease_token`. Failure preserved; follow-up #756 passed.
+- Run #760: FAIL because cursor code landed before its schema table; `no such table: sync_aggregate_cursors`. Preserved.
+- Run #761: FAIL because schema v2 landed before the test fixture expected migration v2 and created the cursor table. Preserved.
+- Run #762–#766: SUCCESS after each dependent code/schema/test correction.
+- Run #766 on exact current head `e264da7f0232d4ee630e4227820fc061bd78b584`: SUCCESS; 39 tests passed; Python compile step passed.
 - Main core schema remains separate; `database/schema.sql` SHA at inspection: `766cc89cabf6c55b689a02706aec8633891e6de0`.
 
 ## Implemented in the draft branch
 1. ACK now requires the exact active lease token, IN_FLIGHT state, and unexpired lease; stale-token and expired-lease regression tests were added.
 2. `claim_batch()` begins with `BEGIN IMMEDIATE` before selecting eligible events.
-3. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
-4. Every event receives a unique lease token.
-5. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
-6. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
-7. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
-8. Regression tests cover two SQLite connections, aggregate dispatch order, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
+5. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
+6. Every event receives a unique lease token.
+7. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
+8. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
+9. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
+10. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
 
 ## Current main write-path audit
 Exact main source blobs inspected:
@@ -37,7 +40,7 @@ Observed mutation paths without Outbox insertion:
 Therefore the sync module is an isolated pilot, not yet wired into normal AUREN writes. SYNC-31 remains NOT_IMPLEMENTED.
 
 ## Remaining blockers
-- SYNC-27: receiver-side aggregate cursor, stale/gap handling, and replay are not implemented. Sender gating only orders known earlier rows.
+- SYNC-27 PARTIAL: receiver-side contiguous aggregate cursor, stale/gap quarantine and manual redelivery after predecessor application are implemented. Automatic retry scheduling, gap replay worker, and snapshot/bootstrap for aggregates beginning above version 1 are not implemented. Sender gating only orders known earlier rows.
 - SYNC-25: `APPLIED` proves the supplied callback completed in the same transaction; no independent normal-read-path `VERIFIED` stage exists.
 - Lease-bound ACK is now implemented in the draft branch: the receipt envelope echoes the token from the current delivery attempt; sender ACK requires exact token equality, IN_FLIGHT state, and an unexpired lease in the conditional UPDATE. Expired or reclaimed-lease receipts are rejected. Duplicate ACK with the same receipt remains idempotent.
 - The receiver's durable APPLIED receipt remains immutable and is not rewritten on redelivery; the current delivery token is attached only to the response envelope. This prevents a stale attempt from ACKing a newer lease without coupling durable apply state to sender lease lifecycle.
@@ -51,7 +54,9 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 
 ## Preserved negative results / operational correction
 - Run #746: aggregate-order fixture failed because the predecessor status change was not committed.
-- Run #755: lease-bound ACK implementation commit was tested before the test callers were updated to pass `lease_token`; two expected transitional TypeErrors occurred. The follow-up test update passed in #756; the failure is retained as a sequencing defect.
+- Run #755: lease-bound ACK implementation commit was tested before test callers were updated to pass `lease_token`; two transitional TypeErrors occurred. Follow-up #756 passed.
+- Run #760: receiver cursor code was tested before its schema table existed; `no such table: sync_aggregate_cursors`. Follow-up schema/test updates were made; #762–#766 passed.
+- Run #761: schema v2 was tested against the old fixture migration expectation (expected 1, actual 2); corrected in the next fixture commit. Both failures are retained as sequencing defects.
 - Run #747: a test-file update reached main without its module and caused import failure. The file was deleted from main.
 - Run #749: the first clean-base copy retained the same missing fixture commit.
 - Current main tree comparison against pre-incident main commit `d51f0e4a203d049c41e5e4df16df0cb72bd739b3` reports zero changed files. Two corrective commits remain in history; no force rewrite was performed.

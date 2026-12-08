@@ -62,6 +62,13 @@ CREATE TABLE IF NOT EXISTS sync_receipts (
  committed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
  PRIMARY KEY(consumer_id,event_id)
 );
+CREATE TABLE IF NOT EXISTS sync_aggregate_versions (
+ aggregate_type TEXT NOT NULL,
+ aggregate_id TEXT NOT NULL,
+ last_version INTEGER NOT NULL CHECK(last_version>=1),
+ PRIMARY KEY(aggregate_type,aggregate_id)
+);
+
 CREATE TABLE IF NOT EXISTS sync_aggregate_cursors (
  consumer_id TEXT NOT NULL,
  aggregate_type TEXT NOT NULL,
@@ -92,3 +99,4 @@ CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_update BEFORE UPDATE ON sync_qua
 CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_delete BEFORE DELETE ON sync_quarantine BEGIN SELECT RAISE(ABORT,'sync_quarantine is append-only'); END;
 INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(1,'Isolated sync outbox, inbox, receipts, leases and quarantine');
 INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(2,'Receiver aggregate cursors and contiguous version enforcement');
+INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(3,'Transactional aggregate version counters for domain outbox integration');

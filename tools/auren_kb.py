@@ -4,8 +4,15 @@ import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
+SYNC_SCHEMA=ROOT/'database'/'sync_schema.sql'
+try:
+    from .auren_sync import enqueue_domain_event
+except ImportError:
+    from auren_sync import enqueue_domain_event
 def connect(path):
-    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
+    con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON')
+    con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
+    return con
 def init_db(a):
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:
@@ -17,17 +24,24 @@ def init_db(a):
 def add_source(a):
     url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
     with connect(a.db) as con:
-        con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
-        row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
-    print(json.dumps(dict(row),ensure_ascii=False))
+        cur=con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
+        row=con.execute('SELECT * FROM sources WHERE canonical_url=?',(url,)).fetchone()
+        if cur.rowcount == 1:
+            enqueue_domain_event(con,event_type='SOURCE_UPSERT',aggregate_type='source',aggregate_id=row['source_id'],payload=dict(row))
+    print(json.dumps({'source_id':row['source_id'],'title':row['title'],'canonical_url':row['canonical_url']},ensure_ascii=False))
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
-    with connect(a.db) as con: con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
+    with connect(a.db) as con:
+        con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
+        row=con.execute('SELECT * FROM claims WHERE claim_id=?',(cid,)).fetchone()
+        enqueue_domain_event(con,event_type='CLAIM_UPSERT',aggregate_type='claim',aggregate_id=cid,payload=dict(row))
     print(json.dumps({'claim_id':cid,'status':a.status},ensure_ascii=False))
 def add_evidence(a):
     eid='evd_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
         con.execute('INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary,method,limitations) VALUES(?,?,?,?,?,?,?,?)',(eid,a.claim,a.source,a.direction,a.locator,a.summary,a.method,a.limitations))
+        row=con.execute('SELECT * FROM evidence WHERE evidence_id=?',(eid,)).fetchone()
+        enqueue_domain_event(con,event_type='EVIDENCE_UPSERT',aggregate_type='evidence',aggregate_id=eid,payload=dict(row))
     print(json.dumps({'evidence_id':eid},ensure_ascii=False))
 def search(a):
     with connect(a.db) as con:

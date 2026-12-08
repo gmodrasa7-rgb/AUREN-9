@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.auren_backup import create_backup, restore_backup, verify_backup
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -56,6 +57,34 @@ class BackupRestoreTests(unittest.TestCase):
             stream.write(b"tamper")
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             verify_backup(backup)
+
+    def test_auren_backup_records_schema_migration_version(self):
+        source = self.root / "auren.sqlite"
+        con = sqlite3.connect(source)
+        con.executescript((ROOT / "database" / "schema.sql").read_text(encoding="utf-8"))
+        con.close()
+        backup = self.root / "auren-backup.sqlite"
+        manifest = create_backup(source, backup)
+        self.assertEqual(manifest["schema_version"], 8)
+        self.assertTrue(manifest["schema_migrations_present"])
+        self.assertEqual(manifest["sqlite_user_version"], 0)
+        verified = verify_backup(backup)
+        self.assertEqual(verified["schema_version"], 8)
+        target = self.root / "auren-restored.sqlite"
+        restored = restore_backup(backup, target)
+        self.assertEqual(restored["schema_version"], 8)
+
+    def test_legacy_v1_manifest_remains_verifiable(self):
+        backup = self.root / "legacy.sqlite"
+        create_backup(self.source, backup)
+        manifest_path = Path(str(backup) + ".manifest.json")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["format_version"] = 1
+        manifest["schema_version"] = manifest["sqlite_user_version"]
+        manifest.pop("sqlite_user_version", None)
+        manifest.pop("schema_migrations_present", None)
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(verify_backup(backup)["status"], "VERIFIED")
 
     def test_missing_manifest_is_rejected(self):
         backup = self.root / "backup.sqlite"

@@ -31,7 +31,8 @@ The restore command refuses to overwrite an existing target. The backup command 
 - SHA-256 and byte-length comparison against the detached manifest.
 - SQLite `PRAGMA integrity_check`.
 - SQLite `PRAGMA foreign_key_check`.
-- Schema `user_version` consistency with the manifest.
+- AUREN schema version is the maximum `schema_migrations.version` when that table exists; generic SQLite databases fall back to `PRAGMA user_version`.
+- Manifest v2 records `schema_version`, `sqlite_user_version`, and `schema_migrations_present` separately. Legacy v1 manifests remain verifiable using their original `user_version` interpretation.
 - Restore to a temporary file, validation, then no-overwrite placement at the target.
 
 The manifest is not cryptographically signed. A party able to replace both the database and manifest could replace the recorded hash too. Store a copy of the manifest independently from the backup, and use encrypted storage plus separately protected credentials for sensitive data.
@@ -44,7 +45,9 @@ The backup database and its detached manifest are two filesystem entries, so no 
 - backup, verification, restoration, and reading restored data;
 - tampered backup detection;
 - missing manifest detection;
-- refusal to overwrite existing backup and restore files.
+- refusal to overwrite existing backup and restore files;
+- maximum AUREN migration-version recording separately from SQLite `user_version`;
+- backward verification of legacy v1 manifests.
 
 GitHub Actions run: see PR #59. Passing CI validates the repository tests on the runner, not the user's own database or device.
 

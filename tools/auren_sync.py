@@ -204,8 +204,16 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
     return {"status": "ACCEPTED", "event_id": event_id, "payload_sha256": digest}
 
 
-def get_receipt(conn: sqlite3.Connection, *, consumer_id: str, event_id: str) -> dict[str, str]:
-    """Read a receiver's durable receipt for transport back to the sender."""
+def get_receipt(conn: sqlite3.Connection, *, consumer_id: str, event_id: str,
+                lease_token: str) -> dict[str, str]:
+    """Read a durable receipt and echo the token from this delivery attempt.
+
+    The lease token is transport correlation data, not part of the immutable
+    receiver receipt. A redelivered event can therefore reuse its APPLIED
+    receipt while echoing the new attempt's token.
+    """
+    if not isinstance(lease_token, str) or not lease_token:
+        raise ValueError("current delivery lease_token is required")
     row = conn.execute(
         """SELECT consumer_id,event_id,payload_sha256,outcome,committed_at
            FROM sync_receipts WHERE consumer_id=? AND event_id=?""",
@@ -213,21 +221,33 @@ def get_receipt(conn: sqlite3.Connection, *, consumer_id: str, event_id: str) ->
     ).fetchone()
     if not row:
         raise ValueError("durable receiver receipt not found")
-    return dict(row)
+    receipt = dict(row)
+    receipt["lease_token"] = lease_token
+    return receipt
 
 
-def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str]) -> None:
-    """Persist a returned receiver receipt and acknowledge the matching lease."""
-    required = ("consumer_id", "event_id", "payload_sha256", "outcome", "committed_at")
+def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str],
+                now: str | None = None) -> None:
+    """ACK only the exact, currently active delivery lease.
+
+    The receiver's durable APPLIED receipt is immutable. The lease token is
+    echoed in the receipt envelope for the current delivery attempt and must
+    match the sender's active lease. It is not a substitute for transport
+    authentication or a signed receipt.
+    """
+    required = ("consumer_id", "event_id", "payload_sha256", "outcome",
+                "committed_at", "lease_token")
     if not isinstance(receipt, dict) or any(not receipt.get(k) for k in required):
-        raise ValueError("complete durable receiver receipt is required")
+        raise ValueError("complete durable receipt and delivery lease token are required")
     if receipt["outcome"] != "APPLIED":
         raise ValueError("receiver receipt outcome is not APPLIED")
+    now = now or utc_now()
     receipt_json = canonical_json({k: receipt[k] for k in required})
     receipt_digest = payload_hash({k: receipt[k] for k in required})
     event_id = receipt["event_id"]
     existing = conn.execute(
-        """SELECT status,payload_sha256,target_id,receiver_receipt_json
+        """SELECT status,payload_sha256,target_id,lease_token,lease_until,
+                  receiver_receipt_json
            FROM sync_outbox WHERE event_id=?""", (event_id,)
     ).fetchone()
     if not existing:
@@ -240,18 +260,23 @@ def acknowledge(conn: sqlite3.Connection, *, receipt: dict[str, str]) -> None:
         raise ValueError("acknowledged event conflicts with supplied receipt")
     if existing["status"] != "IN_FLIGHT":
         raise ValueError("outbox event is not in-flight for this target")
+    if existing["lease_token"] != receipt["lease_token"]:
+        raise ValueError("stale receipt: lease token does not match the active delivery")
+    if not existing["lease_until"] or existing["lease_until"] <= now:
+        raise ValueError("expired delivery lease cannot be acknowledged")
     with conn:
         cur = conn.execute(
             """UPDATE sync_outbox SET status='ACKNOWLEDGED',acknowledged_at=?,
                receiver_receipt_json=?,receiver_receipt_sha256=?,
                lease_token=NULL,lease_until=NULL,last_error=''
                WHERE event_id=? AND payload_sha256=? AND status='IN_FLIGHT'
-               AND target_id=?""",
+               AND target_id=? AND lease_token=? AND lease_until>?""",
             (receipt["committed_at"], receipt_json, receipt_digest,
-             event_id, receipt["payload_sha256"], receipt["consumer_id"]),
+             event_id, receipt["payload_sha256"], receipt["consumer_id"],
+             receipt["lease_token"], now),
         )
         if cur.rowcount != 1:
-            raise ValueError("outbox event changed before acknowledgement")
+            raise ValueError("outbox event changed, expired, or lease was replaced before acknowledgement")
 
 
 def defer_event(conn: sqlite3.Connection, *, event_id: str, lease_token: str,
@@ -302,6 +327,7 @@ def verify_sync_state(conn: sqlite3.Connection) -> list[dict[str, str]]:
                         or receipt.get("payload_sha256") != row["payload_sha256"]
                         or receipt.get("consumer_id") != row["target_id"]
                         or receipt.get("outcome") != "APPLIED"
+                        or not receipt.get("lease_token")
                         or receipt.get("committed_at") != row["acknowledged_at"]):
                         errors.append({"event_id": row["event_id"], "reason": "acknowledgement_receipt_mismatch"})
                 except (TypeError, ValueError, json.JSONDecodeError):

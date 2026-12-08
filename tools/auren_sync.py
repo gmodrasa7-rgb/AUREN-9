@@ -103,7 +103,8 @@ def enqueue_domain_event(conn: sqlite3.Connection, *, event_type: str,
                          aggregate_type: str, aggregate_id: str,
                          payload: dict[str, Any], sensitivity: str = "INTERNAL",
                          access_scope: str = "RESTRICTED",
-                         source_ref: str = "", source_commit: str = "") -> str:
+                         source_ref: str = "", source_commit: str = "",
+                         target_ids: list[str] | None = None) -> str:
     """Atomically version and enqueue a full-state domain event.
 
     Call only after the domain mutation, inside the same active SQLite
@@ -140,7 +141,12 @@ def enqueue_domain_event(conn: sqlite3.Connection, *, event_type: str,
         source_ref=source_ref, source_commit=source_commit,
         sensitivity=sensitivity, access_scope=access_scope,
     )
-    return enqueue_event(conn, event)
+    event_id = enqueue_event(conn, event)
+    if target_ids is not None:
+        # Domain write, outbox event and immutable target fan-out share the
+        # caller's transaction. An empty list is rejected by registration.
+        register_event_targets(conn, event_id=event_id, target_ids=target_ids)
+    return event_id
 
 
 def claim_batch(conn: sqlite3.Connection, *, target_id: str, limit: int = 20,
@@ -176,6 +182,10 @@ def claim_batch(conn: sqlite3.Connection, *, target_id: str, limit: int = 20,
             """SELECT o.event_id,o.event_json,o.payload_sha256
                FROM sync_outbox AS o
                WHERE o.status IN ('PENDING','RETRY_WAIT') AND o.available_at <= ?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM sync_outbox_deliveries d
+                   WHERE d.event_id=o.event_id
+                 )
                  AND NOT EXISTS (
                    SELECT 1 FROM sync_outbox AS prior
                    WHERE prior.aggregate_type=o.aggregate_type

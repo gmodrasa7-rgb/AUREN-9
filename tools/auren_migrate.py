@@ -37,14 +37,17 @@ def migrate_database(database: str|Path, backup: str|Path, *,
     bak.parent.mkdir(parents=True,exist_ok=True)
     source=sqlite3.connect(f"file:{db.as_posix()}?mode=rw",uri=True)
     backup_conn=sqlite3.connect(bak)
+    backup_verified=False
     try:
         source.execute("PRAGMA foreign_keys=ON")
+        source_integrity=_integrity(source)
         source.backup(backup_conn)
         backup_conn.commit()
         backup_integrity=backup_conn.execute("PRAGMA integrity_check").fetchone()[0]
         backup_fk=backup_conn.execute("PRAGMA foreign_key_check").fetchall()
         if backup_integrity != "ok" or backup_fk:
             raise RuntimeError(f"backup validation failed: integrity={backup_integrity}, foreign_keys={len(backup_fk)}")
+        backup_verified=True
         backup_conn.close()
         backup_conn=None
         before=_versions(source)
@@ -57,18 +60,20 @@ def migrate_database(database: str|Path, backup: str|Path, *,
             raise RuntimeError("schema migration ledger missing")
         source.commit()
         return {"database":str(db),"backup":str(bak),"before_versions":before,
+                "source_integrity_check":source_integrity["integrity_check"],
                 "after_versions":after,"backup_integrity_check":backup_integrity,
                 "backup_foreign_key_violations":len(backup_fk),**validation,"status":"MIGRATED"}
     except BaseException:
         if backup_conn is not None: backup_conn.close()
         source.close()
-        restore=sqlite3.connect(db)
-        saved=sqlite3.connect(f"file:{bak.as_posix()}?mode=ro",uri=True)
-        try:
-            saved.backup(restore)
-            restore.commit()
-        finally:
-            saved.close(); restore.close()
+        if backup_verified:
+            restore=sqlite3.connect(db)
+            saved=sqlite3.connect(f"file:{bak.as_posix()}?mode=ro",uri=True)
+            try:
+                saved.backup(restore)
+                restore.commit()
+            finally:
+                saved.close(); restore.close()
         raise
     finally:
         try: source.close()

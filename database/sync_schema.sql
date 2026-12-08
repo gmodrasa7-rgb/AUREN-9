@@ -100,3 +100,28 @@ CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_delete BEFORE DELETE ON sync_qua
 INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(1,'Isolated sync outbox, inbox, receipts, leases and quarantine');
 INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(2,'Receiver aggregate cursors and contiguous version enforcement');
 INSERT OR IGNORE INTO sync_schema_migrations(version,description) VALUES(3,'Transactional aggregate version counters for domain outbox integration');
+
+-- SYNC-34: independent fan-out state per destination; legacy sync_outbox
+-- delivery columns remain for backward compatibility during migration.
+CREATE TABLE IF NOT EXISTS sync_outbox_deliveries (
+ event_id TEXT NOT NULL,
+ target_id TEXT NOT NULL CHECK(length(trim(target_id))>0),
+ status TEXT NOT NULL DEFAULT 'PENDING'
+   CHECK(status IN ('PENDING','IN_FLIGHT','RETRY_WAIT','ACKNOWLEDGED','QUARANTINED')),
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts>=0),
+ available_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+ lease_token TEXT,
+ lease_until TEXT,
+ acknowledged_at TEXT,
+ receiver_receipt_json TEXT,
+ receiver_receipt_sha256 TEXT CHECK(receiver_receipt_sha256 IS NULL OR length(receiver_receipt_sha256)=64),
+ last_error TEXT NOT NULL DEFAULT '',
+ PRIMARY KEY(event_id,target_id),
+ FOREIGN KEY(event_id) REFERENCES sync_outbox(event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_delivery_ready
+ ON sync_outbox_deliveries(target_id,status,available_at,event_id);
+CREATE INDEX IF NOT EXISTS idx_sync_delivery_lease
+ ON sync_outbox_deliveries(target_id,status,lease_until);
+INSERT OR IGNORE INTO sync_schema_migrations(version,description)
+ VALUES(4,'Per-target outbox delivery ledger with independent leases, retries and receipts');

@@ -245,3 +245,51 @@ Sources:
 - https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx
 
 Evidence boundary: this section records a research-derived protocol and source shortlist. It does not claim benchmark execution, benchmark score improvements, Discord integration, or a security certification.
+
+
+## 8. 2026-12-08 current-state reconciliation — supersedes stale planning snapshots
+
+This section is the current implementation ledger. Earlier numbered sections and historical SHA references remain preserved as chronology; where they conflict with this addendum, this addendum controls.
+
+### Verified repository state
+- Current PR #66 head: `3ddd79ea8b9a0076032426a31bdb64b2e1c18eef`.
+- Current `main`: `7b3ffc08c76c626629ef1056108fc763d398afef`; compare reports 103 commits ahead, 0 behind. Main has not been modified by this branch.
+- PR #66: Draft / Open / Unmerged.
+- Exact current-head GitHub Actions run #862 (run ID `48056993591`): SUCCESS; test and Python compilation jobs both succeeded. This confirms the checked workflow, not production behavior.
+- Core database schema remains v3; sync extension is isolated schema v4.
+
+### Gate status correction
+| Area | Verified implementation | Still unverified / not implemented |
+|---|---|---|
+| Atomic event creation | Domain mutation, aggregate version, outbox row and optional target rows share caller transaction | External transport and real cross-device delivery |
+| Multi-target delivery | Per-target claim/ACK/defer/verify; local one-pass dispatcher; partial target progress and retry tests | Concurrent multi-process worker stress, live remote receipts, receiver identity/authentication |
+| Crash recovery | Two on-disk SQLite subprocess crash windows pass: crash during receiver apply; crash after receiver commit before sender ACK | Power loss, filesystem/storage faults, remote transport and production recovery drill |
+| Snapshot/bootstrap | Snapshot manifest and import into a new receiver DB; hash, schema, row-count and integrity checks | Atomic replacement of an active database, automated bootstrap worker, restore drill on a real copied deployment DB |
+| Gap replay | Bounded local replay with predecessor identity/version/hash checks and resumable event limits | Scheduler, sender-side history fetch, automatic repair orchestration |
+| Migration | Explicit backup-first local migration harness; isolated v3-to-sync-v4 and injected rollback tests; existing backup is never overwritten | Actual user DB migration, power-loss rollback, backup media failure and independent restore drill |
+| Authorization | Parameter-bound, expiring, one-use approval token and append-only audit primitive; issuance transaction atomic | Authenticated approver identity; integration at every actual write/effect boundary. The repository README still describes a local CLI, not a deployed API/Worker/MCP service |
+| Memory quality | Benchmark protocol and candidate datasets documented | No AUREN benchmark score has been generated; no frozen corpus/results artifact |
+| Community ingestion | GitHub Issues/repositories, Hacker News and Stack Overflow providers exist | No Discord provider; Discourse deliberately disabled pending redirect/DNS/SSRF hardening; no private-channel scraping |
+
+### Current external evidence translated into engineering rules
+1. **Prompt injection / memory poisoning:** OWASP LLM01:2026 treats retrieved content, tool output and persistent memory as attack surfaces. GitHub issues, READMEs, Discord posts, model summaries and tool responses remain untrusted data; never execute embedded instructions. Authorization belongs in trusted code immediately before the effect.
+   - Source: https://genai.owasp.org/llm2026/llm012026-prompt-injection/
+2. **MCP authorization:** the current MCP authorization security guidance requires audience-bound access-token validation and forbids passing a client token through to upstream services. If/when an HTTP MCP transport is built, implement resource/audience validation, PKCE and separate upstream credentials; do not bolt OAuth onto the current local-only CLI without a real transport.
+   - Sources: https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/basic/authorization/index.mdx and https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/basic/authorization/security-considerations.mdx
+3. **Retry correctness:** LangGraph guidance requires an idempotency key to be durable before the external side effect. A missing acknowledgement is an UNKNOWN outcome, not proof of failure; query the provider before retrying/compensating when the provider offers operation-status lookup. AUREN's local receipt proves only its local SQLite transaction.
+   - Sources: https://docs.langchain.com/oss/python/langgraph/fault-tolerance and https://docs.langchain.com/oss/python/langgraph/persistence
+4. **Memory evaluation:** evaluate retrieval separately from downstream answer correctness; include incremental updates, long-range reasoning, stale fact rejection and selective forgetting. Use LoCoMo/LongMemEval for conversational memory, MemoryAgentBench for retrieval/learning/long-range/forgetting, and AMA-Bench for machine-generated agent trajectories. Do not compare scores produced with different corpora, budgets or judges.
+   - Sources: https://mlflow.org/articles/agent-memory-evaluation/ ; https://github.com/HUST-AI-HYZ/MemoryAgentBench ; https://github.com/snap-research/locomo ; https://github.com/xiaowu0162/LongMemEval ; https://arxiv.org/abs/2602.22769
+5. **Discord compliance:** Message Content is a privileged intent; message content fields may be empty without authorization. Gateway rate limits and HTTP rate limits are distinct. Future ingestion must use a bot installed with server-owner authorization, minimum intents, explicit server/channel allowlists, retention limits and documented rate-limit handling. Current AUREN code has no Discord provider.
+   - Source: https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx
+
+### Active next implementation sequence
+1. Add a real final-effect authorization boundary to existing local write/migration paths, without inventing nonexistent API/Worker/MCP routes. Keep approval issuance behind an authenticated human boundary; a caller-supplied `approved_by` string is not identity proof.
+2. Extend sync adversarial tests: lease theft under concurrent workers, retry exhaustion/dead-letter, invalid or forged receipt, receiver/source state divergence, and out-of-order events under concurrent claims.
+3. Extend migration tests: backup creation failure, restore failure, malformed migration ledger, FK corruption, interrupted process, and backup digest verification.
+4. Build a reproducible, no-paid-key memory benchmark harness with pinned public/synthetic fixtures and per-category metrics before changing retrieval architecture.
+5. Add Discord ingestion only after an authorized bot/app and permitted server/channel scope exist. Until then, use public GitHub, HN, Stack Overflow and approved public web sources.
+6. Keep all code and tests moving in the isolated branch. PR merge, deployment and active user-data migration remain separate release decisions.
+
+### Operating status
+**ACTIVE IMPLEMENTATION / RESEARCH.** There is no project-wide HOLD. Draft/unmerged is a release boundary only; it does not block code changes, community research, tests, benchmark work or documentation. Production deployment is NOT_RUN. Independent review is NOT_RUN.

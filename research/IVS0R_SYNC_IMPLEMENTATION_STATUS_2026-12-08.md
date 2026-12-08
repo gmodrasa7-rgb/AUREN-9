@@ -39,18 +39,19 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 12. The new `sync_aggregate_versions` table and `enqueue_domain_event()` helper generate per-aggregate versions and full-state event payloads; all three CLI modules initialize the isolated sync schema before writes.
 13. Regression tests cover two SQLite connections, aggregate dispatch order, receiver gap/replay, stale versions, malformed envelopes, cursor integrity, capped jitter, Retry-After, stale defer rejection, domain/outbox rollback, KB mutation coverage, academic discovery accept/reject, community discovery, missing apply callback, idempotency, quarantine, schema initialization, stale-lease rejection, and expired-lease rejection.
 
-## Current main write-path audit
+## Baseline write-path audit and branch remediation
 Exact main source blobs inspected:
 - `tools/auren_kb.py`: `9badaab56fb5e3a42d006e04c6dc383672725e70`
 - `tools/auren_discovery.py`: `668dc69914ccbdd290e63a897320e393be537c47`
 - `tools/auren_community_discovery.py`: `acb2fb9559274ad8c25b52c9dd3fb68e34aa84ec`
 
-Observed mutation paths without Outbox insertion:
+At the main baseline, the following paths had no Outbox insertion:
 - KB CLI: `add_source`, `add_claim`, `add_evidence`, `adjudicate`, `review_adjudication`.
-- Discovery CLI: ingestion-run creation/update, source-candidate insertion, candidate accept/reject, canonical source insertion.
+- Academic discovery: ingestion-run creation/update, source-candidate insertion, candidate accept/reject, canonical source insertion.
 - Community discovery: ingestion-run creation/update and source-candidate insertion.
-- `init_db()` applies only the core `database/schema.sql`; it does not execute `database/sync_schema.sql`.
-Therefore the sync module is an isolated pilot, not yet wired into normal AUREN writes. SYNC-31 remains NOT_IMPLEMENTED.
+
+The PR branch connects all of these audited paths. The three CLI connection factories apply the isolated sync schema, and each domain mutation plus its versioned full-state Outbox event is committed in one SQLite transaction. Integration tests cover KB mutations, academic discovery accept/reject, and community discovery. Core `database/schema.sql` is unchanged.
+SYNC-31 is IMPLEMENTED for these three audited modules. A repository-wide search for any additional independent writer outside these modules remains NOT_RUN.
 
 ## Remaining blockers
 - SYNC-27 PARTIAL: receiver-side contiguous aggregate cursor, stale/gap quarantine and manual redelivery after predecessor application are implemented. Automatic retry scheduling, gap replay worker, and snapshot/bootstrap for aggregates beginning above version 1 are not implemented. Sender gating only orders known earlier rows.
@@ -59,7 +60,7 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 - The receiver's durable APPLIED receipt remains immutable and is not rewritten on redelivery; the current delivery token is attached only to the response envelope. This prevents a stale attempt from ACKing a newer lease without coupling durable apply state to sender lease lifecycle.
 - This token check is a concurrency/fencing guard, not cryptographic authentication. SYNC-32 still requires authenticated transport, receiver identity binding, signed/MACed receipt, and replay defense.
 - SYNC-29 PARTIAL: deterministic capped exponential full-jitter scheduling and Retry-After parsing are implemented; automatic transport worker integration and retry quota/circuit-breaker policy remain absent.
-- SYNC-31: all mutation paths need atomic outbox insertion or explicit documented exclusion.
+- SYNC-31: implemented for the audited paths in the three modules above; repository-wide search for other independent writers remains NOT_RUN.
 - SYNC-32: no authenticated transport, receiver-bound identity, signed receipt, or replay defense.
 - SYNC-33: no per-destination cursor, read-after-write reconciliation, partial-success repair, or restore drill.
 - PR #9/#10/#11 event envelope compatibility remains unresolved.
@@ -83,8 +84,8 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 
 ## Gate
 - G1 Provenance: PASS for cited GitHub blobs/commits.
-- G2 Local implementation: PARTIAL; exact-head CI passed, but broader behavior remains untested.
-- G3 Ordering: PARTIAL; sender-side known-version gate only.
+- G2 Local implementation: PARTIAL; exact-head CI and CLI integration tests pass; live transport, large-scale concurrency, and full recovery behavior remain untested.
+- G3 Ordering: PARTIAL; sender-side known-version gate plus receiver contiguous cursor/gap quarantine; automatic replay/bootstrap still absent.
 - G4 Transport/authentication: NOT_IMPLEMENTED.
 - G5 Destination reconciliation: NOT_IMPLEMENTED.
 - G6 Privacy/permissions: PARTIAL design; no live enforcement.

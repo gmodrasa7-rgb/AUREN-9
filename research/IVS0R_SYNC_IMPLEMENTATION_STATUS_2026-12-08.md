@@ -210,3 +210,32 @@ Inspection timestamp: 2026-12-08. This section is authoritative over earlier sta
 - Commit `6381c0544e952559729d6919954ae0c8fec0819b` changes snapshot and receiver publication to same-directory hard-link creation, which fails rather than overwriting a destination created in a race; it then removes the temporary name and fsyncs the parent directory on non-Windows systems.
 - Exact code SHA `6381c0544e952559729d6919954ae0c8fec0819b`: Actions run `48047137319` SUCCESS; 59 tests passed in 1.105 seconds; Python compilation passed.
 - This improves local file publication durability and no-overwrite behavior; it does not prove crash consistency under power loss, filesystem corruption, or network filesystems.
+
+
+## Follow-up audit — 2026-12-08 (latest branch work)
+
+Latest branch head at this audit: `92d0e4eb388c892142c5771e226325bd2cf3ed71`.
+
+### New local recovery primitive
+- `tools/auren_sync.py`: `replay_quarantined_gaps()` reads immutable receiver GAP quarantine rows, checks the stored event digest, fetches missing predecessors through a caller-supplied callback, validates aggregate identity and version, then calls `receive_event()` for each predecessor and the quarantined event.
+- Each event application retains the existing receiver transaction boundary: inbox row, domain effect, APPLIED receipt, and aggregate cursor advance.
+- The replay loop is bounded by `max_events`. Missing predecessors return BLOCKED; a reached bound returns LIMIT_REACHED and can be resumed in a later call. Quarantine evidence is not deleted.
+- Regression cases added: ordered replay, missing predecessor, wrong aggregate rejection, tampered predecessor digest rejection, and resumable event limit.
+- This is a local orchestration primitive only. It is not a scheduler/worker, sender-side history API, network transport, or post-bootstrap automatic repair service.
+
+### CI workflow correction
+- `.github/workflows/tests.yml` now includes `fix/**` in push branch filters, in addition to `main`.
+- Python compilation list now includes `tools/auren_snapshot.py`.
+- The latest commits currently have no Actions run returned by the GitHub Actions run lookup and no combined commit status. Do NOT infer that tests passed. The latest new tests remain NOT_VERIFIED_BY_CI.
+- The last known successful exact-head CI remains commit `8abd1c9a61e3d7f2f1a748312d36e6fe0e64bf4f`, run `48047212597`, 59 tests, 1.245 seconds. This does not validate commits after it.
+
+### Exact new commits
+- Replay implementation: `27a87696255dc296453844b22f08d715ff93dd3a`.
+- Initial replay tests: `ebd260aea5cfadc41693c2c6883e3a7bcb63230f`.
+- Plan update: `fcdf90072dbe675c7b3b377c300a80d860e30ee7`.
+- CI workflow update: `0fbc2824bc06b8e4b1bb91c841f355a925d11247`.
+- Adversarial/recovery tests: `92d0e4eb388c892142c5771e226325bd2cf3ed71`.
+
+### Decision
+C03 = PARTIAL (local bounded primitive implemented; worker, sender integration, bootstrap cursor repair, crash-window tests and exact-head CI absent).
+Overall = MODIFY + HOLD. PR #66 remains DRAFT / OPEN / UNMERGED. No main merge, deployment, production DB change, external transfer, or paid service.

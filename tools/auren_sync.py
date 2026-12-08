@@ -195,6 +195,41 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
             return {"status": "QUARANTINED", "event_id": event_id, "payload_sha256": digest}
         if apply is None:
             raise ValueError("apply callback is required before an APPLIED receipt can be issued")
+
+        # A receiver advances each aggregate strictly one version at a time.
+        # Missing predecessors are not receipted: the sender must retry after
+        # the missing event has been applied. Initial state starts at version 1;
+        # higher-version bootstrap requires an explicit snapshot protocol.
+        cursor = conn.execute(
+            """SELECT last_version FROM sync_aggregate_cursors
+               WHERE consumer_id=? AND aggregate_type=? AND aggregate_id=?""",
+            (consumer_id, body["aggregate_type"], body["aggregate_id"]),
+        ).fetchone()
+        current_version = cursor["last_version"] if cursor else 0
+        incoming_version = body["aggregate_version"]
+        if incoming_version <= current_version:
+            reason = f"stale aggregate version: current={current_version}, incoming={incoming_version}"
+            conn.execute(
+                """INSERT OR IGNORE INTO sync_quarantine
+                   (consumer_id,event_id,payload_sha256,event_json,reason)
+                   VALUES(?,?,?,?,?)""",
+                (consumer_id, event_id, digest, canonical_json(body), reason),
+            )
+            return {"status": "STALE", "event_id": event_id,
+                    "expected_version": str(current_version + 1),
+                    "current_version": str(current_version)}
+        if incoming_version != current_version + 1:
+            reason = f"aggregate version gap: expected={current_version + 1}, incoming={incoming_version}"
+            conn.execute(
+                """INSERT OR IGNORE INTO sync_quarantine
+                   (consumer_id,event_id,payload_sha256,event_json,reason)
+                   VALUES(?,?,?,?,?)""",
+                (consumer_id, event_id, digest, canonical_json(body), reason),
+            )
+            return {"status": "GAP", "event_id": event_id,
+                    "expected_version": str(current_version + 1),
+                    "current_version": str(current_version)}
+
         conn.execute(
             "INSERT INTO sync_inbox(consumer_id,event_id,payload_sha256,event_json) VALUES(?,?,?,?)",
             (consumer_id, event_id, digest, canonical_json(body)),
@@ -204,6 +239,25 @@ def receive_event(conn: sqlite3.Connection, event: dict[str, Any], *,
             """INSERT INTO sync_receipts(consumer_id,event_id,payload_sha256,outcome)
                VALUES(?,?,?,'APPLIED')""", (consumer_id, event_id, digest)
         )
+        if cursor:
+            changed = conn.execute(
+                """UPDATE sync_aggregate_cursors
+                   SET last_version=?,last_event_id=?,updated_at=?
+                   WHERE consumer_id=? AND aggregate_type=? AND aggregate_id=?
+                     AND last_version=?""",
+                (incoming_version, event_id, utc_now(), consumer_id,
+                 body["aggregate_type"], body["aggregate_id"], current_version),
+            )
+            if changed.rowcount != 1:
+                raise RuntimeError("aggregate cursor changed during event application")
+        else:
+            conn.execute(
+                """INSERT INTO sync_aggregate_cursors
+                   (consumer_id,aggregate_type,aggregate_id,last_version,last_event_id)
+                   VALUES(?,?,?,?,?)""",
+                (consumer_id, body["aggregate_type"], body["aggregate_id"],
+                 incoming_version, event_id),
+            )
     return {"status": "ACCEPTED", "event_id": event_id, "payload_sha256": digest}
 
 

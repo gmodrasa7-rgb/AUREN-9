@@ -302,3 +302,5 @@ This section is the current implementation ledger. Earlier numbered sections and
 - Code commit: `81591760b39edc4693df21ab400306d8951ecc7d`; test commit: `c5e577c8d757f9c3cf9a2e0c2db112e66a54d1f0`.
 - Exact-head Actions run #868 / `48064220681` was QUEUED when checked; the fix is not yet CI-verified.
 - Remaining authorization limitations are unchanged: `approved_by` is a caller-supplied label, no trusted approver identity provider exists, `authorize_action()` commits token consumption before the downstream effect, and no actual CLI/API/Worker/MCP route has yet been integrated. The primitive must not be described as end-to-end enforcement.
+
+- Verification update: exact-head Actions run #870 / `48064288278` for branch head `c09fcff51e26f32c4cc87e003385b8e3ca174c91` completed SUCCESS. Both unit-test and Python compilation steps passed. This includes the approval not-before regression test. No live service or production DB was exercised.

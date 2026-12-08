@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
+from datetime import datetime, timezone
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 SYNC_SCHEMA=ROOT/'database'/'sync_schema.sql'
 try:
     from .auren_sync import enqueue_domain_event
+    from .auren_authorization import authorize_action
 except ImportError:
     from auren_sync import enqueue_domain_event
+    from auren_authorization import authorize_action
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON')
-    con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
     return con
+
+def authorize_kb_write(con, action, resource, parameters):
+    now=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
+    return authorize_action(con,actor_id='local-cli',action=action,resource=resource,parameters=parameters,now=now)
 def init_db(a):
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:
         con.executescript(SCHEMA.read_text(encoding='utf-8'))
+        con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
         integrity=con.execute('PRAGMA integrity_check').fetchone()[0]
         fk=con.execute('PRAGMA foreign_key_check').fetchall()
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))
@@ -24,6 +31,7 @@ def init_db(a):
 def add_source(a):
     url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
     with connect(a.db) as con:
+        authorize_kb_write(con,'kb.source.write',url,{'url':url,'title':a.title,'doi':a.doi})
         cur=con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
         row=con.execute('SELECT * FROM sources WHERE canonical_url=?',(url,)).fetchone()
         if cur.rowcount == 1:
@@ -32,6 +40,7 @@ def add_source(a):
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
+        authorize_kb_write(con,'kb.claim.write',a.db,{'text':a.text,'scope':a.scope,'status':a.status,'confidence':a.confidence})
         con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
         row=con.execute('SELECT * FROM claims WHERE claim_id=?',(cid,)).fetchone()
         enqueue_domain_event(con,event_type='CLAIM_UPSERT',aggregate_type='claim',aggregate_id=cid,payload=dict(row))
@@ -39,6 +48,7 @@ def add_claim(a):
 def add_evidence(a):
     eid='evd_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
+        authorize_kb_write(con,'kb.evidence.write',a.claim,{'claim':a.claim,'source':a.source,'direction':a.direction,'locator':a.locator})
         con.execute('INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary,method,limitations) VALUES(?,?,?,?,?,?,?,?)',(eid,a.claim,a.source,a.direction,a.locator,a.summary,a.method,a.limitations))
         row=con.execute('SELECT * FROM evidence WHERE evidence_id=?',(eid,)).fetchone()
         enqueue_domain_event(con,event_type='EVIDENCE_UPSERT',aggregate_type='evidence',aggregate_id=eid,payload=dict(row))
@@ -58,6 +68,7 @@ def check(a):
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
+        authorize_kb_write(con,'kb.adjudication.propose',a.claim,{'claim':a.claim})
         claim=con.execute('SELECT claim_id,claim_text,epistemic_status FROM claims WHERE claim_id=?',(a.claim,)).fetchone()
         if not claim: raise SystemExit('claim not found')
         rows=con.execute('SELECT e.direction,e.locator,e.excerpt_or_summary,e.limitations,s.title,s.status AS source_status,s.source_type FROM evidence e JOIN sources s ON s.source_id=e.source_id WHERE e.claim_id=? ORDER BY e.created_at',(a.claim,)).fetchall()
@@ -89,6 +100,7 @@ def adjudication_list(a):
     print(json.dumps([dict(r) for r in rows],ensure_ascii=False,indent=2))
 def review_adjudication(a):
     with connect(a.db) as con:
+        authorize_kb_write(con,'kb.adjudication.review',a.id,{'id':a.id,'decision':a.decision,'reason':a.reason})
         cur=con.execute('UPDATE adjudications SET review_state=?,reviewed_at=strftime("%Y-%m-%dT%H:%M:%fZ","now") WHERE adjudication_id=? AND review_state="PROPOSED"',(a.decision,a.id))
         if cur.rowcount!=1: raise SystemExit('adjudication not found or not PROPOSED')
         con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',

@@ -7,18 +7,20 @@ MODIFY + HOLD. Keep the current work on a draft branch. Do not merge or deploy.
 - Main base at branch creation: `7b3ffc08c76c626629ef1056108fc763d398afef`
 - Current implementation branch: `fix/sync-claim-atomic-v2-20261208`
 - PR: https://github.com/gmodrasa7-rgb/AUREN-9/pull/66
-- Implementation head at this status record: `19db1ada9fe7f4e62930e5a223e8df26b0814f2d`
-- Exact-head GitHub Actions run #753: SUCCESS; 33 tests passed; compile step passed.
+- Previous validated code head: `19db1ada9fe7f4e62930e5a223e8df26b0814f2d` (run #753: 33 tests passed).
+- Lease-bound ACK implementation commits: `fa46e682b78a824b0afc7c1e22eed257be26f3ec` and `4581fb176e14d1bb93513b9993d433d74498e896`.
+- Exact latest-head CI must be recorded after the new commits; do not inherit run #753 as validation for these changes.
 - Main core schema remains separate; `database/schema.sql` SHA at inspection: `766cc89cabf6c55b689a02706aec8633891e6de0`.
 
 ## Implemented in the draft branch
-1. `claim_batch()` begins with `BEGIN IMMEDIATE` before selecting eligible events.
-2. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
-3. Every event receives a unique lease token.
-4. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
-5. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
-6. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
-7. Regression tests cover two SQLite connections, aggregate dispatch order, missing apply callback, idempotency, quarantine, rollback, and schema initialization.
+1. ACK now requires the exact active lease token, IN_FLIGHT state, and unexpired lease; stale-token and expired-lease regression tests were added.
+2. `claim_batch()` begins with `BEGIN IMMEDIATE` before selecting eligible events.
+3. The conditional lease UPDATE is checked; only rowcount=1 events are returned.
+4. Every event receives a unique lease token.
+5. A later known aggregate version is not claimed while a lower version is not ACKNOWLEDGED.
+6. A new received event requires an apply callback before the receiver records an `APPLIED` receipt.
+7. Sender ACK validation accepts `APPLIED`, not the former ambiguous `COMMITTED` label.
+8. Regression tests cover two SQLite connections, aggregate dispatch order, missing apply callback, idempotency, quarantine, rollback, schema initialization, stale-lease rejection, and expired-lease rejection.
 
 ## Current main write-path audit
 Exact main source blobs inspected:
@@ -36,7 +38,9 @@ Therefore the sync module is an isolated pilot, not yet wired into normal AUREN 
 ## Remaining blockers
 - SYNC-27: receiver-side aggregate cursor, stale/gap handling, and replay are not implemented. Sender gating only orders known earlier rows.
 - SYNC-25: `APPLIED` proves the supplied callback completed in the same transaction; no independent normal-read-path `VERIFIED` stage exists.
-- ACK is not bound to the current lease token; stale receipt after lease expiry/reclaim remains possible.
+- Lease-bound ACK is now implemented in the draft branch: the receipt envelope echoes the token from the current delivery attempt; sender ACK requires exact token equality, IN_FLIGHT state, and an unexpired lease in the conditional UPDATE. Expired or reclaimed-lease receipts are rejected. Duplicate ACK with the same receipt remains idempotent.
+- The receiver's durable APPLIED receipt remains immutable and is not rewritten on redelivery; the current delivery token is attached only to the response envelope. This prevents a stale attempt from ACKing a newer lease without coupling durable apply state to sender lease lifecycle.
+- This token check is a concurrency/fencing guard, not cryptographic authentication. SYNC-32 still requires authenticated transport, receiver identity binding, signed/MACed receipt, and replay defense.
 - SYNC-29: centralized exponential backoff, jitter, Retry-After, and max-delay policy remain incomplete.
 - SYNC-31: all mutation paths need atomic outbox insertion or explicit documented exclusion.
 - SYNC-32: no authenticated transport, receiver-bound identity, signed receipt, or replay defense.

@@ -26,7 +26,7 @@ python tools/auren_kb.py search --query "memory"
 python -m unittest discover -s tests -v
 ```
 
-For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`; it returns PASS, FAIL, or INDETERMINATE and checks event continuity, receipt digests, independent-verifier metadata, and persistence read-back evidence. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md) and [research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md](research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md).
+For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`; it returns FAIL for structural inconsistencies and INDETERMINATE when the ledger is internally consistent but external execution, verifier identity, or remote persistence cannot be independently authenticated. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md) and [research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md](research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md).
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 

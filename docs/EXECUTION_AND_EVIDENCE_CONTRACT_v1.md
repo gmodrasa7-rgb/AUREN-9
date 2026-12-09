@@ -1,117 +1,93 @@
-# Execution and Evidence Contract v1.0
+# Execution and Evidence Contract v1.1
 
-**Status:** PROPOSED_IMPLEMENTATION  
-**Applies to:** AUREN research and repository-maintenance tasks  
-**Purpose:** Prevent investigation, recommendation, implementation, testing, verification, and persistence from being reported as interchangeable states.
+**Status:** IMPLEMENTED_IN_BRANCH / CI_PENDING  
+**Applies to:** AUREN research and repository-maintenance tasks.
 
-## 1. Mandatory task record
+## 1. Purpose
 
-Every material task must have a stable task ID and record:
+Make task execution observable and resumable. Investigation, implementation, testing, verification, commit, and persistence are separate states and cannot be inferred from one another.
 
-- objective and acceptance criteria;
-- canonical source/repository and exact base commit;
-- prior decisions, failed attempts, and unresolved dependencies reviewed;
-- source/evidence references and search scope;
-- competing explanations and at least one falsification test;
-- planned file changes and risk classification;
-- actual commands/tools invoked and their outputs;
-- changed paths, commit/PR identifiers, test results, and remaining limitations.
+## 2. Implemented execution ledger
 
-Do not place secrets, credentials, private personal data, or unlicensed source text in task records.
+The additive schema v4 introduces:
+- `execution_tasks`: stable task IDs, unique idempotency keys, request hashes, repository/base references, acceptance criteria, and current state;
+- `execution_events`: append-only ordered state history;
+- `execution_receipts`: append-only evidence payloads with SHA-256 digests.
 
-## 2. Non-interchangeable lifecycle states
+The existing legacy `tasks` table is preserved. The new ledger is separate to avoid silently changing existing consumers or data.
 
-A task may advance only when its exit condition is evidenced:
+## 3. CLI
 
-| State | Meaning | Minimum evidence |
-|---|---|---|
-| PROPOSED | A candidate action exists | Written objective and rationale |
-| INVESTIGATED | Relevant sources and prior work examined | Source list, scope, date, search failures |
-| DESIGNED | Change and acceptance criteria specified | Change plan and falsification test |
-| IMPLEMENTED | Files or system state changed | Exact paths and resulting diff/commit |
-| TESTED | Tests actually executed | Command, environment, exit code, output |
-| VERIFIED | Acceptance criteria independently checked | Separate verification result and evidence |
-| COMMITTED | Change committed to a named ref | Commit SHA and URL |
-| PERSISTED | Canonical record updated and retrievable | Read-back of the stored record |
-| BLOCKED | A concrete dependency prevents progress | Blocker, attempted alternatives, next action |
+Initialize or upgrade an existing local database (schema is additive and uses CREATE IF NOT EXISTS):
 
-A task can be partially complete. Report each state separately. Never infer TESTED from IMPLEMENTED, VERIFIED from TESTED, or PERSISTED from COMMITTED.
-
-## 3. Research and IVS-0R review
-
-Before material implementation:
-
-1. Recover the relevant canonical documents, previous decisions, failures, and incomplete work.
-2. Search primary literature, standards, official documentation, source repositories, and relevant engineering/community reports.
-3. Record search queries, dates, databases, language/access limits, and unsuccessful searches.
-4. Compare at least one plausible competing hypothesis.
-5. Define a result that would falsify or materially weaken the preferred explanation.
-6. Separate direct observation, source-reported fact, calculation, inference, hypothesis, and unknown.
-7. Preserve negative results and disagreements; do not promote self-generated or same-lineage agreement to independent evidence.
-
-IVS-0R review is a review discipline, not a claim that a formal external IVS-0R engine ran. Record the actual checks performed.
-
-## 4. Change safety and repository boundaries
-
-- Read the current file and branch before editing; never overwrite from a remembered or partial copy.
-- Prefer a dedicated branch and reviewable pull request over direct default-branch mutation.
-- Preserve canonical source files, historical results, negative results, and provenance.
-- Do not silently move, delete, rewrite, or merge canonical research artifacts.
-- Do not publish private AUREN data into a public repository.
-- Do not merge a pull request, trigger a paid service, expose secrets, or transmit sensitive data to an external service without the required explicit authorization.
-- If a write or test tool is unavailable, mark the exact stage BLOCKED; provide a reproducible local handoff rather than claiming completion.
-
-## 5. Verification requirements
-
-For code changes, select checks appropriate to the change and record:
-
-- syntax/compile checks;
-- focused unit or regression tests;
-- full test suite when feasible;
-- data/schema migration and backward-compatibility checks when applicable;
-- negative and boundary cases;
-- clean read-back of changed files and repository ref after the write.
-
-A green test suite proves only the tested behavior in the recorded environment. It does not establish scientific validity, production reliability, or independent replication.
-
-## 6. Completion report format
-
-Use this compact report:
-
-```text
-TASK_ID:
-OBJECTIVE:
-CANONICAL_BASE:
-STATUS:
-SOURCES_AND_SEARCH_SCOPE:
-COMPETING_HYPOTHESIS:
-FALSIFICATION_TEST:
-CHANGED_PATHS:
-IMPLEMENTATION_EVIDENCE:
-TEST_COMMANDS_AND_RESULTS:
-INDEPENDENT_VERIFICATION:
-COMMIT_OR_PR:
-PERSISTENCE_READBACK:
-UNRESOLVED_AND_BLOCKED:
-NEXT_DISCRIMINATING_ACTION:
+```bash
+python tools/auren_tasks.py init --db data/auren.sqlite
 ```
 
-Only claim completion for the stages with evidence. If no repository write occurred, say so explicitly.
+Create a task. Repeating the same idempotency key and identical request returns the existing task; reusing the key with different content is rejected:
 
-## 7. Metrics and failure handling
+```bash
+python tools/auren_tasks.py create \
+  --db data/auren.sqlite \
+  --objective "Investigate and fix a reproducible defect" \
+  --idempotency-key "issue-123-fix-v1" \
+  --repo "owner/repository" --base-ref main --base-sha "<40-character-sha>" \
+  --acceptance-json '["regression test passes","existing behavior preserved"]'
+```
 
-Track at minimum:
+Advance only through allowed states. Evidence may be passed directly to `transition` or stored first with `receipt`:
 
-- implementation precision: accepted changes / all attempted changes;
-- regression rate: changes causing previously passing checks to fail / tested changes;
-- verification coverage: acceptance criteria independently checked / total criteria;
-- persistence success: records successfully read back / records intended to persist;
-- recovery: proportion of failed changes that can be reverted or safely retried.
+```bash
+python tools/auren_tasks.py transition --task tsk_ID --to-state INVESTIGATED \
+  --evidence-json '{"sources":["official documentation"],"search_scope":"queries and repositories searched","prior_work_reviewed":true}'
+python tools/auren_tasks.py show --task tsk_ID
+```
 
-Do not fabricate rates when denominators or observations are missing. Record UNKNOWN.
+Required evidence gates:
+- INVESTIGATED: `sources`, `search_scope`, `prior_work_reviewed`
+- DESIGNED: `acceptance_criteria`, `falsification_test`, `competing_hypothesis`
+- IMPLEMENTED: `changed_paths`, `change_summary`
+- TESTED: `command`, `exit_code=0`, `environment`
+- VERIFIED: `independent_check=true`, `acceptance_results`
+- COMMITTED: 40-character Git commit SHA and commit URL
+- PERSISTED: `readback_match=true` and read-back reference
 
-On failure, preserve the failure output, identify trigger and impact, revert only when safe, and add a regression test or explicit unresolved item. A retry must not erase the original failure.
+A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED can resume only to a defined prior stage. The ledger records transitions and receipts; it does not execute arbitrary commands or claim that evidence supplied by a caller is true.
 
-## 8. Current capability boundary
+## 4. State machine and evidence rules
 
-This contract does not itself implement autonomous scheduling, remote database synchronization, semantic fact verification, automatic ChatGPT memory synchronization, or an always-running agent. Those capabilities remain unimplemented until separately coded, tested, and documented.
+`PROPOSED → INVESTIGATED → DESIGNED → IMPLEMENTED → TESTED → VERIFIED → COMMITTED → PERSISTED`
+
+Failure/exception states: `BLOCKED`, `FAILED`, `CANCELLED`. A failed test cannot advance to TESTED. A retry must preserve the earlier failed receipt and event.
+
+## 5. Research and IVS-0R review
+
+For material changes:
+1. Recover relevant canonical documents, previous decisions, failures, and incomplete work.
+2. Search primary literature, standards, official documentation, source repositories, and relevant engineering/community reports.
+3. Record queries, dates, databases, language/access limits, and failed searches.
+4. Compare a competing hypothesis and define a falsification test.
+5. Separate direct observations, source-reported facts, calculations, inferences, hypotheses, and unknowns.
+6. Preserve negative results and source lineage.
+
+IVS-0R is an evidence-review discipline here; do not claim an external IVS-0R engine ran unless it actually did.
+
+## 6. Repository and workflow safety
+
+- Read current content and base commit before editing.
+- Use a dedicated branch and pull request; preserve canonical research artifacts.
+- Do not publish secrets, credentials, private family/health/financial data, or unlicensed full text.
+- GitHub Actions should use minimum token permissions and immutable action references. Avoid privileged triggers for untrusted PR code.
+- Never merge, deploy, trigger paid services, or transmit sensitive data without the applicable authorization.
+
+The current test workflow already uses read-only `contents: read` permissions and full commit-SHA action pins. A concurrency group now cancels superseded runs for the same workflow/ref.
+
+## 7. Verification and metrics
+
+The CI suite runs `python -m unittest discover -s tests -v` and compiles all Python tools. Local unit tests cover idempotent creation, idempotency-key conflicts, evidence-gated transitions, skipped-state rejection, and append-only event protection.
+
+Track implementation precision, regression rate, acceptance-criteria verification coverage, persistence read-back success, and safe recovery rate. Report UNKNOWN where denominators are unavailable.
+
+## 8. Limits
+
+The ledger is a local SQLite component. It is not a hosted queue, distributed lock service, always-running agent, remote database synchronizer, semantic fact verifier, or automatic ChatGPT memory synchronizer. It records evidence claims; it cannot independently prove the truth of evidence supplied to it.

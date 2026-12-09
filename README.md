@@ -19,7 +19,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 ```bash
 python tools/auren_kb.py init
 python tools/auren_tasks.py init
-python tools/auren_tasks.py create --objective "Example research task" --idempotency-key "example-001" --repo "owner/repo" --base-ref main --acceptance-json '["criterion 1"]'
+python tools/auren_tasks.py create --objective "Example research task" --implementer-id "implementer-agent-1" --idempotency-key "example-001" --repo "owner/repo" --base-ref main --acceptance-json '["criterion 1"]'
 python tools/auren_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"

@@ -335,3 +335,46 @@ The current KB CLI uses a fixed local-cli actor label. This is a capability allo
 - No HTTP MCP server/OAuth deployment.
 - No LongMemEval/LoCoMo/MemoryAgentBench score run.
 - No production DB migration, external private-data export, PR merge, or deployment.
+
+
+
+## IVS-0R execution addendum — 2026-12-09
+
+### Changes committed to the isolated implementation branch
+- Replaced the hard-coded KB actor label `local-cli` with a process-derived OS principal identifier. POSIX uses effective UID/GID; Windows reads the current process token SID. If the platform identity cannot be established, the helper fails closed.
+- Added regression tests proving KB authorization receives the OS principal rather than a fixed string, and that the POSIX identifier reflects effective credentials.
+- Added target-delivery regression tests: retry exhaustion quarantines only the exhausted destination; an ACK carrying a forged payload digest is rejected without changing the active lease.
+- Added `tools/auren_identity.py` to the Python compilation step in CI.
+- Current code deliberately does not treat the OS principal as proof of a human approver. Processes under the same OS account share that principal; a separate authenticated approval boundary is still required for privileged actions.
+
+### CI evidence
+- Exact commit `a76af960a8e50e7e2fc2540c9e9f34b8ecccee56`: Actions run #900 / `48195584275` SUCCESS; 96 unit tests passed and Python compilation passed, including the identity module.
+- Follow-up effective-UID/GID refinement and its test are later commits. Exact-head CI must be checked separately before calling those final edits verified.
+
+### Remaining engineering gaps — still active
+1. OS account identity is not human identity, and there is no trusted approver authentication/step-up mechanism.
+2. Direct SQL and any uninstrumented write route remain outside the CLI guard; all process entrypoints and mutation functions still need a write-path inventory and enforcement tests.
+3. The approval primitive's atomic execution callback covers local SQLite effects only. External effects need a durable outbox, provider idempotency and authenticated reconciliation.
+4. Receiver receipts are consistency-checked against event hash and current lease but are not cryptographically authenticated. A remote transport must use mutually authenticated peers and signed/MACed receipts bound to sender, receiver, event, digest, target, lease and nonce; reject replay and stale sequence.
+5. Migration harness has backup validation and exception rollback tests, but not process-kill/power-loss recovery, real copied-user-database restore drills, or an atomic staged-file promotion protocol.
+6. Retry exhaustion and digest forgery are now covered; concurrent per-target multi-process claim races, receiver divergence, and out-of-order delivery under process contention still need stress tests.
+7. No Discord provider exists. Official Discord documentation makes Message Content a privileged intent; future collection must use an authorized bot, minimum scopes/intents, explicit channel allowlists and API rate-limit handling. Do not scrape private channels.
+8. No AUREN memory benchmark has run. LongMemEval, LoCoMo and MemoryAgentBench remain candidate corpora; freeze dataset revision, split, answerer/judge, retrieval budget and privacy-safe fixtures before scoring.
+
+### Research sources applied
+- OWASP AI Agent Security: authorization belongs in the execution component; bind approval to actor, action, resource and parameters; consume atomically; sign inter-agent messages; test memory poisoning and tool misuse.
+  https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html
+- OWASP Prompt Injection Prevention: validate tool permissions and parameters outside model context; retrieved content and tool outputs are untrusted.
+  https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
+- LangGraph fault tolerance: retries are at-least-once; external side effects require durable idempotency keys; missing ACK is UNKNOWN, not proof of failure.
+  https://docs.langchain.com/oss/python/langgraph/fault-tolerance
+- MCP Authorization 2025-11-25: HTTP transport requires resource/audience validation, protected-resource discovery and no token passthrough; STDIO should not blindly adopt the HTTP OAuth flow.
+  https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2025-11-25/basic/authorization.mdx
+- SQLite WAL: one writer at a time; readers may coexist; WAL depends on shared memory and is not suitable for network filesystems. Checkpoint starvation and durability settings must be considered.
+  https://www.sqlite.org/wal.html
+- SQLite PRAGMA: integrity_check does not detect foreign-key violations; foreign_key_check is separately required.
+  https://sqlite.org/pragma.html
+- Discord Gateway: Message Content is privileged and must be enabled/approved where applicable; Gateway and HTTP rate limits are distinct.
+  https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx
+
+Evidence boundary: the code and test changes above are committed to the PR branch. The remaining gaps are not solved by these tests. No live remote transport, authenticated peer, production migration, Discord integration, or memory benchmark is implied.

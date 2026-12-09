@@ -77,7 +77,7 @@ jobs:
               exit 1
             fi
             cp "$log" "$RUNNER_TEMP/auren-tlc-evidence/$(basename "$config").log"
-            trace="$(find research -maxdepth 1 -type f -name 'AURENFinalityBoundAuthV04_TTrace_*.tla' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+            trace="$(ls -t research/AURENFinalityBoundAuthV04_TTrace_*.tla 2>/dev/null | head -n 1 || true)"
             if [ -z "$trace" ]; then
               echo "TLC counterexample trace file not found for $config"
               exit 1
@@ -97,7 +97,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: auren-tlc-counterexamples-\${{ github.sha }}
-          path: \${{ runner.temp }}/auren-tlc-evidence/
+          name: auren-tlc-counterexamples-${{ github.sha }}
+          path: ${{ runner.temp }}/auren-tlc-evidence/
           if-no-files-found: warn
           retention-days: 90

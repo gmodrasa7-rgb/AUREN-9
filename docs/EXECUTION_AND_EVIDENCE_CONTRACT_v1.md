@@ -70,7 +70,7 @@ For material changes:
 5. Separate direct observations, source-reported facts, calculations, inferences, hypotheses, and unknowns.
 6. Preserve negative results and source lineage.
 
-IVS-0R is an evidence-review discipline here; do not claim an external IVS-0R engine ran unless it actually did.
+IVS-0R is implemented as a separate audit CLI: `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`. It independently checks SQLite integrity, event continuity, receipt SHA-256 digests, and evidence completeness. It returns INDETERMINATE when independent-verifier metadata or criterion-level evidence is missing. It cannot prove caller-supplied evidence is true or read a remote system by itself.
 
 ## 6. Repository and workflow safety
 
@@ -90,4 +90,4 @@ Track implementation precision, regression rate, acceptance-criteria verificatio
 
 ## 8. Limits
 
-The ledger is a local SQLite component. It is not a hosted queue, distributed lock service, always-running agent, remote database synchronizer, semantic fact verifier, or automatic ChatGPT memory synchronizer. It records evidence claims; it cannot independently prove the truth of evidence supplied to it.
+The ledger and IVS-0R auditor are local SQLite components. They are not a hosted queue, distributed lock service, always-running agent, remote database synchronizer, semantic fact verifier, or automatic ChatGPT memory synchronizer. The auditor checks internal consistency and evidence completeness; it cannot independently prove the truth of evidence supplied to it or verify remote state without a separately fetched read-back artifact.

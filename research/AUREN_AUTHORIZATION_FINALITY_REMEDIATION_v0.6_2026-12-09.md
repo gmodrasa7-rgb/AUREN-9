@@ -222,3 +222,22 @@ The report-only update at head `d6e4cf78185346ceef0e2d6f87e799cd8c881828` was al
 - Artifact size: 26,092 bytes; expires 2027-03-09.
 
 The artifact ZIP was downloaded and inspected. It contains exactly six TLC counterexample `.tla` traces and six matching `.cfg.log` files, one pair for each expected mutant. The trace files are retained, not only the CI summary strings.
+
+
+## 14. Final audited head and counterexample archive (run #987)
+
+Exact tested head: `fc1f38d02ecdc03f4123948c9e7d4fc40a8494c9`
+GitHub Actions run #987: `48201917869`
+Overall result: SUCCESS.
+
+- Python: 29/29 tests PASS; `py_compile` PASS.
+- SANY: PASS.
+- TLC baseline: PASS; 3,412 states generated, 624 distinct, 0 remaining.
+- Six mutants reproduced the exact expected invariants, as listed in section 10.
+- Artifact ID: `16236766691`.
+- Artifact SHA-256: `f3bbd6fd85acc4e07a73107077fc33acdd4b7551c4db3ba9ef5a5a387636e1ec`.
+- Artifact size: 26,101 bytes; expires 2027-03-09.
+
+The final run artifact was downloaded and independently inspected: exactly 12 files, consisting of six TLC counterexample traces and six corresponding configuration logs. No expected mutant trace was missing.
+
+This report addendum is evidence of the state at run #987. Any subsequent source change requires a new read-back and validation.

@@ -173,7 +173,7 @@ def transition(a):
             block = con.execute("SELECT resume_state FROM execution_task_blocks WHERE task_id=?", (a.task,)).fetchone()
             if not block:
                 raise ValueError("blocked task has no recorded resume state")
-            if target != block["resume_state"]:
+            if target != block["resume_state"] and target != "CANCELLED":
                 raise ValueError(f"blocked task may resume only to {block['resume_state']}, not {target}")
         if target == "BLOCKED" and not payload.get("blocker"):
             raise ValueError("BLOCKED requires evidence-json.blocker")

@@ -1,6 +1,6 @@
 # SQLite Knowledge Database
 
-## Schema v3
+## Schema v3 baseline (extended by v4/v5)
 - Sources with DOI, URL, version, license, content hash, publication/access dates, and correction/retraction status.
 - Atomic claims with epistemic status, scope, confidence, and validity interval.
 - Evidence linked to claims and sources, with SUPPORTS/CONTRADICTS/QUALIFIES direction and locator.
@@ -49,7 +49,7 @@ python tools/auren_tasks.py create \\
   --acceptance-json '["criterion 1"]'
 ```
 
-Each evidence-gated state transition writes an immutable receipt with a SHA-256 digest in the same SQLite transaction as its event and state update. The database trigger enforces allowed state transitions and requires a matching append-only transition event. The CLI additionally validates required evidence, verifier/implementer ID separation, criterion-level PASS records, commit SHA format, and matching expected/observed persistence digests.
+Each evidence-gated state transition writes an immutable receipt with a SHA-256 digest in the same SQLite transaction as its event and state update. The database trigger enforces allowed state transitions and requires a matching append-only transition event. Schema v5 adds `execution_task_blocks`, preserving the exact state a task entered from and allowing resumption only to that same state. The CLI additionally validates required evidence, verifier/implementer ID separation, criterion-level PASS records, commit SHA format, and matching expected/observed persistence digests.
 
 Run the independent structural audit:
 

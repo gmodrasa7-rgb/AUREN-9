@@ -36,9 +36,22 @@ def _versions(conn: sqlite3.Connection) -> dict:
     return out
 
 
+def _consume_migration_approval(auth_db: str | Path, token: str, db: Path, backup: Path) -> None:
+    if not token:
+        raise PermissionError("DENY: one-use db.migrate approval token is required")
+    with sqlite3.connect(str(auth_db)) as auth:
+        authorize_action(
+            auth, actor_id=local_principal_id(), action="db.migrate", resource=str(db),
+            parameters={"db": str(db), "backup": str(backup)},
+            now=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            approval_token=token,
+        )
+
+
 def migrate_database(database: str | Path, backup: str | Path, *,
-                     before_validate: Callable[[sqlite3.Connection], None] | None = None,
-                     authorization_check: Callable[[], None] | None = None) -> dict:
+                     approval_db: str | Path | None = None,
+                     approval_token: str | None = None,
+                     before_validate: Callable[[sqlite3.Connection], None] | None = None) -> dict:
     db = Path(database).resolve()
     bak = Path(backup).resolve()
     if not db.is_file():
@@ -49,8 +62,8 @@ def migrate_database(database: str | Path, backup: str | Path, *,
         raise FileExistsError(bak)
     if not CORE_SCHEMA.is_file() or not SYNC_SCHEMA.is_file():
         raise FileNotFoundError("schema source file missing")
-    if authorization_check is None:
-        raise PermissionError("DENY: db.migrate requires a one-use approval from a trusted approval boundary")
+    if approval_db is None or not approval_token:
+        raise PermissionError("DENY: db.migrate requires --auth-db and a one-use approval token")
 
     source = sqlite3.connect(f"file:{db.as_posix()}?mode=rw", uri=True)
     backup_conn = None
@@ -59,7 +72,7 @@ def migrate_database(database: str | Path, backup: str | Path, *,
         source.execute("PRAGMA foreign_keys=ON")
         source_integrity = _integrity(source)
         # Approval is consumed only after read-only preflight and before any backup or schema mutation.
-        authorization_check()
+        _consume_migration_approval(approval_db, approval_token, db, bak)
         bak.parent.mkdir(parents=True, exist_ok=True)
         backup_conn = sqlite3.connect(bak)
         source.backup(backup_conn)
@@ -118,17 +131,8 @@ def main():
     db = str(Path(args.db).resolve())
     backup = str(Path(args.backup).resolve())
 
-    def authorize_migration():
-        with sqlite3.connect(args.auth_db) as auth:
-            authorize_action(
-                auth, actor_id=local_principal_id(), action="db.migrate", resource=db,
-                parameters={"db": db, "backup": backup},
-                now=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-                approval_token=args.approval_token,
-            )
-
     print(json.dumps(
-        migrate_database(db, backup, authorization_check=authorize_migration),
+        migrate_database(db, backup, approval_db=args.auth_db, approval_token=args.approval_token),
         ensure_ascii=False, indent=2,
     ))
 

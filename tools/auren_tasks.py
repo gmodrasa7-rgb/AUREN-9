@@ -121,6 +121,14 @@ def gate(con, task_id, target, supplied):
     missing = [key for key in keys if key not in receipt or receipt[key] in (None, "", [])]
     if missing:
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
+    if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
+        raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target == "DESIGNED":
+        task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
+        if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):
+            raise ValueError("evidence-gate: design acceptance_criteria must exactly match task acceptance criteria")
+    if target == "IMPLEMENTED" and not isinstance(receipt["changed_paths"], list):
+        raise ValueError("evidence-gate: changed_paths must be a list")
     if target == "TESTED" and (not isinstance(receipt["exit_code"], int) or isinstance(receipt["exit_code"], bool) or receipt["exit_code"] != 0):
         raise ValueError("evidence-gate: TESTED requires integer exit_code=0")
     if target in {"TESTED", "PERSISTED"}:

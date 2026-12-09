@@ -63,7 +63,7 @@ class MemoryEvalTests(unittest.TestCase):
 
     def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
         row = {
-            "case_id": "bad-query", "category": "syntax", "query": '"unterminated',
+            "case_id": "bad-query", "category": "syntax", "query": "foo AND",
             "relevant_entity_ids": ["mem_1"],
         }
         self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")

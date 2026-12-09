@@ -49,13 +49,13 @@ jobs:
       - name: Parse TLA+ specification with SANY
         run: |
           java -cp "$RUNNER_TEMP/tla2tools.jar" tla2sany.SANY \
-            research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4.tla
+            research/AURENFinalityBoundAuthV04.tla
       - name: Check baseline and require expected mutant counterexamples
         shell: bash
         run: |
           set -euo pipefail
           jar="$RUNNER_TEMP/tla2tools.jar"
-          spec="research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4.tla"
+          spec="research/AURENFinalityBoundAuthV04.tla"
           java -cp "$jar" tlc2.TLC -workers 1 \
             -config research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4.cfg "$spec"
 

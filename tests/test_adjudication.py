@@ -6,6 +6,7 @@ class AdjudicationTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    db=Path(d)/'a.sqlite'; c=sqlite3.connect(db); c.execute('PRAGMA foreign_keys=ON')
    c.executescript((ROOT/'database/schema.sql').read_text(encoding='utf-8'))
+   c.executescript((ROOT/'database/sync_schema.sql').read_text(encoding='utf-8'))
    c.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('c1','Test claim','HYPOTHESIS')")
    c.execute("INSERT INTO sources(source_id,canonical_url,title,status) VALUES('s1','https://a.example','A','ACTIVE')")
    c.execute("INSERT INTO sources(source_id,canonical_url,title,status) VALUES('s2','https://b.example','B','ACTIVE')")

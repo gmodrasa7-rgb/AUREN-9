@@ -14,8 +14,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
+SYNC_SCHEMA = ROOT / "database" / "sync_schema.sql"
+try:
+    from .auren_sync import enqueue_domain_event
+    from .auren_authorization import authorize_action
+    from .auren_identity import local_principal_id
+except ImportError:
+    from auren_sync import enqueue_domain_event
+    from auren_authorization import authorize_action
+    from auren_identity import local_principal_id
 UA = "AUREN-9-community-discovery/0.1 (public metadata research)"
 MAX_LIMIT = 25
+
+
+def authorize_write(con, action, resource, parameters):
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return authorize_action(
+        con, actor_id=local_principal_id(), action=action,
+        resource=resource, parameters=parameters, now=now,
+    )
 
 
 def connect(path):
@@ -29,6 +46,7 @@ def ensure_db(path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as con:
         con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        con.executescript(SYNC_SCHEMA.read_text(encoding="utf-8"))
 
 
 def get_json(url, timeout):
@@ -184,14 +202,22 @@ def run(args):
         error = ""
         status = "RUNNING"
         with connect(args.db) as con:
+            authorize_write(con, "discovery.ingest", args.db,
+                            {"provider": provider, "query": args.query, "limit": args.limit})
             con.execute(
                 "INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)",
                 (run_id, provider, args.query, status, args.limit)
             )
+            run_row = con.execute("SELECT * FROM ingestion_runs WHERE run_id=?", (run_id,)).fetchone()
+            enqueue_domain_event(con, event_type="INGESTION_RUN_UPSERT",
+                                 aggregate_type="ingestion_run", aggregate_id=run_id,
+                                 payload=dict(run_row))
         try:
             items = PROVIDERS[provider](args.query, args.limit, args.timeout)
             fetched = len(items)
             with connect(args.db) as con:
+                authorize_write(con, "discovery.ingest", args.db,
+                                {"provider": provider, "query": args.query, "limit": args.limit})
                 for item in items:
                     candidate_id = "cand_" + hashlib.sha256(
                         (item["provider"] + "|" + item["provider_id"]).encode()
@@ -205,15 +231,28 @@ def run(args):
                          item["abstract"], json.dumps(item["raw"], ensure_ascii=False))
                     )
                     inserted += cur.rowcount
+                    if cur.rowcount == 1:
+                        candidate_row = con.execute(
+                            "SELECT * FROM source_candidates WHERE candidate_id=?", (candidate_id,)
+                        ).fetchone()
+                        enqueue_domain_event(con, event_type="SOURCE_CANDIDATE_UPSERT",
+                                             aggregate_type="source_candidate", aggregate_id=candidate_id,
+                                             payload=dict(candidate_row))
             status = "SUCCEEDED"
         except Exception as exc:
             error = type(exc).__name__ + ": " + str(exc)[:500]
             status = "FAILED"
         with connect(args.db) as con:
+            authorize_write(con, "discovery.ingest", args.db,
+                            {"provider": provider, "query": args.query, "limit": args.limit, "status": status})
             con.execute(
                 "UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?",
                 (status, fetched, inserted, error, datetime.now(timezone.utc).isoformat(), run_id)
             )
+            run_row = con.execute("SELECT * FROM ingestion_runs WHERE run_id=?", (run_id,)).fetchone()
+            enqueue_domain_event(con, event_type="INGESTION_RUN_UPSERT",
+                                 aggregate_type="ingestion_run", aggregate_id=run_id,
+                                 payload=dict(run_row))
         summaries.append({"provider": provider, "status": status, "fetched": fetched,
                           "new_candidates": inserted, "error": error})
     output = {"query": args.query, "limit_per_provider": args.limit, "runs": summaries}

@@ -56,6 +56,13 @@ class ExecutionTaskTests(unittest.TestCase):
   self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
   c.close()
   self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+ def test_blocked_task_can_be_cancelled_with_reason(self):
+  t=self.create()
+  self.advance(t,'BLOCKED',{'blocker':'unavailable dependency'})
+  self.advance(t,'CANCELLED',{'reason':'task no longer required'})
+  c=sqlite3.connect(self.db)
+  self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
+  c.close()
  def test_append_only_events_and_receipts(self):
   t=self.create(); c=sqlite3.connect(self.db)
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))

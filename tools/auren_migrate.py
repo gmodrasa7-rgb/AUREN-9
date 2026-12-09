@@ -39,6 +39,8 @@ def _versions(conn: sqlite3.Connection) -> dict:
 def _consume_migration_approval(auth_db: str | Path, token: str, db: Path, backup: Path) -> None:
     if not token:
         raise PermissionError("DENY: one-use db.migrate approval token is required")
+    if not Path(auth_db).is_file():
+        raise FileNotFoundError("trusted approval ledger does not exist; refusing to create one implicitly")
     with sqlite3.connect(str(auth_db)) as auth:
         authorize_action(
             auth, actor_id=local_principal_id(), action="db.migrate", resource=str(db),

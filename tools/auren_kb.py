@@ -9,16 +9,18 @@ SYNC_SCHEMA=ROOT/'database'/'sync_schema.sql'
 try:
     from .auren_sync import enqueue_domain_event
     from .auren_authorization import authorize_action
+    from .auren_identity import local_principal_id
 except ImportError:
     from auren_sync import enqueue_domain_event
     from auren_authorization import authorize_action
+    from auren_identity import local_principal_id
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON')
     return con
 
 def authorize_kb_write(con, action, resource, parameters):
     now=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
-    return authorize_action(con,actor_id='local-cli',action=action,resource=resource,parameters=parameters,now=now)
+    return authorize_action(con,actor_id=local_principal_id(),action=action,resource=resource,parameters=parameters,now=now)
 def init_db(a):
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:

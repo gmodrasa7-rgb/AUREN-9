@@ -54,6 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/auren-tlc-evidence"
           jar="$RUNNER_TEMP/tla2tools.jar"
           spec="research/AURENFinalityBoundAuthV04.tla"
           java -cp "$jar" tlc2.TLC -workers 1 \
@@ -75,6 +76,13 @@ jobs:
               echo "TLC failed for an unexpected reason; expected invariant: $invariant"
               exit 1
             fi
+            cp "$log" "$RUNNER_TEMP/auren-tlc-evidence/$(basename "$config").log"
+            trace="$(find research -maxdepth 1 -type f -name 'AURENFinalityBoundAuthV04_TTrace_*.tla' -printf '%T@ %p\\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+            if [ -z "$trace" ]; then
+              echo "TLC counterexample trace file not found for $config"
+              exit 1
+            fi
+            cp "$trace" "$RUNNER_TEMP/auren-tlc-evidence/$(basename "$config" .cfg)_counterexample.tla"
             echo "EXPECTED_COUNTEREXAMPLE $invariant ($config)"
           }
 
@@ -84,3 +92,12 @@ jobs:
           expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_independent_witness.cfg NoFalseVerified
           expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_rollback_gate.cfg NoUnblockedRollback
           expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_nonvacuous_closure.cfg ClosureNonVacuous
+
+      - name: Upload TLC counterexample evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auren-tlc-counterexamples-\${{ github.sha }}
+          path: \${{ runner.temp }}/auren-tlc-evidence/
+          if-no-files-found: warn
+          retention-days: 90

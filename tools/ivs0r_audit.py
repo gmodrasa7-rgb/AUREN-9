@@ -88,6 +88,7 @@ def audit_task(db_path: str, task_id: str) -> dict:
         ).fetchall()
 
         state = None
+        blocked_resume_state = None
         for expected_seq, event in enumerate(events, 1):
             if event["sequence"] != expected_seq:
                 findings.append(f"event sequence gap: expected {expected_seq}, got {event['sequence']}")
@@ -101,6 +102,14 @@ def audit_task(db_path: str, task_id: str) -> dict:
                     findings.append(f"event {expected_seq}: from_state does not match reconstructed state")
                 if event["to_state"] not in TRANSITIONS.get(state, set()):
                     findings.append(f"event {expected_seq}: illegal transition {state} -> {event['to_state']}")
+                if event["to_state"] == "BLOCKED":
+                    if payload.get("resume_state") != event["from_state"]:
+                        findings.append(f"event {expected_seq}: blocked resume_state must equal the state from which it was blocked")
+                    blocked_resume_state = payload.get("resume_state")
+                elif event["from_state"] == "BLOCKED":
+                    if event["to_state"] != blocked_resume_state and event["to_state"] != "CANCELLED":
+                        findings.append(f"event {expected_seq}: blocked task resumed to the wrong state")
+                    blocked_resume_state = None
                 state = event["to_state"]
                 if event["to_state"] in REQUIRED_STAGES:
                     receipt_id = payload.get("receipt_id")
@@ -116,6 +125,18 @@ def audit_task(db_path: str, task_id: str) -> dict:
             findings.append("execution event history is empty")
         if state != task["state"]:
             findings.append(f"task state mismatch: ledger={task['state']} reconstructed={state}")
+
+        try:
+            block = con.execute("SELECT resume_state FROM execution_task_blocks WHERE task_id=?", (task_id,)).fetchone()
+        except sqlite3.OperationalError:
+            block = None
+            findings.append("schema v5 execution_task_blocks table is missing")
+        if task["state"] == "BLOCKED":
+            if not block or block["resume_state"] != blocked_resume_state:
+                findings.append("active blocked-task resume state is missing or inconsistent")
+        elif block:
+            findings.append("non-BLOCKED task retains an active blocked-task record")
+
 
         by_stage = {}
         receipt_ids = set()

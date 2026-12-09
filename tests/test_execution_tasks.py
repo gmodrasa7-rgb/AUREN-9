@@ -47,6 +47,22 @@ class ExecutionTaskTests(unittest.TestCase):
   self.advance(t,'VERIFIED',{'verifier_id':'auditor-2','verifier_role':'reviewer','verification_method':'fresh rerun','evidence_refs':['log'],'acceptance_results':[{'criterion':'must persist','result':'PASS','evidence_ref':'sha'}]})
   self.advance(t,'COMMITTED',{'commit_sha':'c'*40,'commit_url':'https://github.com/x/y/commit/'+'c'*40})
   self.run_cli('transition','--task',t,'--to-state','PERSISTED','--evidence-json',json.dumps({'expected_sha256':'d'*64,'observed_sha256':'e'*64,'readback_reference':'remote read-back'}),ok=False)
+ def test_blocked_task_can_resume_only_to_exact_prior_state(self):
+  t=self.create()
+  self.advance(t,'BLOCKED',{'blocker':'missing dependency','next_action':'restore dependency'})
+  self.run_cli('transition','--task',t,'--to-state','DESIGNED',ok=False)
+  self.advance(t,'PROPOSED',{'resume_note':'dependency restored'})
+  c=sqlite3.connect(self.db)
+  self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
+  c.close()
+  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+ def test_blocked_task_can_be_cancelled_with_reason(self):
+  t=self.create()
+  self.advance(t,'BLOCKED',{'blocker':'unavailable dependency'})
+  self.advance(t,'CANCELLED',{'reason':'task no longer required'})
+  c=sqlite3.connect(self.db)
+  self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
+  c.close()
  def test_append_only_events_and_receipts(self):
   t=self.create(); c=sqlite3.connect(self.db)
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))

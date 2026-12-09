@@ -52,7 +52,7 @@ Required evidence gates:
 - COMMITTED: 40-character Git commit SHA and commit URL
 - PERSISTED: expected and observed SHA-256 digests must match, with a read-back reference
 
-A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED can resume only to a defined prior stage. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
+A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED stores the exact state from which it was entered and can resume only to that state; the database trigger enforces this. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
 
 ## 4. State machine and evidence rules
 

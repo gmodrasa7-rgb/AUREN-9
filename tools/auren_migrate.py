@@ -7,7 +7,7 @@ success; on any migration/validation exception the original database is restored
 from __future__ import annotations
 import argparse, json, sqlite3
 from pathlib import Path
-from typing import Callable
+from typing import Callable\nfrom datetime import datetime, timezone\ntry:\n    from .auren_authorization import authorize_action\n    from .auren_identity import local_principal_id\nexcept ImportError:\n    from auren_authorization import authorize_action\n    from auren_identity import local_principal_id
 
 ROOT=Path(__file__).resolve().parents[1]
 CORE_SCHEMA=ROOT/"database"/"schema.sql"

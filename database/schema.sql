@@ -91,3 +91,47 @@ CREATE TABLE IF NOT EXISTS adjudications (
 CREATE INDEX IF NOT EXISTS idx_adjudications_claim ON adjudications(claim_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_adjudications_state ON adjudications(review_state);
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(3,'Add auditable claim-evidence adjudication proposals; no automatic truth promotion');
+
+
+-- AUREN execution ledger v4. Separate tables preserve legacy tasks and consumers.
+CREATE TABLE IF NOT EXISTS execution_tasks (
+ task_id TEXT PRIMARY KEY,
+ idempotency_key TEXT NOT NULL UNIQUE,
+ request_hash TEXT NOT NULL,
+ objective TEXT NOT NULL,
+ canonical_repo TEXT NOT NULL DEFAULT '',
+ base_ref TEXT NOT NULL DEFAULT '',
+ base_sha TEXT NOT NULL DEFAULT '',
+ acceptance_json TEXT NOT NULL DEFAULT '[]',
+ state TEXT NOT NULL CHECK(state IN ('PROPOSED','INVESTIGATED','DESIGNED','IMPLEMENTED','TESTED','VERIFIED','COMMITTED','PERSISTED','BLOCKED','FAILED','CANCELLED')),
+ last_error TEXT NOT NULL DEFAULT '',
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_execution_tasks_state ON execution_tasks(state,updated_at);
+CREATE TABLE IF NOT EXISTS execution_events (
+ event_id TEXT PRIMARY KEY,
+ task_id TEXT NOT NULL REFERENCES execution_tasks(task_id),
+ sequence INTEGER NOT NULL CHECK(sequence > 0),
+ from_state TEXT,
+ to_state TEXT NOT NULL,
+ action TEXT NOT NULL,
+ payload_json TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ UNIQUE(task_id,sequence)
+);
+CREATE INDEX IF NOT EXISTS idx_execution_events_task ON execution_events(task_id,sequence);
+CREATE TRIGGER IF NOT EXISTS execution_events_no_update BEFORE UPDATE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS execution_events_no_delete BEFORE DELETE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;
+CREATE TABLE IF NOT EXISTS execution_receipts (
+ receipt_id TEXT PRIMARY KEY,
+ task_id TEXT NOT NULL REFERENCES execution_tasks(task_id),
+ stage TEXT NOT NULL CHECK(stage IN ('INVESTIGATION','DESIGN','IMPLEMENTATION','TEST','VERIFICATION','COMMIT','PERSISTENCE','FAILURE')),
+ payload_json TEXT NOT NULL,
+ payload_sha256 TEXT NOT NULL CHECK(length(payload_sha256)=64),
+ recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_execution_receipts_task ON execution_receipts(task_id,stage,recorded_at);
+CREATE TRIGGER IF NOT EXISTS execution_receipts_no_update BEFORE UPDATE ON execution_receipts BEGIN SELECT RAISE(ABORT,'execution_receipts is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS execution_receipts_no_delete BEFORE DELETE ON execution_receipts BEGIN SELECT RAISE(ABORT,'execution_receipts is append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add idempotent execution tasks, append-only state events and SHA-256 evidence receipts; preserve legacy tasks table');

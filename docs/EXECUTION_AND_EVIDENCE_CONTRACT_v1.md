@@ -1,6 +1,6 @@
 # Execution and Evidence Contract v1.1
 
-**Status:** IMPLEMENTED_IN_BRANCH / CI_REVALIDATION_PENDING  
+**Status:** IMPLEMENTED_IN_BRANCH / CI_PASS / PR_OPEN  
 **Applies to:** AUREN research and repository-maintenance tasks.
 
 ## 1. Purpose
@@ -70,7 +70,7 @@ For material changes:
 5. Separate direct observations, source-reported facts, calculations, inferences, hypotheses, and unknowns.
 6. Preserve negative results and source lineage.
 
-IVS-0R is implemented as a separate audit CLI: `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`. It independently checks SQLite integrity, event continuity, receipt SHA-256 digests, and evidence completeness. It returns INDETERMINATE when independent-verifier metadata or criterion-level evidence is missing. It cannot prove caller-supplied evidence is true or read a remote system by itself.
+IVS-0R is implemented as a separate audit CLI: `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`. It independently checks SQLite integrity, event continuity, receipt SHA-256 digests, and evidence completeness. It returns FAIL when required fields or integrity checks fail; otherwise it returns INDETERMINATE until an external verifier authenticates identity, re-runs tests, and fetches the remote read-back. It cannot prove caller-supplied evidence is true or read a remote system by itself.
 
 ## 6. Repository and workflow safety
 

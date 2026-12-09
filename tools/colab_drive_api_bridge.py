@@ -108,9 +108,10 @@ def upload_file(service, local_path: Path, name: str, parent_id: str):
         from googleapiclient.http import MediaFileUpload
     except ImportError as exc:
         raise RuntimeError("google-api-python-client is required for resumable uploads") from exc
-    # Recreate both media reader and resumable session after retryable failures.
-    last_error = None
-    for attempt in range(5):
+
+    # Retry transient chunk failures on the same resumable session. A 404 means
+    # the session expired, so create a fresh session and restart from byte zero.
+    for session_attempt in range(2):
         media = MediaFileUpload(
             str(local_path), mimetype="application/octet-stream",
             chunksize=8 * 1024 * 1024, resumable=True
@@ -119,20 +120,31 @@ def upload_file(service, local_path: Path, name: str, parent_id: str):
             body={"name": name, "parents": [parent_id]},
             media_body=media, fields="id,name,size,md5Checksum"
         )
-        try:
-            result = None
-            while result is None:
-                _, result = request.next_chunk()
-            if not result.get("id"):
-                raise RuntimeError(f"Drive upload returned no file ID for {name}")
-            return result
-        except Exception as exc:
-            status = getattr(getattr(exc, "resp", None), "status", None)
-            if status not in {429, 500, 502, 503, 504} or attempt == 4:
-                raise
-            last_error = exc
-            time.sleep(min(2 ** attempt, 16))
-    raise RuntimeError(f"resumable upload failed for {name}: {last_error}")
+        for retry in range(6):
+            try:
+                result = None
+                while result is None:
+                    _, result = request.next_chunk()
+                if not result.get("id"):
+                    raise RuntimeError("Drive upload returned no file ID for " + name)
+                return result
+            except Exception as exc:
+                status = getattr(getattr(exc, "resp", None), "status", None)
+                retryable = status in {429, 500, 502, 503, 504}
+                if status == 403:
+                    content = getattr(exc, "content", b"")
+                    if isinstance(content, bytes):
+                        content = content.decode("utf-8", errors="replace")
+                    retryable = ("rateLimitExceeded" in str(content) or
+                                 "userRateLimitExceeded" in str(content))
+                if status == 404 and session_attempt == 0:
+                    break
+                if not retryable or retry == 5:
+                    raise
+                time.sleep(min(2 ** retry, 32))
+        else:
+            raise RuntimeError("resumable upload retries exhausted for " + name)
+    raise RuntimeError("Drive resumable upload session expired twice for " + name)
 
 
 def download_bytes(service, file_id: str) -> bytes:
@@ -299,12 +311,8 @@ def main():
         command = sub.add_parser(name)
         command.add_argument("--db", required=True)
     args = parser.parse_args()
-    # Authenticate explicitly in Colab; do not persist tokens in the repository.
-    try:
-        from google.colab import auth
-        auth.authenticate_user()
-    except ImportError:
-        pass
+    # Authenticate in the notebook kernel before launching this CLI.
+    # Credentials are read from Colab ADC; no token is written to this repository.
     service = build_service()
     result = backup(args.db, service) if args.cmd == "backup" else restore(args.db, service)
     print(json.dumps(result, ensure_ascii=False, indent=2))

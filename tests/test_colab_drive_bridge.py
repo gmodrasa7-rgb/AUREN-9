@@ -23,6 +23,8 @@ class ColabDriveBridgeTests(unittest.TestCase):
   self.assertIn('colab_drive_bridge.py',source)
   self.assertIn('/content/drive/MyDrive/AUREN-9',source)
   self.assertIn('/content/auren-work/data/auren.sqlite',source)
+  self.assertIn('INITIALIZE_NEW_DATABASE = False',source)
+  self.assertIn('Import the existing database first',source)
  def test_backup_restore_round_trip(self):
   result=json.loads(self.run_bridge("backup","--db",self.db,"--drive-root",self.drive).stdout)
   self.assertEqual(result["status"],"BACKUP_READBACK_VERIFIED")

@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Evaluate AUREN SQLite FTS5 retrieval against privately curated JSONL qrels.
+
+This measures retrieval only. It does not score answer generation or autonomous
+research. Query and relevance labels are supplied by the benchmark owner.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import sqlite3
+import statistics
+import time
+from collections import defaultdict
+from pathlib import Path
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_cases(path: Path) -> list[dict]:
+    cases = []
+    seen = set()
+    with path.open(encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                case = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"invalid JSONL at line {line_number}: {exc}") from exc
+            required = {"case_id", "category", "query", "relevant_entity_ids"}
+            missing = required - case.keys()
+            if missing:
+                raise ValueError(f"line {line_number}: missing fields {sorted(missing)}")
+            if not all(isinstance(case[k], str) and case[k].strip() for k in ("case_id", "category", "query")):
+                raise ValueError(f"line {line_number}: case_id/category/query must be non-empty strings")
+            if case["case_id"] in seen:
+                raise ValueError(f"line {line_number}: duplicate case_id {case['case_id']}")
+            if not isinstance(case["relevant_entity_ids"], list) or not all(
+                isinstance(x, str) and x for x in case["relevant_entity_ids"]
+            ):
+                raise ValueError(f"line {line_number}: relevant_entity_ids must be a list of non-empty IDs")
+            if not case["relevant_entity_ids"]:
+                raise ValueError(f"line {line_number}: at least one relevant entity ID is required")
+            seen.add(case["case_id"])
+            cases.append(case)
+    if not cases:
+        raise ValueError("dataset contains no cases")
+    return cases
+
+
+def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
+    top = retrieved[:k]
+    hits = [1 if item in relevant else 0 for item in top]
+    hit_count = sum(hits)
+    reciprocal_rank = next((1.0 / (i + 1) for i, hit in enumerate(hits) if hit), 0.0)
+    dcg = sum(hit / math.log2(i + 2) for i, hit in enumerate(hits))
+    ideal_count = min(len(relevant), k)
+    idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_count))
+    return {
+        "hit": int(hit_count > 0),
+        "precision": hit_count / k,
+        "recall": hit_count / len(relevant),
+        "reciprocal_rank": reciprocal_rank,
+        "ndcg": dcg / idcg if idcg else 0.0,
+        "retrieved": len(retrieved),
+        "relevant": len(relevant),
+        "relevant_retrieved": hit_count,
+    }
+
+
+def aggregate(rows: list[dict]) -> dict:
+    if not rows:
+        return {"cases": 0}
+    fields = ("hit", "precision", "recall", "reciprocal_rank", "ndcg")
+    result = {"cases": len(rows)}
+    for field in fields:
+        result[field] = round(statistics.mean(row[field] for row in rows), 6)
+    result["retrieval_errors"] = sum(row.get("error") is not None for row in rows)
+    return result
+
+
+def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    if not db_path.is_file():
+        raise FileNotFoundError(f"database not found: {db_path}")
+    cases = load_cases(dataset_path)
+    con = sqlite3.connect(db_path)
+    con.row_factory = sqlite3.Row
+    try:
+        exists = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_fts'"
+        ).fetchone()
+        if not exists:
+            raise RuntimeError("database does not contain research_fts")
+        all_rows = []
+        categories = defaultdict(list)
+        errors = []
+        latencies = []
+        for case in cases:
+            started = time.perf_counter()
+            try:
+                found = con.execute(
+                    "SELECT entity_id FROM research_fts "
+                    "WHERE research_fts MATCH ? ORDER BY rank LIMIT ?",
+                    (case["query"], k),
+                ).fetchall()
+                retrieved = [row["entity_id"] for row in found]
+                error = None
+            except sqlite3.OperationalError as exc:
+                retrieved = []
+                error = str(exc)
+                errors.append({"case_id": case["case_id"], "error": error})
+            latencies.append((time.perf_counter() - started) * 1000)
+            row = {
+                "case_id": case["case_id"],
+                "category": case["category"],
+                "metrics": score_case(set(case["relevant_entity_ids"]), retrieved, k),
+                "retrieved_entity_ids": retrieved,
+                "error": error,
+            }
+            all_rows.append(row)
+            categories[case["category"]].append(row["metrics"])
+    finally:
+        con.close()
+
+    metrics = aggregate([row["metrics"] for row in all_rows])
+    metrics["retrieval_errors"] = len(errors)
+    metrics["latency_ms_median"] = round(statistics.median(latencies), 3)
+    metrics["latency_ms_p95_nearest_rank"] = round(
+        sorted(latencies)[max(0, math.ceil(0.95 * len(latencies)) - 1)], 3
+    )
+    metrics["k"] = k
+    return {
+        "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL",
+        "version": 1,
+        "scope": "FTS5 retrieval only; no answer-generation or autonomous-agent score",
+        "database_sha256": sha256_file(db_path),
+        "dataset_sha256": sha256_file(dataset_path),
+        "metrics": metrics,
+        "by_category": {
+            name: {
+                **aggregate([row["metrics"] for row in rows]),
+                "retrieval_errors": sum(row["error"] is not None for row in rows),
+            }
+            for name, rows in sorted(
+                ((name, [row for row in all_rows if row["category"] == name])
+                 for name in categories),
+                key=lambda item: item[0],
+            )
+        },
+        "errors": errors,
+        "cases": all_rows,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, required=True)
+    parser.add_argument("--dataset", type=Path, required=True,
+                        help="Private JSONL with case_id, category, query, relevant_entity_ids")
+    parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = evaluate(args.db, args.dataset, args.k)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "status": "COMPLETED_WITH_ERRORS" if result["errors"] else "COMPLETED",
+        "metrics": result["metrics"],
+        "by_category": result["by_category"],
+        "output": str(args.output),
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

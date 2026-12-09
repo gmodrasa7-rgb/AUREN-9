@@ -1,0 +1,77 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.auren_memory_eval import evaluate, load_cases, score_case
+from tools import auren_memory_eval
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA = ROOT / "database" / "schema.sql"
+
+
+class MemoryEvalTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.db = self.tmp / "auren.sqlite"
+        self.dataset = self.tmp / "qrels.jsonl"
+        with sqlite3.connect(self.db) as con:
+            con.executescript(SCHEMA.read_text(encoding="utf-8"))
+            con.execute(
+                "INSERT INTO memory_items(memory_id,memory_type,title,body) VALUES(?,?,?,?)",
+                ("mem_1", "EPISODIC", "과거 동기화 실패", "양방향 동기화 충돌 재현 및 복구"),
+            )
+            con.execute(
+                "INSERT INTO memory_items(memory_id,memory_type,title,body) VALUES(?,?,?,?)",
+                ("mem_2", "NEGATIVE", "잘못된 완료 보고", "실행하지 않은 작업을 완료라고 보고하지 않음"),
+            )
+        self.dataset.write_text(
+            json.dumps({
+                "case_id": "ko-001",
+                "category": "failure_recovery",
+                "query": "양방향 동기화",
+                "relevant_entity_ids": ["mem_1"],
+            }, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    def test_retrieval_metrics_and_korean_query(self):
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(result["metrics"]["cases"], 1)
+        self.assertEqual(result["metrics"]["hit"], 1.0)
+        self.assertEqual(result["metrics"]["recall"], 1.0)
+        self.assertEqual(result["by_category"]["failure_recovery"]["cases"], 1)
+        self.assertEqual(result["errors"], [])
+
+    def test_precision_recall_and_rank(self):
+        scored = score_case({"a", "b"}, ["x", "b", "a"], 3)
+        self.assertAlmostEqual(scored["precision"], 2 / 3)
+        self.assertEqual(scored["recall"], 1.0)
+        self.assertAlmostEqual(scored["reciprocal_rank"], 0.5)
+
+    def test_duplicate_case_ids_rejected(self):
+        row = {
+            "case_id": "dup", "category": "x", "query": "y",
+            "relevant_entity_ids": ["mem_1"],
+        }
+        self.dataset.write_text(
+            json.dumps(row) + "\n" + json.dumps(row) + "\n", encoding="utf-8"
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate case_id"):
+            load_cases(self.dataset)
+
+    def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
+        row = {
+            "case_id": "bad-query", "category": "syntax", "query": "foo AND",
+            "relevant_entity_ids": ["mem_1"],
+        }
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(len(result["errors"]), 1)
+        self.assertEqual(result["metrics"]["retrieval_errors"], 1)
+        self.assertEqual(result["metrics"]["hit"], 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

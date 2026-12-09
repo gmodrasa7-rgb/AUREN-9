@@ -14,7 +14,7 @@ class MigrationTests(unittest.TestCase):
     def tearDown(self): self.tmp.cleanup()
     def test_backup_first_migration_preserves_rows_and_adds_sync_schema(self):
         backup=self.root/"before.sqlite"
-        result=migrate_database(self.db,backup)
+        result=migrate_database(self.db,backup,authorization_check=lambda: None)
         self.assertEqual(result["status"],"MIGRATED")
         self.assertEqual(result["after_versions"],{"core":3,"sync":4})
         self.assertTrue(backup.is_file())
@@ -30,7 +30,7 @@ class MigrationTests(unittest.TestCase):
         backup=self.root/"rollback.sqlite"
         def fail(_conn): raise RuntimeError("injected post-migration failure")
         with self.assertRaisesRegex(RuntimeError,"injected"):
-            migrate_database(self.db,backup,before_validate=fail)
+            migrate_database(self.db,backup,before_validate=fail,authorization_check=lambda: None)
         con=sqlite3.connect(self.db)
         self.assertEqual(con.execute("SELECT claim_text FROM claims WHERE claim_id='claim-keep'").fetchone()[0],"preserve me")
         self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_outbox'").fetchone())
@@ -41,4 +41,13 @@ class MigrationTests(unittest.TestCase):
         backup=self.root/"keep.sqlite"; backup.write_bytes(b"do-not-overwrite")
         with self.assertRaises(FileExistsError): migrate_database(self.db,backup)
         self.assertEqual(backup.read_bytes(),b"do-not-overwrite")
-if __name__=="__main__": unittest.main()
+
+    def test_missing_authorization_fails_before_backup_or_schema_change(self):
+        backup=self.root/"unauthorized.sqlite"
+        with self.assertRaisesRegex(PermissionError,"trusted approval"):
+            migrate_database(self.db,backup)
+        self.assertFalse(backup.exists())
+        con=sqlite3.connect(self.db)
+        self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_outbox'").fetchone())
+        con.close()
+\nif __name__=="__main__": unittest.main()

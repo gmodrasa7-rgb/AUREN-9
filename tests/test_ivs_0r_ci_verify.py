@@ -62,6 +62,16 @@ class ReceiptChainTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertTrue(any("duplicate check_id" in item for item in result["errors"]))
 
+    def test_malformed_enum_types_are_reported_not_crashed(self):
+        receipt = make_receipt("check-1")
+        receipt["evidence_tier"] = []
+        receipt["outcome"] = {}
+        receipt["receipt_hash"] = receipt_digest(receipt)
+        result = verify_receipts([receipt])
+        self.assertFalse(result["valid"])
+        self.assertTrue(any("invalid evidence_tier" in item for item in result["errors"]))
+        self.assertTrue(any("invalid outcome" in item for item in result["errors"]))
+
     def test_pass_without_evidence_is_rejected(self):
         receipt = make_receipt("check-1")
         receipt["evidence_refs"] = []

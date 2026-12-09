@@ -2,6 +2,16 @@ import sqlite3, tempfile, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tools.auren_migrate import migrate_database, CORE_SCHEMA
+
+V3_SCHEMA = Path(__file__).parent / "fixtures" / "auren_schema_v3.sql"
+
+def latest_core_version():
+    probe = sqlite3.connect(":memory:")
+    try:
+        probe.executescript(CORE_SCHEMA.read_text(encoding="utf-8"))
+        return probe.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+    finally:
+        probe.close()
 from tools.auren_authorization import init_authorization_schema, issue_approval
 from tools.auren_identity import local_principal_id
 
@@ -12,7 +22,8 @@ class MigrationTests(unittest.TestCase):
         self.db=self.root/"legacy.sqlite"
         self.auth_db=self.root/"approvals.sqlite"
         con=sqlite3.connect(self.db)
-        con.executescript(CORE_SCHEMA.read_text(encoding="utf-8"))
+        con.executescript(V3_SCHEMA.read_text(encoding="utf-8"))
+        self.assertEqual(con.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 3)
         con.execute("INSERT INTO claims(claim_id,claim_text,epistemic_status) VALUES('claim-keep','preserve me','UNVERIFIED')")
         con.commit(); con.close()
 
@@ -39,11 +50,11 @@ class MigrationTests(unittest.TestCase):
         token=self.issue_migration_token(backup)
         return migrate_database(self.db,backup,approval_db=self.auth_db,approval_token=token)
 
-    def test_backup_first_migration_preserves_rows_and_adds_sync_schema(self):
+    def test_v3_backup_first_migration_preserves_rows_and_adds_current_sync_schema(self):
         backup=self.root/"before.sqlite"
         result=self.migrate(backup)
         self.assertEqual(result["status"],"MIGRATED")
-        self.assertEqual(result["after_versions"],{"core":3,"sync":4})
+        self.assertEqual(result["after_versions"],{"core":latest_core_version(),"sync":4})
         self.assertTrue(backup.is_file())
         con=sqlite3.connect(self.db)
         self.assertEqual(con.execute("SELECT claim_text FROM claims WHERE claim_id='claim-keep'").fetchone()[0],"preserve me")

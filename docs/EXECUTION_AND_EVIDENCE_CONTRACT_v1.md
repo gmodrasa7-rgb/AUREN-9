@@ -1,6 +1,6 @@
 # Execution and Evidence Contract v1.1
 
-**Status:** IMPLEMENTED_IN_BRANCH / CI_PENDING  
+**Status:** IMPLEMENTED_IN_BRANCH / CI_REVALIDATION_PENDING  
 **Applies to:** AUREN research and repository-maintenance tasks.
 
 ## 1. Purpose
@@ -52,7 +52,7 @@ Required evidence gates:
 - COMMITTED: 40-character Git commit SHA and commit URL
 - PERSISTED: `readback_match=true` and read-back reference
 
-A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED can resume only to a defined prior stage. The ledger records transitions and receipts; it does not execute arbitrary commands or claim that evidence supplied by a caller is true.
+A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED can resume only to a defined prior stage. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
 
 ## 4. State machine and evidence rules
 

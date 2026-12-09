@@ -71,7 +71,7 @@ def verify_receipts(receipts: list[dict[str, Any]]) -> dict[str, Any]:
             seen.add(check_id)
 
         tier = receipt["evidence_tier"]
-        if tier not in TIERS:
+        if not isinstance(tier, str) or tier not in TIERS:
             errors.append(f"{prefix}: invalid evidence_tier {tier!r}")
 
         assumptions = receipt["assumptions"]
@@ -79,7 +79,7 @@ def verify_receipts(receipts: list[dict[str, Any]]) -> dict[str, Any]:
             errors.append(f"{prefix}: assumptions must be an array of non-empty strings")
 
         outcome = receipt["outcome"]
-        if outcome not in OUTCOMES:
+        if not isinstance(outcome, str) or outcome not in OUTCOMES:
             errors.append(f"{prefix}: invalid outcome {outcome!r}")
 
         refs = receipt["evidence_refs"]

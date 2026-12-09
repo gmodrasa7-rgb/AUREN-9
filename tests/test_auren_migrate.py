@@ -86,6 +86,9 @@ class MigrationTests(unittest.TestCase):
 
     def test_invalid_token_fails_before_backup_or_schema_change(self):
         backup=self.root/"invalid-token.sqlite"
+        auth=sqlite3.connect(self.auth_db)
+        init_authorization_schema(auth)
+        auth.close()
         with self.assertRaisesRegex(Exception,"approval token is unknown"):
             migrate_database(self.db,backup,approval_db=self.auth_db,approval_token="not-a-valid-token")
         self.assertFalse(backup.exists())

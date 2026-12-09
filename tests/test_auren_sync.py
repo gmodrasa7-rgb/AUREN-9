@@ -851,5 +851,48 @@ class SyncTests(unittest.TestCase):
             "AND aggregate_id='clm-limit'").fetchone()[0], 3)
 
 
+    def test_target_retry_exhaustion_quarantines_only_that_destination(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1", target_ids=["replica-A", "replica-B"])
+        self.source.commit()
+        claimed = claim_target_batch(
+            self.source, target_id="replica-A", now="2099-11-17T00:00:00Z"
+        )[0]
+        status = defer_target_event(
+            self.source, event_id="evt-1", target_id="replica-A",
+            lease_token=claimed["lease_token"], error="permanent test failure",
+            max_attempts=1, now="2099-11-17T00:00:01Z", random_value=0.5,
+        )
+        self.assertEqual(status, "QUARANTINED")
+        rows = self.source.execute(
+            "SELECT target_id,status FROM sync_outbox_deliveries ORDER BY target_id"
+        ).fetchall()
+        self.assertEqual(
+            [(r["target_id"], r["status"]) for r in rows],
+            [("replica-A", "QUARANTINED"), ("replica-B", "PENDING")],
+        )
+
+    def test_target_ack_rejects_forged_payload_digest(self):
+        enqueue_event(self.source, self.event)
+        register_event_targets(self.source, event_id="evt-1", target_ids=["replica-A"])
+        self.source.commit()
+        claimed = claim_target_batch(
+            self.source, target_id="replica-A", now="2099-11-17T00:00:00Z"
+        )[0]
+        forged = {
+            "consumer_id": "replica-A", "event_id": "evt-1",
+            "payload_sha256": "0" * 64, "outcome": "APPLIED",
+            "committed_at": "2099-11-17T00:00:01Z",
+            "lease_token": claimed["lease_token"],
+        }
+        with self.assertRaisesRegex(ValueError, "payload does not match"):
+            acknowledge_target(self.source, receipt=forged, now="2099-11-17T00:00:02Z")
+        status = self.source.execute(
+            "SELECT status FROM sync_outbox_deliveries WHERE event_id='evt-1' AND target_id='replica-A'"
+        ).fetchone()[0]
+        self.assertEqual(status, "IN_FLIGHT")
+
+
+
 if __name__ == "__main__":
     unittest.main()

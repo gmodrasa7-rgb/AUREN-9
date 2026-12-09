@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,13 +112,28 @@ def upload_file(service, local_path: Path, name: str, parent_id: str):
         str(local_path), mimetype="application/octet-stream",
         chunksize=8 * 1024 * 1024, resumable=True
     )
-    result = service.files().create(
-        body={"name": name, "parents": [parent_id]},
-        media_body=media, fields="id,name,size,md5Checksum"
-    ).execute()
-    if not result.get("id"):
-        raise RuntimeError(f"Drive upload returned no file ID for {name}")
-    return result
+    # Resumable uploads are advanced with next_chunk(); execute() is not the
+    # resumable-transfer loop. Recreate the session after retryable failures.
+    last_error = None
+    for attempt in range(5):
+        request = service.files().create(
+            body={"name": name, "parents": [parent_id]},
+            media_body=media, fields="id,name,size,md5Checksum"
+        )
+        try:
+            result = None
+            while result is None:
+                _, result = request.next_chunk()
+            if not result.get("id"):
+                raise RuntimeError(f"Drive upload returned no file ID for {name}")
+            return result
+        except Exception as exc:
+            status = getattr(getattr(exc, "resp", None), "status", None)
+            if status not in {429, 500, 502, 503, 504} or attempt == 4:
+                raise
+            last_error = exc
+            time.sleep(min(2 ** attempt, 16))
+    raise RuntimeError(f"resumable upload failed for {name}: {last_error}")
 
 
 def download_bytes(service, file_id: str) -> bytes:

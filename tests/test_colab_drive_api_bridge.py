@@ -49,6 +49,21 @@ class DriveApiBridgeTests(unittest.TestCase):
                         object(), path, "snapshot.bin", "parent-id", Path(tmp)
                     )
 
+    def test_colab_notebook_chatgpt_import_is_allowlist_gated(self):
+        import json
+        notebook = json.loads(
+            (Path(__file__).resolve().parents[1] /
+             "notebooks" / "AUREN_Colab_Drive_API_Bridge.ipynb").read_text(encoding="utf-8")
+        )
+        source = "\n".join(
+            "".join(cell.get("source", [])) for cell in notebook["cells"]
+        )
+        self.assertIn("APPROVED_CONVERSATION_IDS = []", source)
+        self.assertIn("'--allowlist'", source)
+        self.assertIn("'--apply'", source)
+        self.assertIn("archive.read(matches[0])", source)
+        self.assertNotIn("archive.extractall", source)
+
     def test_resumable_upload_uses_next_chunk_not_execute(self):
         source = (Path(__file__).resolve().parents[1] /
                   "tools" / "colab_drive_api_bridge.py").read_text(encoding="utf-8")

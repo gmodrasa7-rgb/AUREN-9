@@ -99,6 +99,7 @@ CREATE TABLE IF NOT EXISTS execution_tasks (
  idempotency_key TEXT NOT NULL UNIQUE,
  request_hash TEXT NOT NULL,
  objective TEXT NOT NULL,
+ implementer_id TEXT NOT NULL,
  canonical_repo TEXT NOT NULL DEFAULT '',
  base_ref TEXT NOT NULL DEFAULT '',
  base_sha TEXT NOT NULL DEFAULT '',

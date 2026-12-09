@@ -8,16 +8,25 @@ SCHEMA=ROOT/'database'/'schema.sql'
 SYNC_SCHEMA=ROOT/'database'/'sync_schema.sql'
 try:
     from .auren_sync import enqueue_domain_event
+    from .auren_authorization import authorize_action
+    from .auren_identity import local_principal_id
 except ImportError:
     from auren_sync import enqueue_domain_event
+    from auren_authorization import authorize_action
+    from auren_identity import local_principal_id
 UA='AUREN-9/0.2 (+https://github.com/gmodrasa7-rgb/AUREN-9)'
+def authorize_write(con, action, resource, parameters):
+    now=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
+    return authorize_action(con,actor_id=local_principal_id(),action=action,resource=resource,parameters=parameters,now=now)
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON')
     con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
     return con
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
-    with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
+    with connect(path) as con:
+        con.executescript(SCHEMA.read_text(encoding='utf-8'))
+        con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
 def get_json(url,timeout):
     req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
     with urllib.request.urlopen(req,timeout=timeout) as res: return json.loads(res.read().decode('utf-8'))
@@ -58,12 +67,14 @@ def run(a):
     for provider in providers:
         runid='run_'+uuid.uuid4().hex[:20]; fetched=inserted=0; error=''; status='RUNNING'
         with connect(a.db) as con:
+            authorize_write(con,'discovery.ingest',a.db,{'provider':provider,'query':a.query,'limit':a.limit})
             con.execute('INSERT INTO ingestion_runs(run_id,provider,query,status,requested_limit) VALUES(?,?,?,?,?)',(runid,provider,a.query,'RUNNING',a.limit))
             run_row=con.execute('SELECT * FROM ingestion_runs WHERE run_id=?',(runid,)).fetchone()
             enqueue_domain_event(con,event_type='INGESTION_RUN_UPSERT',aggregate_type='ingestion_run',aggregate_id=runid,payload=dict(run_row))
         try:
             items=openalex(a.query,a.limit,a.timeout) if provider=='openalex' else crossref(a.query,a.limit,a.timeout); fetched=len(items)
             with connect(a.db) as con:
+                authorize_write(con,'discovery.ingest',a.db,{'provider':provider,'query':a.query,'limit':a.limit})
                 for item in items:
                     if not item['url'] or not item['provider_id']: continue
                     cid='cand_'+hashlib.sha256((provider+'|'+item['provider_id']).encode()).hexdigest()[:24]
@@ -77,6 +88,7 @@ def run(a):
         except Exception as exc:
             error=type(exc).__name__+': '+str(exc)[:500]; status='FAILED'
         with connect(a.db) as con:
+            authorize_write(con,'discovery.ingest',a.db,{'provider':provider,'query':a.query,'limit':a.limit,'status':status})
             con.execute('UPDATE ingestion_runs SET status=?,fetched_count=?,inserted_count=?,error=?,finished_at=? WHERE run_id=?',(status,fetched,inserted,error,datetime.now(timezone.utc).isoformat(),runid))
             run_row=con.execute('SELECT * FROM ingestion_runs WHERE run_id=?',(runid,)).fetchone()
             enqueue_domain_event(con,event_type='INGESTION_RUN_UPSERT',aggregate_type='ingestion_run',aggregate_id=runid,payload=dict(run_row))
@@ -94,6 +106,7 @@ def accept_candidate(a):
         row=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()
         if not row: raise SystemExit('candidate not found')
         if row['review_status']!='PENDING': raise SystemExit('only PENDING candidates can be accepted')
+        authorize_write(con,'discovery.review',a.candidate_id,{'decision':'ACCEPTED','doi':row['doi'],'landing_url':row['landing_url']})
         if row['doi']:
             existing=con.execute('SELECT source_id FROM sources WHERE lower(doi)=lower(?)',(row['doi'],)).fetchone()
             if existing:
@@ -120,6 +133,7 @@ def accept_candidate(a):
 def reject_candidate(a):
     ensure_db(a.db)
     with connect(a.db) as con:
+        authorize_write(con,'discovery.review',a.candidate_id,{'decision':'REJECTED'})
         cur=con.execute("UPDATE source_candidates SET review_status='REJECTED' WHERE candidate_id=? AND review_status='PENDING'",(a.candidate_id,))
         if cur.rowcount!=1: raise SystemExit('candidate not found or not PENDING')
         row=con.execute('SELECT * FROM source_candidates WHERE candidate_id=?',(a.candidate_id,)).fetchone()

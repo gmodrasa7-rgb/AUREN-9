@@ -3,9 +3,9 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v3: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
-- Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
-- Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
+- SQLite schema v4: provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
+- Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
+- Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
@@ -13,18 +13,20 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Scheduled recurring discovery.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.
-- Autonomous promotion of research claims.
+- Always-running autonomous agent or automatic repair of external systems.
 
 ## Quick start
 ```bash
 python tools/auren_kb.py init
+python tools/auren_tasks.py init
+python tools/auren_tasks.py create --objective "Example research task" --implementer-id "implementer-agent-1" --idempotency-key "example-001" --repo "owner/repo" --base-ref main --acceptance-json '["criterion 1"]'
 python tools/auren_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
-python tools/auren_kb.py adjudicate --claim CLAIM_ID
-python tools/auren_kb.py adjudications --state PROPOSED
 python -m unittest discover -s tests -v
 ```
+
+For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`; it returns FAIL for structural inconsistencies and INDETERMINATE when the ledger is internally consistent but external execution, verifier identity, or remote persistence cannot be independently authenticated. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md) and [research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md](research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md).
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 

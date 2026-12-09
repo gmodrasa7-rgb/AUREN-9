@@ -15,7 +15,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - MCP integration or automatic ChatGPT memory synchronization.
 - Always-running autonomous agent or automatic repair of external systems.
 
-## Quick start
+## Google Drive persistence (phone-compatible)\n- Use [the Colab notebook](notebooks/AUREN_Colab_Drive_Bridge.ipynb) to run AUREN from an Android browser and persist immutable SQLite snapshots in the user's Google Drive.\n- The live database stays on Colab's temporary local disk; only consistent, verified backup generations are copied to Drive.\n- This is a manual session workflow, not an always-on agent. See [the connection and recovery protocol](docs/GOOGLE_DRIVE_COLAB_CONNECTION_v1.md).\n\n## Quick start
 ```bash
 python tools/auren_kb.py init
 python tools/auren_tasks.py init

@@ -47,10 +47,10 @@ Required evidence gates:
 - INVESTIGATED: `sources`, `search_scope`, `prior_work_reviewed`
 - DESIGNED: `acceptance_criteria`, `falsification_test`, `competing_hypothesis`
 - IMPLEMENTED: `changed_paths`, `change_summary`
-- TESTED: `command`, `exit_code=0`, `environment`
-- VERIFIED: `independent_check=true`, `acceptance_results`
+- TESTED: `command`, integer `exit_code=0`, `environment`, output SHA-256, and immutable output reference
+- VERIFIED: verifier ID/role distinct from implementer, verification method, evidence references, and PASS evidence for every declared acceptance criterion
 - COMMITTED: 40-character Git commit SHA and commit URL
-- PERSISTED: `readback_match=true` and read-back reference
+- PERSISTED: expected and observed SHA-256 digests must match, with a read-back reference
 
 A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED can resume only to a defined prior stage. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
 
@@ -90,4 +90,4 @@ Track implementation precision, regression rate, acceptance-criteria verificatio
 
 ## 8. Limits
 
-The ledger and IVS-0R auditor are local SQLite components. They are not a hosted queue, distributed lock service, always-running agent, remote database synchronizer, semantic fact verifier, or automatic ChatGPT memory synchronizer. The auditor checks internal consistency and evidence completeness; it cannot independently prove the truth of evidence supplied to it or verify remote state without a separately fetched read-back artifact.
+The ledger and IVS-0R auditor are local SQLite components. They are not a hosted queue, distributed lock service, always-running agent, remote database synchronizer, semantic fact verifier, or automatic ChatGPT memory synchronizer. The auditor returns FAIL for internal inconsistencies and INDETERMINATE for structurally valid records because it cannot itself authenticate reviewer identity, rerun arbitrary external tests, or fetch remote objects. A separate verifier must obtain the remote read-back and compare digests before a task can be independently declared PASS.

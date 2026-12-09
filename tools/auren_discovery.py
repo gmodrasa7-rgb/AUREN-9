@@ -20,7 +20,6 @@ def authorize_write(con, action, resource, parameters):
     return authorize_action(con,actor_id=local_principal_id(),action=action,resource=resource,parameters=parameters,now=now)
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON')
-    con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
     return con
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)

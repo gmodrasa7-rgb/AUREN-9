@@ -6,14 +6,17 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - SQLite schema v5 (v3 knowledge base + v4/v5 execution ledger): provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
 - Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
-- GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.\n- Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.\n- Repository-level agent execution contract in `AGENTS.md`.
+- GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
+- Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- Repository-level agent execution contract in `AGENTS.md`.
 
 ## Not implemented
 - Hosted or synchronized database.
 - Scheduled recurring discovery.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.
-- Always-running autonomous agent or automatic repair of external systems.\n- AUREN evaluation against the user's complete private conversation export: this requires a local import and a separately curated private relevance-label dataset; neither raw conversations nor labels are stored in GitHub.
+- Always-running autonomous agent or automatic repair of external systems.
+- AUREN evaluation against the user's complete private conversation export: this requires a local import and a separately curated private relevance-label dataset; neither raw conversations nor labels are stored in GitHub.
 
 ## Google Drive persistence (phone-compatible)
 
@@ -32,7 +35,8 @@ python tools/auren_tasks.py create --objective "Example research task" --impleme
 python tools/auren_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
-python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json\npython -m unittest discover -s tests -v
+python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
+python -m unittest discover -s tests -v
 ```
 
 For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`; it returns FAIL for structural inconsistencies and INDETERMINATE when the ledger is internally consistent but external execution, verifier identity, or remote persistence cannot be independently authenticated. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md) and [research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md](research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md).
@@ -46,4 +50,6 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
 See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
-\n\nSee [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [AGENTS.md](AGENTS.md) for the repository execution contract.\n
+
+
+See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [AGENTS.md](AGENTS.md) for the repository execution contract.

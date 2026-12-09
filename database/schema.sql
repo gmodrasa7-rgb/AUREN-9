@@ -141,7 +141,7 @@ BEGIN
    (OLD.state='TESTED' AND NEW.state IN ('VERIFIED','IMPLEMENTED','BLOCKED','FAILED')) OR
    (OLD.state='VERIFIED' AND NEW.state IN ('COMMITTED','BLOCKED','FAILED')) OR
    (OLD.state='COMMITTED' AND NEW.state IN ('PERSISTED','BLOCKED')) OR
-   (OLD.state='BLOCKED' AND NEW.state=(SELECT resume_state FROM execution_task_blocks WHERE task_id=OLD.task_id))
+   (OLD.state='BLOCKED' AND (NEW.state='CANCELLED' OR NEW.state=(SELECT resume_state FROM execution_task_blocks WHERE task_id=OLD.task_id)))
  ) THEN RAISE(ABORT,'invalid execution task state transition') END;
  SELECT CASE WHEN NOT EXISTS (
    SELECT 1 FROM execution_events

@@ -121,6 +121,27 @@ CREATE TABLE IF NOT EXISTS execution_events (
  UNIQUE(task_id,sequence)
 );
 CREATE INDEX IF NOT EXISTS idx_execution_events_task ON execution_events(task_id,sequence);
+CREATE TRIGGER IF NOT EXISTS execution_tasks_state_guard
+BEFORE UPDATE OF state ON execution_tasks
+WHEN NEW.state <> OLD.state
+BEGIN
+ SELECT CASE WHEN NOT (
+   (OLD.state='PROPOSED' AND NEW.state IN ('INVESTIGATED','BLOCKED','CANCELLED')) OR
+   (OLD.state='INVESTIGATED' AND NEW.state IN ('DESIGNED','BLOCKED','CANCELLED')) OR
+   (OLD.state='DESIGNED' AND NEW.state IN ('IMPLEMENTED','BLOCKED','CANCELLED')) OR
+   (OLD.state='IMPLEMENTED' AND NEW.state IN ('TESTED','BLOCKED','FAILED')) OR
+   (OLD.state='TESTED' AND NEW.state IN ('VERIFIED','IMPLEMENTED','BLOCKED','FAILED')) OR
+   (OLD.state='VERIFIED' AND NEW.state IN ('COMMITTED','BLOCKED','FAILED')) OR
+   (OLD.state='COMMITTED' AND NEW.state IN ('PERSISTED','BLOCKED')) OR
+   (OLD.state='BLOCKED' AND NEW.state IN ('PROPOSED','INVESTIGATED','DESIGNED','IMPLEMENTED','TESTED','VERIFIED','COMMITTED','CANCELLED'))
+ ) THEN RAISE(ABORT,'invalid execution task state transition') END;
+ SELECT CASE WHEN NOT EXISTS (
+   SELECT 1 FROM execution_events
+   WHERE task_id=OLD.task_id
+     AND sequence=(SELECT MAX(sequence) FROM execution_events WHERE task_id=OLD.task_id)
+     AND from_state=OLD.state AND to_state=NEW.state AND action='STATE_TRANSITION'
+ ) THEN RAISE(ABORT,'state update requires matching append-only transition event') END;
+END;
 CREATE TRIGGER IF NOT EXISTS execution_events_no_update BEFORE UPDATE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS execution_events_no_delete BEFORE DELETE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;
 CREATE TABLE IF NOT EXISTS execution_receipts (

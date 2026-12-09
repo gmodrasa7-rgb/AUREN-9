@@ -119,20 +119,34 @@ def audit_task(db_path: str, task_id: str) -> dict:
 
         by_stage = {}
         receipt_ids = set()
+        receipt_by_id = {}
         for receipt in receipts:
             raw = receipt["payload_json"]
             actual = hashlib.sha256(raw.encode("utf-8")).hexdigest()
             if actual != receipt["payload_sha256"]:
                 findings.append(f"receipt {receipt['receipt_id']}: SHA-256 mismatch")
             receipt_ids.add(receipt["receipt_id"])
+            receipt_by_id[receipt["receipt_id"]] = receipt
             by_stage[receipt["stage"]] = _json_object(raw, f"receipt {receipt['receipt_id']}", findings)
 
         # Every transition to an evidence-bearing stage must point to a stored receipt.
         for event in events:
             if event["action"] == "STATE_TRANSITION" and event["to_state"] in REQUIRED_STAGES:
                 payload = _json_object(event["payload_json"], f"event {event['sequence']} payload", findings)
-                if payload.get("receipt_id") not in receipt_ids:
+                receipt_id = payload.get("receipt_id")
+                if receipt_id not in receipt_ids:
                     findings.append(f"event {event['sequence']}: referenced receipt is missing")
+                else:
+                    stored = receipt_by_id[receipt_id]
+                    expected_stage = REQUIRED_STAGES[event["to_state"]]
+                    if stored["stage"] != expected_stage:
+                        findings.append(f"event {event['sequence']}: receipt stage does not match transition")
+                    if payload.get("receipt_sha256") != stored["payload_sha256"]:
+                        findings.append(f"event {event['sequence']}: receipt digest reference does not match stored receipt")
+                    embedded = payload.get("evidence")
+                    stored_payload = json.loads(stored["payload_json"])
+                    if embedded != stored_payload:
+                        findings.append(f"event {event['sequence']}: embedded evidence differs from stored receipt")
 
         current = task["state"]
         reached = set()

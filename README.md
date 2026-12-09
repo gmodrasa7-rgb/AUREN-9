@@ -22,6 +22,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - v2 uses resumable Drive API uploads, downloads the uploaded file IDs through the API, compares SHA-256, and verifies the downloaded SQLite snapshot before writing the commit marker.
 - v1 and v2 use separate Drive folders. Keep v1 generations until a v2 restore has been tested. The database remains private in the user's Drive; GitHub stores source code and public research only.
 - Both workflows are manual Colab sessions, not always-on agents or automatic ChatGPT memory synchronization.
+- For user-requested ChatGPT data exports, [selective offline import](docs/CHATGPT_EXPORT_IMPORT_v1.md) is available; it requires an explicit conversation-ID allowlist and `--apply`.
 
 ## Quick start
 ```bash

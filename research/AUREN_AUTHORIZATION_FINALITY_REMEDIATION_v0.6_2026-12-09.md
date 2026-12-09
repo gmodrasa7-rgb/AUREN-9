@@ -51,12 +51,12 @@ The previous report's TLA+ v1.8.0 digest was stale. The official GitHub release 
 GitHub issue #1399 documents that the v1.8.0 release artifact was replaced after publication and its SHA-256 changed:
 https://github.com/tlaplus/tlaplus/issues/1399
 
-The CI job now pins the current SHA-256 and fails closed if the downloaded bytes differ. This prevents silently trusting a changed artifact, but the upstream release is not immutable; digest changes require independent review and a deliberate pin update. The current execution container still cannot resolve external DNS, so the JAR could not be downloaded locally. The new GitHub Actions job is the controlled execution route and remains pending until its run is inspected.
+The CI job now pins the current SHA-256 and fails closed if the downloaded bytes differ. This prevents silently trusting a changed artifact, but the upstream release is not immutable; digest changes require independent review and a deliberate pin update. The current execution container still cannot resolve external DNS, so the JAR could not be downloaded locally. The GitHub-hosted runner downloaded the same asset and verified the pinned SHA-256 successfully. The local DNS limitation therefore no longer blocks the formal test pipeline.
 
 ## 4. TLA+ model v0.4
 
 Added:
-- `research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4.tla`
+- `research/AURENFinalityBoundAuthV04.tla`
 - baseline configuration and five negative configurations.
 
 The model now separates:
@@ -119,10 +119,12 @@ The Python model remains synthetic and sequential. It does not simulate real con
 - Fresh branch created from current main: `fcf9d52f9e6bfc6a97db80fc43dc39945e719f27`.
 - New TLA+ v0.4 model and configurations committed.
 - New Python v0.5 model and test committed.
-- TLA+ CI job added with current release digest pin.
-- Local JAR download: NOT AVAILABLE because DNS resolution failed.
-- SANY/TLC execution: PENDING GitHub Actions.
-- Python test: PENDING GitHub Actions.
+- TLA+ CI job added with current release digest pin and artifact upload of counterexample logs/traces.
+- Local JAR download: NOT AVAILABLE because DNS resolution failed; GitHub-hosted download and digest verification succeeded.
+- SANY: PASS.
+- TLC baseline: PASS; 3,412 states generated, 624 distinct states, 0 states remaining.
+- Six negative configurations: all reproduced their specifically expected invariant counterexamples.
+- Python test suite: 29 tests PASS; Python compile step PASS.
 - Provider integration: NOT RUN.
 - Main/production/database/schema/provider/credentials/permissions/automation: unchanged by this research branch.
 
@@ -142,3 +144,68 @@ The Python model remains synthetic and sequential. It does not simulate real con
 ## 9. Final disposition
 
 Research implementation has been advanced on a fresh branch based on current main. The previous PR #36 remains untouched and stale; it is not a suitable current merge candidate. The new work is not production-ready. Strict revocation prevention, global closure, exactly-once external effects, and real provider safety remain unproven until formal model checking and provider-level evidence are complete.
+
+
+## 10. Exact CI evidence, failure history and retained counterexamples
+
+### Final validated head
+
+Branch head: `95ef9f6266f444ef90d28746e82f4bee6699695d`
+GitHub Actions run #985: `48201605324`
+Run result: SUCCESS.
+
+Python job:
+- `Run unit tests`: SUCCESS.
+- `Ran 29 tests in 6.281s`; `OK`.
+- `test_committed_research_model_scenarios`: PASS.
+- `Compile Python tools`: SUCCESS.
+
+TLA+ job:
+- Official `tla2tools.jar` downloaded.
+- SHA-256 check: PASS for `28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b`.
+- SANY: PASS.
+- TLC baseline: `Model checking completed. No error has been found.`
+- State space: 3,412 generated; 624 distinct; 0 remaining.
+- Expected counterexamples: all six matched the exact expected invariant:
+  1. no provider epoch: `StrictRevocationPrevention`;
+  2. no atomic finality check: `StrictRevocationPrevention`;
+  3. tombstone and key-binding GC: `AtMostOneEffect`;
+  4. non-independent witness: `NoFalseVerified`;
+  5. no rollback gate: `NoUnblockedRollback`;
+  6. non-vacuous closure disabled: `ClosureNonVacuous`.
+
+### Retained evidence artifact
+
+Artifact name: `auren-tlc-counterexamples-270e9db23442f569ce2420d82c4a41e1923647c2`
+Artifact ID: `16236771371`
+Size: 26,095 bytes
+SHA-256: `4568146db79dbe40c817dc327eda146168cfe6a835d7a7bb819db9ca59828ce2`
+Expires: 2027-03-09
+
+The workflow now copies each mutant's TLC log and generated TLA trace into the artifact. The artifact was successfully finalized and is available from run #985. It is an immutable Actions artifact; repository release assets are a separate trust issue.
+
+### Preserved CI failures and corrections
+
+Failures were retained rather than erased:
+- Run #979: checksum manifest formatting emitted an escaped newline in the filename. Corrected by using `echo "$SHA  $jar" | sha256sum --check --strict`.
+- Run #980: SANY rejected a dotted filename that did not match the TLA module identifier. Corrected by renaming the module file to `AURENFinalityBoundAuthV04.tla` and updating the workflow.
+- Run #981: TLC found a rollback-gate invariant defect: database persistence/checkpoint actions could proceed after the rollback gate had become blocked. Corrected by making the gate sticky and requiring `~blocked` for persistence/checkpoint.
+- Run #982: TLC reported a deadlock at the intended fail-closed halted state. Added an explicit `Halt == UNCHANGED vars` transition so a safe stopped state is not misclassified as a modeling deadlock.
+- Run #983: baseline and six mutants passed the TLC acceptance script before counterexample artifact retention was added.
+- Run #984: cancelled by GitHub Actions concurrency when a newer commit superseded it.
+- Run #985: final branch head passed both Python and TLA+ jobs and uploaded the six counterexample traces/logs.
+
+The final success does not erase the failures. They are model and harness corrections with preserved run IDs and causes.
+
+## 11. Current PR and branch state
+
+- PR #73: OPEN / DRAFT / UNMERGED.
+- Branch: `research/authorization-finality-v0.4-20261209`.
+- Latest tested head: `95ef9f6266f444ef90d28746e82f4bee6699695d`.
+- Base main at branch creation: `fcf9d52f9e6bfc6a97db80fc43dc39945e719f27`.
+- Original PR #36 remains OPEN / DRAFT / UNMERGED and was not modified or closed; a comment points to PR #73 as the current continuation.
+- No merge or main/production write occurred.
+
+## 12. Assurance boundary after model checking
+
+TLA+ now validates this finite single-root/single-sink abstraction and detects the six modeled failure classes. It does not establish that the real deployment's authority graph is complete, that every actual sink is mediated, or that a provider implements the modeled atomic finality primitive. The four-field witness separation remains dependent on a genuinely independent, authenticated trust inventory. The model contains no liveness/fairness proof and no real multi-sink integration. These remain explicit follow-up requirements, not successful claims.

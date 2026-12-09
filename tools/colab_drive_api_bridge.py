@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import os
 import subprocess
@@ -162,7 +161,7 @@ def download_to_path(service, file_id: str, destination: Path):
         )
         done = False
         while not done:
-            _, done = downloader.next_chunk()
+            _, done = downloader.next_chunk(num_retries=5)
         output.flush()
         os.fsync(output.fileno())
     return {
@@ -244,7 +243,7 @@ def backup(db, service):
             encoding="utf-8"
         )
         marker_result = upload_and_verify(
-            service, marker_path, "COMMITTED.json", snapshot_folder_id
+            service, marker_path, "COMMITTED.json", snapshot_folder_id, work
         )
         saved_marker = json.loads(download_bytes(service, marker_result["id"]))
         if saved_marker != marker:

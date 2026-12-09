@@ -32,7 +32,7 @@ class MemoryEvalTests(unittest.TestCase):
                 "category": "failure_recovery",
                 "query": "양방향 동기화",
                 "relevant_entity_ids": ["mem_1"],
-            }, ensure_ascii=False) + "\\n",
+            }, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
 
@@ -56,7 +56,7 @@ class MemoryEvalTests(unittest.TestCase):
             "relevant_entity_ids": ["mem_1"],
         }
         self.dataset.write_text(
-            json.dumps(row) + "\\n" + json.dumps(row) + "\\n", encoding="utf-8"
+            json.dumps(row) + "\n" + json.dumps(row) + "\n", encoding="utf-8"
         )
         with self.assertRaisesRegex(ValueError, "duplicate case_id"):
             load_cases(self.dataset)
@@ -66,7 +66,7 @@ class MemoryEvalTests(unittest.TestCase):
             "case_id": "bad-query", "category": "syntax", "query": '"unterminated',
             "relevant_entity_ids": ["mem_1"],
         }
-        self.dataset.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
         result = evaluate(self.db, self.dataset, k=5)
         self.assertEqual(len(result["errors"]), 1)
         self.assertEqual(result["metrics"]["retrieval_errors"], 1)

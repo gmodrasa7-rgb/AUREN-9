@@ -378,3 +378,11 @@ The current KB CLI uses a fixed local-cli actor label. This is a capability allo
   https://github.com/discord/discord-api-docs/blob/main/developers/events/gateway.mdx
 
 Evidence boundary: the code and test changes above are committed to the PR branch. The remaining gaps are not solved by these tests. No live remote transport, authenticated peer, production migration, Discord integration, or memory benchmark is implied.
+
+
+### 2026-12-09 follow-up — discovery write-boundary correction
+- Audit found both academic and community discovery `connect()` helpers still executed `sync_schema.sql` on every connection. Removed that implicit DDL; schema installation now occurs only in explicit `ensure_db()`.
+- Added allowlisted `discovery.ingest` and `discovery.review` actions. Academic ingestion, candidate accept/reject, and community ingestion now invoke the local execution guard before each write transaction.
+- Added four tests: academic/community connect create no tables; denied academic/community ingestion performs no database mutation.
+- Initial regression run on the intermediate commit failed exactly because the academic connection helper still had one inline DDL statement. That line was removed; exact corrected head `8d448404c99cc3575d2cdbce3fee2e5d55d42c7e` Actions run #903 / `48195885796`: SUCCESS; 100 tests passed in 1.709s; Python compilation passed.
+- This verifies the exercised CLI/SQLite code paths only. It does not prevent direct SQL access by another process, and the allowlist does not authenticate a human approver. OS principal is process-account attribution, not a secure multi-user boundary.

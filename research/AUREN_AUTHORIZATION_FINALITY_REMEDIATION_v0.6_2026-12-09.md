@@ -209,3 +209,16 @@ The final success does not erase the failures. They are model and harness correc
 ## 12. Assurance boundary after model checking
 
 TLA+ now validates this finite single-root/single-sink abstraction and detects the six modeled failure classes. It does not establish that the real deployment's authority graph is complete, that every actual sink is mediated, or that a provider implements the modeled atomic finality primitive. The four-field witness separation remains dependent on a genuinely independent, authenticated trust inventory. The model contains no liveness/fairness proof and no real multi-sink integration. These remain explicit follow-up requirements, not successful claims.
+
+
+## 13. Final report-head CI and archive inspection
+
+The report-only update at head `d6e4cf78185346ceef0e2d6f87e799cd8c881828` was also revalidated by run #986 (`48201764373`): SUCCESS for both jobs.
+- Python tests and compile: SUCCESS.
+- SANY: SUCCESS.
+- TLC baseline and six expected mutant checks: SUCCESS.
+- Counterexample archive artifact ID: `16236541586`.
+- Artifact SHA-256: `87e6b64281adbb4f08a365c55dd655f57385a8ceb4690555a62c8f722fd84346`.
+- Artifact size: 26,092 bytes; expires 2027-03-09.
+
+The artifact ZIP was downloaded and inspected. It contains exactly six TLC counterexample `.tla` traces and six matching `.cfg.log` files, one pair for each expected mutant. The trace files are retained, not only the CI summary strings.

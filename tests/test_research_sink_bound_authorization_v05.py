@@ -14,7 +14,7 @@ class SinkBoundAuthorizationModelV05Tests(unittest.TestCase):
             / "AUREN_SINK_BOUND_AUTHORIZATION_MODEL_v0.5.py"
         )
         spec = importlib.util.spec_from_file_location(
-            "auren_sink_bound_authorization_model_v04", model_path
+            "auren_sink_bound_authorization_model_v05", model_path
         )
         self.assertIsNotNone(spec)
         self.assertIsNotNone(spec.loader)

@@ -1,6 +1,6 @@
 # Execution and Evidence Contract v1.1
 
-**Status:** IMPLEMENTED_IN_BRANCH / CI_PASS / PR_OPEN  
+**Status:** MERGED_MAIN / CI_PASS  
 **Applies to:** AUREN research and repository-maintenance tasks.
 
 ## 1. Purpose
@@ -9,7 +9,7 @@ Make task execution observable and resumable. Investigation, implementation, tes
 
 ## 2. Implemented execution ledger
 
-The additive schema v4 introduces:
+The additive schema v4 introduces the execution ledger; schema v5 adds exact blocked-task resumption:
 - `execution_tasks`: stable task IDs, unique idempotency keys, request hashes, repository/base references, acceptance criteria, and current state;
 - `execution_events`: append-only ordered state history;
 - `execution_receipts`: append-only evidence payloads with SHA-256 digests.
@@ -52,7 +52,7 @@ Required evidence gates:
 - COMMITTED: 40-character Git commit SHA and commit URL
 - PERSISTED: expected and observed SHA-256 digests must match, with a read-back reference
 
-A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED stores the exact state from which it was entered and can resume only to that state; the database trigger enforces this. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
+A blocked task requires a concrete `blocker`; a failed task requires a `failure`. FAILED, PERSISTED, and CANCELLED are terminal. BLOCKED stores the exact state from which it was entered and can resume only to that state; the database trigger enforces this. Explicit cancellation remains available. The CLI automatically stores a SHA-256 receipt for every evidence-gated transition. The ledger records transitions and receipts; it does not execute arbitrary commands or cryptographically prove that a named verifier is a separate person.
 
 ## 4. State machine and evidence rules
 

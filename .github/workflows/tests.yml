@@ -24,3 +24,80 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Compile Python tools
         run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_community_discovery.py tools/auren_tasks.py tools/ivs0r_audit.py
+
+  tla-model-check:
+    runs-on: ubuntu-latest
+    env:
+      TLA2TOOLS_SHA256: "28db9aefb82351b746c3d87cfab58a9c82ae704ebcc9ee7544b79e68462d6f1b"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Java
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download and verify pinned TLC artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl --fail --location --retry 3 --output "$jar" \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "$TLA2TOOLS_SHA256  $jar" | sha256sum --check --strict
+          java -version
+      - name: Parse TLA+ specification with SANY
+        run: |
+          java -cp "$RUNNER_TEMP/tla2tools.jar" tla2sany.SANY \
+            research/AURENFinalityBoundAuthV04.tla
+      - name: Check baseline and require expected mutant counterexamples
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/auren-tlc-evidence"
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          spec="research/AURENFinalityBoundAuthV04.tla"
+          java -cp "$jar" tlc2.TLC -workers 1 \
+            -config research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4.cfg "$spec"
+
+          expect_counterexample() {
+            local config="$1"
+            local invariant="$2"
+            local log="$RUNNER_TEMP/$(basename "$config").log"
+            local status=0
+            java -cp "$jar" tlc2.TLC -workers 1 -config "$config" "$spec" >"$log" 2>&1 || status=$?
+            if [ "$status" -eq 0 ]; then
+              cat "$log"
+              echo "Expected counterexample not found: $invariant"
+              exit 1
+            fi
+            if ! grep -F "Invariant $invariant is violated." "$log"; then
+              cat "$log"
+              echo "TLC failed for an unexpected reason; expected invariant: $invariant"
+              exit 1
+            fi
+            cp "$log" "$RUNNER_TEMP/auren-tlc-evidence/$(basename "$config").log"
+            trace="$(ls -t research/AURENFinalityBoundAuthV04_TTrace_*.tla 2>/dev/null | head -n 1 || true)"
+            if [ -z "$trace" ]; then
+              echo "TLC counterexample trace file not found for $config"
+              exit 1
+            fi
+            cp "$trace" "$RUNNER_TEMP/auren-tlc-evidence/$(basename "$config" .cfg)_counterexample.tla"
+            echo "EXPECTED_COUNTEREXAMPLE $invariant ($config)"
+          }
+
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_provider_epoch.cfg StrictRevocationPrevention
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_atomic_finality.cfg StrictRevocationPrevention
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_tombstone.cfg AtMostOneEffect
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_independent_witness.cfg NoFalseVerified
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_rollback_gate.cfg NoUnblockedRollback
+          expect_counterexample research/AUREN_FINALITY_BOUND_AUTHORIZATION_MODEL_v0.4_no_nonvacuous_closure.cfg ClosureNonVacuous
+
+      - name: Upload TLC counterexample evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auren-tlc-counterexamples-${{ github.sha }}
+          path: ${{ runner.temp }}/auren-tlc-evidence/
+          if-no-files-found: warn
+          retention-days: 90

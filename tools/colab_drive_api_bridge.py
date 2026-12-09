@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -147,24 +148,48 @@ def upload_file(service, local_path: Path, name: str, parent_id: str):
     raise RuntimeError("Drive resumable upload session expired twice for " + name)
 
 
+def download_to_path(service, file_id: str, destination: Path):
+    try:
+        from googleapiclient.http import MediaIoBaseDownload
+    except ImportError as exc:
+        raise RuntimeError("google-api-python-client is required for Drive downloads") from exc
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    request = service.files().get_media(fileId=file_id)
+    with destination.open("wb") as output:
+        downloader = MediaIoBaseDownload(
+            output, request, chunksize=8 * 1024 * 1024
+        )
+        done = False
+        while not done:
+            _, done = downloader.next_chunk()
+        output.flush()
+        os.fsync(output.fileno())
+    return {
+        "path": str(destination),
+        "size_bytes": destination.stat().st_size,
+        "sha256": sha256_file(destination)
+    }
+
+
 def download_bytes(service, file_id: str) -> bytes:
-    # files.get_media maps to GET /drive/v3/files/{fileId}?alt=media.
+    # Small JSON commit markers only; large database files use streaming download.
     return service.files().get_media(fileId=file_id).execute()
 
 
-def upload_and_verify(service, local_path: Path, name: str, parent_id: str):
+def upload_and_verify(service, local_path: Path, name: str, parent_id: str, work_dir: Path):
     uploaded = upload_file(service, local_path, name, parent_id)
-    remote = download_bytes(service, uploaded["id"])
+    remote_path = Path(work_dir) / ("remote-" + name)
+    remote = download_to_path(service, uploaded["id"], remote_path)
     local_hash = sha256_file(local_path)
-    remote_hash = sha256_bytes(remote)
-    if local_hash != remote_hash:
+    if local_hash != remote["sha256"]:
         raise RuntimeError(
-            f"independent Drive API read-back hash mismatch for {name}: "
-            f"local={local_hash} remote={remote_hash}"
+            "independent Drive API read-back hash mismatch for " + name +
+            ": local=" + local_hash + " remote=" + remote["sha256"]
         )
     return {
         "id": uploaded["id"], "name": name,
-        "size_bytes": len(remote), "sha256": remote_hash,
+        "size_bytes": remote["size_bytes"], "sha256": remote["sha256"],
         "verification": "DRIVE_API_REMOTE_READBACK_SHA256_MATCH"
     }
 
@@ -186,16 +211,17 @@ def backup(db, service):
         run_backup_tool("verify", "--backup", local_db)
         local_manifest = Path(str(local_db) + ".manifest.json")
 
-        db_result = upload_and_verify(service, local_db, "auren.sqlite", snapshot_folder_id)
+        db_result = upload_and_verify(
+            service, local_db, "auren.sqlite", snapshot_folder_id, work
+        )
         manifest_result = upload_and_verify(
-            service, local_manifest, "auren.sqlite.manifest.json", snapshot_folder_id
+            service, local_manifest, "auren.sqlite.manifest.json",
+            snapshot_folder_id, work
         )
 
-        # Verify the exact bytes returned by Drive, not the mounted Drive filesystem.
+        # Verify the exact streamed bytes returned by Drive, not the mounted filesystem.
         remote_db = work / "remote-auren.sqlite"
         remote_manifest = work / "remote-auren.sqlite.manifest.json"
-        remote_db.write_bytes(download_bytes(service, db_result["id"]))
-        remote_manifest.write_bytes(download_bytes(service, manifest_result["id"]))
         run_backup_tool(
             "verify", "--backup", remote_db, "--manifest", remote_manifest
         )
@@ -282,14 +308,12 @@ def restore(db, service):
         work = Path(tmp)
         backup_path = work / "auren.sqlite"
         manifest_path = work / "auren.sqlite.manifest.json"
-        db_bytes = download_bytes(service, db_file["id"])
-        manifest_bytes = download_bytes(service, manifest_file["id"])
-        if sha256_bytes(db_bytes) != marker.get("database_sha256"):
+        download_to_path(service, db_file["id"], backup_path)
+        download_to_path(service, manifest_file["id"], manifest_path)
+        if sha256_file(backup_path) != marker.get("database_sha256"):
             raise RuntimeError("latest API snapshot database hash mismatch; refusing fallback")
-        if sha256_bytes(manifest_bytes) != marker.get("manifest_sha256"):
+        if sha256_file(manifest_path) != marker.get("manifest_sha256"):
             raise RuntimeError("latest API snapshot manifest hash mismatch; refusing fallback")
-        backup_path.write_bytes(db_bytes)
-        manifest_path.write_bytes(manifest_bytes)
         run_backup_tool("verify", "--backup", backup_path, "--manifest", manifest_path)
         db.parent.mkdir(parents=True, exist_ok=True)
         result = run_backup_tool(

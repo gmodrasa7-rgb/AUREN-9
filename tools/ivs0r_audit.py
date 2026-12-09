@@ -107,7 +107,7 @@ def audit_task(db_path: str, task_id: str) -> dict:
                         findings.append(f"event {expected_seq}: blocked resume_state must equal the state from which it was blocked")
                     blocked_resume_state = payload.get("resume_state")
                 elif event["from_state"] == "BLOCKED":
-                    if event["to_state"] != blocked_resume_state:
+                    if event["to_state"] != blocked_resume_state and event["to_state"] != "CANCELLED":
                         findings.append(f"event {expected_seq}: blocked task resumed to the wrong state")
                     blocked_resume_state = None
                 state = event["to_state"]

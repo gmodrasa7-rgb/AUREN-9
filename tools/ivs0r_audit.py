@@ -54,13 +54,11 @@ def audit_task(db_path: str, task_id: str) -> dict:
             "SELECT receipt_id,stage,payload_json,payload_sha256 FROM execution_receipts WHERE task_id=? ORDER BY recorded_at,rowid",
             (task_id,),
         ).fetchall()
-        acceptance = _json_object(task["acceptance_json"], "acceptance_json", findings)
-        if not isinstance(acceptance, dict):
-            # Current schema stores an array; json.loads is handled separately below.
-            try:
-                acceptance = json.loads(task["acceptance_json"])
-            except Exception:
-                acceptance = []
+        try:
+            acceptance = json.loads(task["acceptance_json"])
+        except (TypeError, json.JSONDecodeError) as exc:
+            findings.append(f"acceptance_json: invalid JSON ({exc})")
+            acceptance = []
         if not isinstance(acceptance, list):
             findings.append("acceptance criteria must be a JSON array")
             acceptance = []

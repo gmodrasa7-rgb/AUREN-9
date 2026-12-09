@@ -1,23 +1,34 @@
 #!/usr/bin/env python3
-"""Independent structural/evidence audit for AUREN-9 execution ledger (stdlib only)."""
+"""Structural IVS-0R audit for AUREN execution records (stdlib only).
+
+This tool can FAIL inconsistent evidence. It deliberately cannot return PASS:
+caller-supplied receipts and remote-state references are not independently
+authenticated or re-executed by this local process.
+"""
 from __future__ import annotations
 import argparse
 import hashlib
 import json
 import re
 import sqlite3
-from pathlib import Path
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-COMPLETE_STATES = {"PERSISTED"}
+TRANSITIONS = {
+    "PROPOSED": {"INVESTIGATED", "BLOCKED", "CANCELLED"},
+    "INVESTIGATED": {"DESIGNED", "BLOCKED", "CANCELLED"},
+    "DESIGNED": {"IMPLEMENTED", "BLOCKED", "CANCELLED"},
+    "IMPLEMENTED": {"TESTED", "BLOCKED", "FAILED"},
+    "TESTED": {"VERIFIED", "IMPLEMENTED", "BLOCKED", "FAILED"},
+    "VERIFIED": {"COMMITTED", "BLOCKED", "FAILED"},
+    "COMMITTED": {"PERSISTED", "BLOCKED"},
+    "BLOCKED": {"PROPOSED", "INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "CANCELLED"},
+    "FAILED": set(), "PERSISTED": set(), "CANCELLED": set(),
+}
 REQUIRED_STAGES = {
-    "INVESTIGATED": "INVESTIGATION",
-    "DESIGNED": "DESIGN",
-    "IMPLEMENTED": "IMPLEMENTATION",
-    "TESTED": "TEST",
-    "VERIFIED": "VERIFICATION",
-    "COMMITTED": "COMMIT",
+    "INVESTIGATED": "INVESTIGATION", "DESIGNED": "DESIGN",
+    "IMPLEMENTED": "IMPLEMENTATION", "TESTED": "TEST",
+    "VERIFIED": "VERIFICATION", "COMMITTED": "COMMIT",
     "PERSISTED": "PERSISTENCE",
 }
 
@@ -32,6 +43,9 @@ def _json_object(raw, label, findings):
         return {}
     return value
 
+def _sha256(value):
+    return isinstance(value, str) and bool(SHA256_RE.fullmatch(value.lower()))
+
 def audit_task(db_path: str, task_id: str) -> dict:
     findings, warnings = [], []
     con = sqlite3.connect(db_path)
@@ -45,7 +59,25 @@ def audit_task(db_path: str, task_id: str) -> dict:
             findings.append(f"foreign_key_check returned {len(fk)} violation(s)")
         task = con.execute("SELECT * FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if not task:
-            return {"task_id": task_id, "verdict": "FAIL", "findings": ["task not found"], "warnings": []}
+            return {"task_id": task_id, "verdict": "FAIL", "structural_status": "FAIL", "findings": ["task not found"], "warnings": []}
+
+        acceptance = json.loads(task["acceptance_json"])
+        if not isinstance(acceptance, list) or not acceptance or any(not isinstance(x, str) or not x.strip() for x in acceptance):
+            findings.append("acceptance criteria must be a non-empty array of non-empty strings")
+            acceptance = []
+
+        request = {
+            "objective": task["objective"],
+            "implementer_id": task["implementer_id"],
+            "repo": task["canonical_repo"],
+            "base_ref": task["base_ref"],
+            "base_sha": task["base_sha"],
+            "acceptance": acceptance,
+        }
+        request_hash = hashlib.sha256(json.dumps(request, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        if request_hash != task["request_hash"]:
+            findings.append("task request_hash does not match immutable task request fields")
+
         events = con.execute(
             "SELECT sequence,from_state,to_state,action,payload_json FROM execution_events WHERE task_id=? ORDER BY sequence",
             (task_id,),
@@ -54,20 +86,12 @@ def audit_task(db_path: str, task_id: str) -> dict:
             "SELECT receipt_id,stage,payload_json,payload_sha256 FROM execution_receipts WHERE task_id=? ORDER BY recorded_at,rowid",
             (task_id,),
         ).fetchall()
-        try:
-            acceptance = json.loads(task["acceptance_json"])
-        except (TypeError, json.JSONDecodeError) as exc:
-            findings.append(f"acceptance_json: invalid JSON ({exc})")
-            acceptance = []
-        if not isinstance(acceptance, list):
-            findings.append("acceptance criteria must be a JSON array")
-            acceptance = []
 
         state = None
         for expected_seq, event in enumerate(events, 1):
             if event["sequence"] != expected_seq:
                 findings.append(f"event sequence gap: expected {expected_seq}, got {event['sequence']}")
-            _json_object(event["payload_json"], f"event {event['sequence']} payload", findings)
+            payload = _json_object(event["payload_json"], f"event {event['sequence']} payload", findings)
             if event["action"] == "TASK_CREATED":
                 if expected_seq != 1 or event["to_state"] != "PROPOSED" or event["from_state"] is not None:
                     findings.append("invalid TASK_CREATED event")
@@ -75,96 +99,109 @@ def audit_task(db_path: str, task_id: str) -> dict:
             elif event["action"] == "STATE_TRANSITION":
                 if event["from_state"] != state:
                     findings.append(f"event {expected_seq}: from_state does not match reconstructed state")
+                if event["to_state"] not in TRANSITIONS.get(state, set()):
+                    findings.append(f"event {expected_seq}: illegal transition {state} -> {event['to_state']}")
                 state = event["to_state"]
+                if event["to_state"] in REQUIRED_STAGES:
+                    receipt_id = payload.get("receipt_id")
+                    receipt_hash = payload.get("receipt_sha256")
+                    if not receipt_id or not _sha256(receipt_hash):
+                        findings.append(f"event {expected_seq}: transition lacks receipt ID or digest")
             elif event["action"] == "RECEIPT_RECORDED":
                 if event["from_state"] != state or event["to_state"] != state:
                     findings.append(f"event {expected_seq}: receipt event changed or mismatched task state")
             else:
-                warnings.append(f"event {expected_seq}: unknown action {event['action']}")
+                findings.append(f"event {expected_seq}: unsupported action {event['action']}")
         if not events:
             findings.append("execution event history is empty")
         if state != task["state"]:
             findings.append(f"task state mismatch: ledger={task['state']} reconstructed={state}")
 
         by_stage = {}
+        receipt_ids = set()
         for receipt in receipts:
             raw = receipt["payload_json"]
             actual = hashlib.sha256(raw.encode("utf-8")).hexdigest()
             if actual != receipt["payload_sha256"]:
                 findings.append(f"receipt {receipt['receipt_id']}: SHA-256 mismatch")
-            payload = _json_object(raw, f"receipt {receipt['receipt_id']}", findings)
-            by_stage[receipt["stage"]] = payload
+            receipt_ids.add(receipt["receipt_id"])
+            by_stage[receipt["stage"]] = _json_object(raw, f"receipt {receipt['receipt_id']}", findings)
+
+        # Every transition to an evidence-bearing stage must point to a stored receipt.
+        for event in events:
+            if event["action"] == "STATE_TRANSITION" and event["to_state"] in REQUIRED_STAGES:
+                payload = _json_object(event["payload_json"], f"event {event['sequence']} payload", findings)
+                if payload.get("receipt_id") not in receipt_ids:
+                    findings.append(f"event {event['sequence']}: referenced receipt is missing")
 
         current = task["state"]
-        if current in COMPLETE_STATES:
-            for state_name, stage in REQUIRED_STAGES.items():
-                if state_name in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "PERSISTED"} and stage not in by_stage:
-                    findings.append(f"missing required {stage} receipt")
+        reached = set()
+        for event in events:
+            if event["action"] == "STATE_TRANSITION":
+                reached.add(event["to_state"])
+        for state_name, stage in REQUIRED_STAGES.items():
+            if state_name in reached and stage not in by_stage:
+                findings.append(f"missing required {stage} receipt")
+
         if current in {"TESTED", "VERIFIED", "COMMITTED", "PERSISTED"}:
             test = by_stage.get("TEST", {})
-            if test.get("exit_code") != 0:
-                findings.append("TEST receipt does not establish exit_code=0")
-            if not isinstance(test.get("command"), str) or not test["command"].strip():
-                findings.append("TEST receipt lacks command")
-            if not isinstance(test.get("environment"), str) or not test["environment"].strip():
-                findings.append("TEST receipt lacks environment")
-            if not SHA256_RE.fullmatch(str(test.get("output_sha256", ""))):
-                warnings.append("TEST receipt lacks immutable output_sha256; test execution cannot be independently reproduced from this ledger")
+            if test.get("exit_code") != 0 or isinstance(test.get("exit_code"), bool):
+                findings.append("TEST receipt does not establish integer exit_code=0")
+            if not str(test.get("command", "")).strip() or not str(test.get("environment", "")).strip():
+                findings.append("TEST receipt lacks command or environment")
+            if not _sha256(test.get("output_sha256")) or not test.get("output_reference"):
+                findings.append("TEST receipt lacks output SHA-256 or immutable output reference")
+
         if current in {"VERIFIED", "COMMITTED", "PERSISTED"}:
             verify = by_stage.get("VERIFICATION", {})
-            verifier = verify.get("verifier_id")
-            if not verifier or not verify.get("verifier_role") or not verify.get("verification_method"):
-                warnings.append("verification lacks independent verifier identity/role/method")
-            if verify.get("independent_check") is not True:
-                findings.append("verification does not assert independent_check=true")
-            results = verify.get("acceptance_results")
-            if not isinstance(results, (list, dict)) or not results:
-                warnings.append("criterion-level acceptance_results missing")
-            elif isinstance(results, list) and any(not (x is True or (isinstance(x, dict) and x.get("result") == "PASS")) for x in results):
-                findings.append("one or more acceptance results are not PASS")
-            elif isinstance(results, dict) and any(v is not True and v != "PASS" for v in results.values()):
-                findings.append("one or more acceptance results are not PASS")
+            if not verify.get("verifier_id") or verify.get("verifier_id") == task["implementer_id"]:
+                findings.append("VERIFICATION verifier_id is missing or equals implementer_id")
+            if not verify.get("verifier_role") or not verify.get("verification_method"):
+                findings.append("VERIFICATION lacks verifier role or method")
             refs = verify.get("evidence_refs")
             if not isinstance(refs, list) or not refs:
-                warnings.append("independent verification evidence_refs missing")
-            executor = task["created_by"] if "created_by" in task.keys() else None
-            if executor and verifier == executor:
-                findings.append("verifier identity equals task creator; independence not established")
+                findings.append("VERIFICATION lacks evidence_refs")
+            results = verify.get("acceptance_results")
+            if not isinstance(results, list):
+                findings.append("VERIFICATION acceptance_results must be a list")
+            else:
+                passed = {
+                    item.get("criterion") for item in results
+                    if isinstance(item, dict) and item.get("result") == "PASS" and item.get("evidence_ref")
+                }
+                missing = [criterion for criterion in acceptance if criterion not in passed]
+                if missing:
+                    findings.append("acceptance criteria lack criterion-level PASS evidence: " + "; ".join(missing))
+
         if current in {"COMMITTED", "PERSISTED"}:
             commit = by_stage.get("COMMIT", {})
-            if not GIT_SHA_RE.fullmatch(str(commit.get("commit_sha", ""))):
+            if not GIT_SHA_RE.fullmatch(str(commit.get("commit_sha", "")).lower()):
                 findings.append("COMMIT receipt lacks valid 40-character commit SHA")
             if not str(commit.get("commit_url", "")).startswith("https://"):
                 findings.append("COMMIT receipt lacks canonical HTTPS URL")
+
         if current == "PERSISTED":
             persistence = by_stage.get("PERSISTENCE", {})
-            if persistence.get("readback_match") is not True:
-                findings.append("PERSISTENCE receipt does not establish readback_match=true")
-            expected = persistence.get("expected_sha256")
-            observed = persistence.get("readback_sha256")
-            if not SHA256_RE.fullmatch(str(expected or "")) or not SHA256_RE.fullmatch(str(observed or "")):
-                warnings.append("persistence lacks expected/read-back SHA-256 digests")
-            elif expected != observed:
-                findings.append("persistence expected/read-back digests differ")
+            expected, observed = persistence.get("expected_sha256"), persistence.get("observed_sha256")
+            if not _sha256(expected) or not _sha256(observed):
+                findings.append("PERSISTENCE receipt lacks valid expected/observed SHA-256 digests")
+            elif expected.lower() != observed.lower():
+                findings.append("PERSISTENCE expected/observed digests differ")
             if not persistence.get("readback_reference"):
                 findings.append("PERSISTENCE receipt lacks readback_reference")
 
         if findings:
-            verdict = "FAIL"
-        elif warnings or current != "PERSISTED":
-            verdict = "INDETERMINATE"
+            structural_status, verdict = "FAIL", "FAIL"
         else:
-            verdict = "PASS"
+            structural_status, verdict = "PASS", "INDETERMINATE"
+            warnings.append("Structural ledger checks passed; this local audit cannot independently rerun tests, authenticate verifier identity, or fetch the referenced remote object.")
         return {
-            "task_id": task_id,
-            "state": current,
-            "verdict": verdict,
+            "task_id": task_id, "state": current, "verdict": verdict,
+            "structural_status": structural_status,
             "acceptance_criteria_count": len(acceptance),
-            "event_count": len(events),
-            "receipt_count": len(receipts),
-            "findings": findings,
-            "warnings": warnings,
-            "limits": ["This audit validates ledger consistency and evidence completeness, not the truth of caller-supplied evidence or the actual external system state."],
+            "event_count": len(events), "receipt_count": len(receipts),
+            "findings": findings, "warnings": warnings,
+            "limits": ["PASS requires a separate independent verifier and a fresh remote read-back; this tool reports structural consistency only."],
         }
     finally:
         con.close()

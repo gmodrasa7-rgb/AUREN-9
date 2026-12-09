@@ -134,6 +134,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         con.close()
 
     metrics = aggregate([row["metrics"] for row in all_rows])
+    metrics["retrieval_errors"] = len(errors)
     metrics["latency_ms_median"] = round(statistics.median(latencies), 3)
     metrics["latency_ms_p95_nearest_rank"] = round(
         sorted(latencies)[max(0, math.ceil(0.95 * len(latencies)) - 1)], 3
@@ -146,7 +147,17 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "database_sha256": sha256_file(db_path),
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,
-        "by_category": {name: aggregate(rows) for name, rows in sorted(categories.items())},
+        "by_category": {
+            name: {
+                **aggregate([row["metrics"] for row in rows]),
+                "retrieval_errors": sum(row["error"] is not None for row in rows),
+            }
+            for name, rows in sorted(
+                ((name, [row for row in all_rows if row["category"] == name])
+                 for name in categories),
+                key=lambda item: item[0],
+            )
+        },
         "errors": errors,
         "cases": all_rows,
     }

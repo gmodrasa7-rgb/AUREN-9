@@ -13,7 +13,7 @@ This is a manual, user-authorized bridge. It does not create an always-on agent,
 
 1. Open the notebook: [AUREN_Colab_Drive_Bridge.ipynb](../notebooks/AUREN_Colab_Drive_Bridge.ipynb) in Google Colab while signed into the Google account that owns the intended Drive.
 2. Run the mount/clone cell and approve Google's Drive access prompt.
-3. Run the restore/init cell. If no committed snapshot exists, it creates a new schema-v5 database in the temporary Colab workspace. It does not overwrite an existing DB.
+3. Run the restore/init cell. If no committed snapshot exists, the notebook stops by default. It initializes a new schema-v5 database only if you explicitly set `INITIALIZE_NEW_DATABASE=True` after confirming there is no existing database to import. It does not overwrite an existing DB.
 4. Run AUREN commands in the work cell. Examples:
    - `!python /content/AUREN-9/tools/auren_kb.py check --db /content/auren-work/data/auren.sqlite`
    - `!python /content/AUREN-9/tools/auren_tasks.py list --db /content/auren-work/data/auren.sqlite` (if that subcommand exists in the checked-out CLI)

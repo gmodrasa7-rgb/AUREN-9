@@ -21,10 +21,11 @@ class DriveApiBridgeTests(unittest.TestCase):
                 bridge, "upload_file",
                 return_value={"id": "remote-file-id", "name": "snapshot.bin"}
             ), patch.object(
-                bridge, "download_bytes", return_value=b"snapshot-data"
+                bridge, "download_to_path",
+                return_value={"sha256": bridge.sha256_bytes(b"snapshot-data"), "size_bytes": len(b"snapshot-data")}
             ):
                 result = bridge.upload_and_verify(
-                    object(), path, "snapshot.bin", "parent-id"
+                    object(), path, "snapshot.bin", "parent-id", Path(tmp)
                 )
             self.assertEqual(
                 result["verification"],
@@ -40,11 +41,12 @@ class DriveApiBridgeTests(unittest.TestCase):
                 bridge, "upload_file",
                 return_value={"id": "remote-file-id", "name": "snapshot.bin"}
             ), patch.object(
-                bridge, "download_bytes", return_value=b"tampered"
+                bridge, "download_to_path",
+                return_value={"sha256": bridge.sha256_bytes(b"tampered"), "size_bytes": len(b"tampered")}
             ):
                 with self.assertRaisesRegex(RuntimeError, "hash mismatch"):
                     bridge.upload_and_verify(
-                        object(), path, "snapshot.bin", "parent-id"
+                        object(), path, "snapshot.bin", "parent-id", Path(tmp)
                     )
 
     def test_resumable_upload_uses_next_chunk_not_execute(self):
@@ -53,6 +55,8 @@ class DriveApiBridgeTests(unittest.TestCase):
         self.assertIn("resumable=True", source)
         self.assertIn("request.next_chunk()", source)
         self.assertIn("files().get_media(fileId=file_id).execute()", source)
+        self.assertIn("MediaIoBaseDownload", source)
+        self.assertIn("downloader.next_chunk(num_retries=5)", source)
         self.assertNotIn("request.execute()", source)
 
 

@@ -29,7 +29,7 @@ The bridge:
 
 1. Creates a consistent SQLite backup using the existing `auren_backup.py` wrapper.
 2. Uploads the database and manifest with Drive API resumable uploads.
-3. Downloads each uploaded object by its Drive file ID through the Drive API.
+3. Downloads each uploaded object by its Drive file ID through the Drive API, streaming large database files to disk in chunks rather than buffering the whole database in RAM.
 4. Compares local and remote SHA-256 hashes.
 5. Runs the SQLite backup verifier on the bytes downloaded from Drive.
 6. Uploads `COMMITTED.json` last and independently downloads and compares it.

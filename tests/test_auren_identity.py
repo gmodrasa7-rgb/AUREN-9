@@ -7,11 +7,11 @@ from tools import auren_identity, auren_kb
 
 class LocalPrincipalTests(unittest.TestCase):
     def test_posix_principal_uses_process_uid_and_gid(self):
-        if os.name != "posix" or not hasattr(os, "getuid"):
+        if os.name != "posix" or not hasattr(os, "geteuid"):
             self.skipTest("POSIX UID/GID identity")
         self.assertEqual(
             auren_identity.local_principal_id(),
-            f"posix:uid:{os.getuid()}:gid:{os.getgid()}",
+            f"posix:euid:{os.geteuid()}:egid:{os.getegid()}",
         )
 
     def test_kb_write_guard_passes_os_principal_not_fixed_label(self):

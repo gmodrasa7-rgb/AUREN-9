@@ -3,9 +3,9 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v3: sources, claims, evidence, five memory classes, task state, evaluations, ingestion runs, candidate queue, and adjudication ledger.
-- Local Python CLI: manual source/claim/evidence entry, FTS5 search, integrity checks, source discovery review, and rule-based claim-evidence adjudication.
-- Bounded metadata discovery from OpenAlex and Crossref; new records remain PENDING.
+- SQLite schema v4: provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
+- Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
+- Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests and Python compilation.
 
 ## Not implemented
@@ -13,18 +13,20 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Scheduled recurring discovery.
 - Automatic GPT/LLM claim extraction or semantic/NLI verification.
 - MCP integration or automatic ChatGPT memory synchronization.
-- Autonomous promotion of research claims.
+- Always-running autonomous agent or automatic repair of external systems.
 
 ## Quick start
 ```bash
 python tools/auren_kb.py init
+python tools/auren_tasks.py init
+python tools/auren_tasks.py create --objective "Example research task" --idempotency-key "example-001" --repo "owner/repo" --base-ref main --acceptance-json '["criterion 1"]'
 python tools/auren_discovery.py discover --query "agent memory" --provider all --limit 10
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
-python tools/auren_kb.py adjudicate --claim CLAIM_ID
-python tools/auren_kb.py adjudications --state PROPOSED
 python -m unittest discover -s tests -v
 ```
+
+For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, non-independent verification, malformed commit SHAs, and failed persistence read-backs. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md).
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 
@@ -34,4 +36,4 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
-Execution and evidence lifecycle rules are defined in [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md). This contract distinguishes investigation, implementation, testing, independent verification, commit, and persistence; each stage requires its own evidence.\n\nSee [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).

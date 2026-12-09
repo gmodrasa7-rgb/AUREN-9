@@ -15,6 +15,14 @@ class ColabDriveBridgeTests(unittest.TestCase):
   if ok: self.assertEqual(p.returncode,0,p.stderr)
   else: self.assertNotEqual(p.returncode,0)
   return p
+ def test_colab_notebook_is_valid_and_uses_private_drive_path(self):
+  notebook=json.loads((ROOT/'notebooks'/'AUREN_Colab_Drive_Bridge.ipynb').read_text(encoding='utf-8'))
+  self.assertEqual(notebook['nbformat'],4)
+  source=''.join(''.join(c.get('source',[])) for c in notebook['cells'])
+  self.assertIn('drive.mount',source)
+  self.assertIn('colab_drive_bridge.py',source)
+  self.assertIn('/content/drive/MyDrive/AUREN-9',source)
+  self.assertIn('/content/auren-work/data/auren.sqlite',source)
  def test_backup_restore_round_trip(self):
   result=json.loads(self.run_bridge("backup","--db",self.db,"--drive-root",self.drive).stdout)
   self.assertEqual(result["status"],"BACKUP_READBACK_VERIFIED")

@@ -28,7 +28,7 @@ Requires Python 3.10+ and SQLite with FTS5; no third-party Python packages.
 The SQLite file is local to the machine running the CLI. GitHub stores source code and schema, not a live synchronized database. Discovery is metadata-only. Adjudication is transparent evidence-count triage, not truth scoring or scientific quality review. Claim status is never automatically changed by adjudication. Korean FTS5 retrieval requires separate benchmarking.
 
 
-## Execution ledger schema v4
+## Execution ledger schema v4-v5
 
 The additive v4 tables `execution_tasks`, `execution_events`, and `execution_receipts` implement a separate evidence-gated task lifecycle. The legacy `tasks` table is unchanged.
 

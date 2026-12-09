@@ -1,6 +1,6 @@
 # IVS-0R Independent Verification Standard v1.0
 
-**Status:** IMPLEMENTED_IN_BRANCH / CI_REVALIDATION_PENDING  
+**Status:** MERGED_MAIN / CI_PASS  
 **Scope:** AUREN-9 execution ledger, research claims, repository changes, and tool-mediated actions.
 
 ## 1. Decision rule

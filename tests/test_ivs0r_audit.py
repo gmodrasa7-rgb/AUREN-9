@@ -28,6 +28,12 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['structural_status'],'PASS')
   self.assertEqual(result['verdict'],'INDETERMINATE')
   self.assertEqual(result['findings'],[])
+ def test_blocked_task_resume_record_is_audited(self):
+  self.advance('BLOCKED',{'blocker':'missing dependency'})
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['structural_status'],'PASS')
+  self.assertEqual(result['verdict'],'INDETERMINATE')
+  self.assertEqual(result['findings'],[])
  def test_receipt_tampering_is_detected(self):
   self.complete()
   con=sqlite3.connect(self.db)

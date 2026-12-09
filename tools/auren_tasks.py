@@ -169,12 +169,22 @@ def transition(a):
         old = row["state"]
         if target not in TRANSITIONS[old]:
             raise ValueError(f"invalid transition: {old} -> {target}")
+        if old == "BLOCKED":
+            block = con.execute("SELECT resume_state FROM execution_task_blocks WHERE task_id=?", (a.task,)).fetchone()
+            if not block:
+                raise ValueError("blocked task has no recorded resume state")
+            if target != block["resume_state"]:
+                raise ValueError(f"blocked task may resume only to {block['resume_state']}, not {target}")
         if target == "BLOCKED" and not payload.get("blocker"):
             raise ValueError("BLOCKED requires evidence-json.blocker")
         if target == "FAILED" and not payload.get("failure"):
             raise ValueError("FAILED requires evidence-json.failure")
         if target == "CANCELLED" and not payload.get("reason"):
             raise ValueError("CANCELLED requires evidence-json.reason")
+        if target == "BLOCKED":
+            payload["resume_state"] = old
+            con.execute("INSERT INTO execution_task_blocks(task_id,resume_state,blocker,created_at) VALUES(?,?,?,?)",
+                        (a.task, old, payload["blocker"], now()))
         evidence = gate(con, a.task, target, payload if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"} else None)
         event_payload = payload
         if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"}:
@@ -187,6 +197,8 @@ def transition(a):
             event_payload = {"evidence": evidence, "receipt_id": receipt_id, "receipt_sha256": receipt_hash}
         add_event(con, a.task, old, target, "STATE_TRANSITION", event_payload)
         con.execute("UPDATE execution_tasks SET state=?,updated_at=?,last_error=? WHERE task_id=?", (target, now(), payload.get("failure") or payload.get("blocker") or "", a.task))
+        if old == "BLOCKED":
+            con.execute("DELETE FROM execution_task_blocks WHERE task_id=?", (a.task,))
     return {"task_id": a.task, "from": old, "to": target, "status": "TRANSITIONED"}
 
 def show_task(a):

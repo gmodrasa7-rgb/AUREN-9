@@ -53,6 +53,8 @@ class DriveApiBridgeTests(unittest.TestCase):
         self.assertIn("resumable=True", source)
         self.assertIn("request.next_chunk()", source)
         self.assertIn("files().get_media(fileId=file_id).execute()", source)
+        self.assertIn("MediaIoBaseDownload", source)
+        self.assertIn("downloader.next_chunk(num_retries=5)", source)
         self.assertNotIn("request.execute()", source)
 
 

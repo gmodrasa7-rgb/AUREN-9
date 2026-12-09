@@ -34,4 +34,4 @@ Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are r
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+Execution and evidence lifecycle rules are defined in [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md). This contract distinguishes investigation, implementation, testing, independent verification, commit, and persistence; each stage requires its own evidence.\n\nSee [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).

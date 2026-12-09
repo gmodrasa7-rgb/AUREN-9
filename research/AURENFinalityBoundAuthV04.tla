@@ -263,6 +263,7 @@ CancelPending ==
        dbEpoch, checkpoint, blocked>>
 
 PersistDB ==
+  /\ ~blocked
   /\ dbEpoch = 0
   /\ dbEpoch' = 1
   /\ UNCHANGED <<localEpoch, sinkEpoch, revoked, approved, approvedEpoch,
@@ -273,6 +274,7 @@ PersistDB ==
        remoteClosure, closureEffectCount, checkpoint, blocked>>
 
 Checkpoint ==
+  /\ ~blocked
   /\ dbEpoch > checkpoint
   /\ checkpoint' = dbEpoch
   /\ UNCHANGED <<localEpoch, sinkEpoch, revoked, approved, approvedEpoch,

@@ -44,7 +44,7 @@ jobs:
           jar="$RUNNER_TEMP/tla2tools.jar"
           curl --fail --location --retry 3 --output "$jar" \
             https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-          printf '%s  %s\\n' "$TLA2TOOLS_SHA256" "$jar" | sha256sum --check --strict
+          echo "$TLA2TOOLS_SHA256  $jar" | sha256sum --check --strict
           java -version
       - name: Parse TLA+ specification with SANY
         run: |

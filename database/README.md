@@ -26,3 +26,35 @@ Requires Python 3.10+ and SQLite with FTS5; no third-party Python packages.
 
 ## Limits
 The SQLite file is local to the machine running the CLI. GitHub stores source code and schema, not a live synchronized database. Discovery is metadata-only. Adjudication is transparent evidence-count triage, not truth scoring or scientific quality review. Claim status is never automatically changed by adjudication. Korean FTS5 retrieval requires separate benchmarking.
+
+
+## Execution ledger schema v4
+
+The additive v4 tables `execution_tasks`, `execution_events`, and `execution_receipts` implement a separate evidence-gated task lifecycle. The legacy `tasks` table is unchanged.
+
+Initialize or upgrade a local database:
+
+```bash
+python tools/auren_tasks.py init --db data/auren.sqlite
+```
+
+Create a task with a stable idempotency key, implementer identity, and explicit acceptance criteria:
+
+```bash
+python tools/auren_tasks.py create \\
+  --db data/auren.sqlite \\
+  --objective "Example task" \\
+  --implementer-id "implementer-agent-1" \\
+  --idempotency-key "example-task-v1" \\
+  --acceptance-json '["criterion 1"]'
+```
+
+Each evidence-gated state transition writes an immutable receipt with a SHA-256 digest in the same SQLite transaction as its event and state update. The database trigger enforces allowed state transitions and requires a matching append-only transition event. The CLI additionally validates required evidence, verifier/implementer ID separation, criterion-level PASS records, commit SHA format, and matching expected/observed persistence digests.
+
+Run the independent structural audit:
+
+```bash
+python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID
+```
+
+The audit returns `FAIL` for inconsistent or tampered ledger data. A structurally valid ledger returns `INDETERMINATE` until an external verifier authenticates the verifier, reruns the required checks, and obtains a fresh remote read-back. It does not self-certify scientific truth.

@@ -150,8 +150,8 @@ def transition(a):
         if target == "CANCELLED" and not payload.get("reason"):
             raise ValueError("CANCELLED requires evidence-json.reason")
         gate(con, a.task, target, payload if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"} else None)
-        con.execute("UPDATE execution_tasks SET state=?,updated_at=?,last_error=? WHERE task_id=?", (target, now(), payload.get("failure") or payload.get("blocker") or "", a.task))
         add_event(con, a.task, old, target, "STATE_TRANSITION", payload)
+        con.execute("UPDATE execution_tasks SET state=?,updated_at=?,last_error=? WHERE task_id=?", (target, now(), payload.get("failure") or payload.get("blocker") or "", a.task))
     return {"task_id": a.task, "from": old, "to": target, "status": "TRANSITIONED"}
 
 def show_task(a):

@@ -73,8 +73,8 @@ def _windows_token_sid() -> str:
 
 def local_principal_id() -> str:
     """Return the current process' OS account identifier; fail closed if unknown."""
-    if os.name == "posix" and hasattr(os, "getuid"):
-        return f"posix:uid:{os.getuid()}:gid:{os.getgid()}"
+    if os.name == "posix" and hasattr(os, "geteuid"):
+        return f"posix:euid:{os.geteuid()}:egid:{os.getegid()}"
     if os.name == "nt":
         return _windows_token_sid()
     raise RuntimeError("AUREN cannot establish a local OS principal on this platform")

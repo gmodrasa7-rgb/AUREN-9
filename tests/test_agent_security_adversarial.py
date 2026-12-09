@@ -93,7 +93,7 @@ class UntrustedContentAuthorizationTests(unittest.TestCase):
             authorize_action(
                 self.db,
                 actor_id="agent-1",
-                action="kb.claim.write",
+                action="external.publish",
                 resource="canonical-claims",
                 parameters={"claim": "unverified"},
                 now="2026-12-09T00:00:00Z",

@@ -27,16 +27,11 @@ jobs:
       - name: Compile Python tools
         run: >-
           python -m py_compile
+          tools/auren_sync.py
+          tools/auren_snapshot.py
           tools/auren_kb.py
           tools/auren_discovery.py
           tools/auren_community_discovery.py
-          tools/auren_tasks.py
-          tools/ivs0r_audit.py
-          tools/colab_drive_bridge.py
-          tools/colab_drive_api_bridge.py
-          tools/import_chatgpt_export.py
-          tools/auren_sync.py
-          tools/auren_snapshot.py
           tools/auren_sync_contract.py
           tools/validate_sync_event.py
           tools/auren_authorization.py

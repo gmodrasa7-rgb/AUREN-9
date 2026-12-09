@@ -40,5 +40,6 @@ class ExecutionTaskTests(unittest.TestCase):
  def test_append_only_events_and_receipts(self):
   t=self.create(); c=sqlite3.connect(self.db)
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))
+  with self.assertRaises(sqlite3.IntegrityError): c.execute("UPDATE execution_tasks SET state='TESTED' WHERE task_id=?",(t,))
   c.close()
 if __name__=='__main__': unittest.main()

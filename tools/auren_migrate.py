@@ -64,6 +64,8 @@ def migrate_database(database: str | Path, backup: str | Path, *,
         raise FileNotFoundError("schema source file missing")
     if approval_db is None or not approval_token:
         raise PermissionError("DENY: db.migrate requires --auth-db and a one-use approval token")
+    if Path(approval_db).resolve() in {db, bak}:
+        raise ValueError("approval ledger must be separate from both database and backup paths")
 
     source = sqlite3.connect(f"file:{db.as_posix()}?mode=rw", uri=True)
     backup_conn = None

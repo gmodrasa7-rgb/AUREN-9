@@ -102,5 +102,13 @@ class MigrationTests(unittest.TestCase):
             migrate_database(self.db,backup,approval_db=self.db,approval_token="unused")
         self.assertFalse(backup.exists())
 
+    def test_missing_approval_ledger_is_not_created_implicitly(self):
+        backup=self.root/"missing-ledger-backup.sqlite"
+        auth=self.root/"missing-ledger.sqlite"
+        with self.assertRaisesRegex(FileNotFoundError,"does not exist"):
+            migrate_database(self.db,backup,approval_db=auth,approval_token="unused")
+        self.assertFalse(auth.exists())
+        self.assertFalse(backup.exists())
+
 if __name__=="__main__":
     unittest.main()

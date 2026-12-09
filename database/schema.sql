@@ -122,7 +122,14 @@ CREATE TABLE IF NOT EXISTS execution_events (
  UNIQUE(task_id,sequence)
 );
 CREATE INDEX IF NOT EXISTS idx_execution_events_task ON execution_events(task_id,sequence);
-CREATE TRIGGER IF NOT EXISTS execution_tasks_state_guard
+CREATE TABLE IF NOT EXISTS execution_task_blocks (
+ task_id TEXT PRIMARY KEY REFERENCES execution_tasks(task_id),
+ resume_state TEXT NOT NULL CHECK(resume_state IN ('PROPOSED','INVESTIGATED','DESIGNED','IMPLEMENTED','TESTED','VERIFIED','COMMITTED')),
+ blocker TEXT NOT NULL,
+ created_at TEXT NOT NULL
+);
+DROP TRIGGER IF EXISTS execution_tasks_state_guard;
+CREATE TRIGGER execution_tasks_state_guard
 BEFORE UPDATE OF state ON execution_tasks
 WHEN NEW.state <> OLD.state
 BEGIN
@@ -134,7 +141,7 @@ BEGIN
    (OLD.state='TESTED' AND NEW.state IN ('VERIFIED','IMPLEMENTED','BLOCKED','FAILED')) OR
    (OLD.state='VERIFIED' AND NEW.state IN ('COMMITTED','BLOCKED','FAILED')) OR
    (OLD.state='COMMITTED' AND NEW.state IN ('PERSISTED','BLOCKED')) OR
-   (OLD.state='BLOCKED' AND NEW.state IN ('PROPOSED','INVESTIGATED','DESIGNED','IMPLEMENTED','TESTED','VERIFIED','COMMITTED','CANCELLED'))
+   (OLD.state='BLOCKED' AND NEW.state=(SELECT resume_state FROM execution_task_blocks WHERE task_id=OLD.task_id))
  ) THEN RAISE(ABORT,'invalid execution task state transition') END;
  SELECT CASE WHEN NOT EXISTS (
    SELECT 1 FROM execution_events
@@ -157,3 +164,5 @@ CREATE INDEX IF NOT EXISTS idx_execution_receipts_task ON execution_receipts(tas
 CREATE TRIGGER IF NOT EXISTS execution_receipts_no_update BEFORE UPDATE ON execution_receipts BEGIN SELECT RAISE(ABORT,'execution_receipts is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS execution_receipts_no_delete BEFORE DELETE ON execution_receipts BEGIN SELECT RAISE(ABORT,'execution_receipts is append-only'); END;
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add idempotent execution tasks, append-only state events and SHA-256 evidence receipts; preserve legacy tasks table');
+
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(5,'Persist exact resume stage for blocked tasks and enforce it in the database transition trigger');

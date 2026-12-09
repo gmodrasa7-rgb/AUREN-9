@@ -3,7 +3,7 @@
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
 ## Implemented
-- SQLite schema v4: provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
+- SQLite schema v5 (v3 knowledge base + v4/v5 execution ledger): provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
 - Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests and Python compilation.

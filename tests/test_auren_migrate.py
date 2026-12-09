@@ -93,5 +93,11 @@ class MigrationTests(unittest.TestCase):
         self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_outbox'").fetchone())
         con.close()
 
+    def test_approval_ledger_cannot_be_migration_target(self):
+        backup=self.root/"target.sqlite"
+        with self.assertRaisesRegex(ValueError,"approval ledger must be separate"):
+            migrate_database(self.db,backup,approval_db=self.db,approval_token="unused")
+        self.assertFalse(backup.exists())
+
 if __name__=="__main__":
     unittest.main()

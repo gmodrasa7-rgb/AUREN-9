@@ -108,14 +108,13 @@ def upload_file(service, local_path: Path, name: str, parent_id: str):
         from googleapiclient.http import MediaFileUpload
     except ImportError as exc:
         raise RuntimeError("google-api-python-client is required for resumable uploads") from exc
-    media = MediaFileUpload(
-        str(local_path), mimetype="application/octet-stream",
-        chunksize=8 * 1024 * 1024, resumable=True
-    )
-    # Resumable uploads are advanced with next_chunk(); execute() is not the
-    # resumable-transfer loop. Recreate the session after retryable failures.
+    # Recreate both media reader and resumable session after retryable failures.
     last_error = None
     for attempt in range(5):
+        media = MediaFileUpload(
+            str(local_path), mimetype="application/octet-stream",
+            chunksize=8 * 1024 * 1024, resumable=True
+        )
         request = service.files().create(
             body={"name": name, "parents": [parent_id]},
             media_body=media, fields="id,name,size,md5Checksum"

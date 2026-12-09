@@ -307,7 +307,11 @@ DetectRollback ==
        responseLost, controllerReceipt, witnessRecord, verified,
        remoteClosure, closureEffectCount, dbEpoch, checkpoint>>
 
+Halt ==
+  UNCHANGED vars
+
 Next ==
+  \/ Halt
   \/ Approve
   \/ Revoke
   \/ ClaimWorkerFence

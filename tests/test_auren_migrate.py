@@ -50,4 +50,5 @@ class MigrationTests(unittest.TestCase):
         con=sqlite3.connect(self.db)
         self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sync_outbox'").fetchone())
         con.close()
-\nif __name__=="__main__": unittest.main()
+
+if __name__=="__main__": unittest.main()

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import sqlite3
@@ -28,7 +29,7 @@ def percentile(values: list[float], p: float) -> float:
     ordered = sorted(values)
     if not ordered:
         return 0.0
-    index = max(0, min(len(ordered) - 1, int((len(ordered) - 1) * p + 0.5)))
+    index = max(0, min(len(ordered) - 1, math.ceil(p * len(ordered)) - 1))
     return ordered[index]
 
 
@@ -167,7 +168,9 @@ def main() -> int:
             },
             "ingest": {
                 "elapsed_seconds": round(ingest_seconds, 6),
-                "records_per_second": round(args.records / ingest_seconds, 2),
+                "claim_evidence_source_sets_per_second": round(args.records / ingest_seconds, 2),
+                "database_rows_per_second": round((args.records * 3) / ingest_seconds, 2),
+                "fts_index_rows": sqlite3.connect(db).execute("SELECT COUNT(*) FROM research_fts").fetchone()[0],
                 "integrity_check": integrity,
             },
             "fts5_direct": bench_fts(db, args.repeats),
@@ -176,6 +179,7 @@ def main() -> int:
             "limits": [
                 "Synthetic English-token corpus; does not measure Korean morphology or semantic retrieval.",
                 "Single-run CI timings are directional; compare repeated runs on the same runner class.",
+                "FTS5 direct query is warmed once before timed samples; p95 uses nearest-rank percentile.",
                 "No autonomous research, external-provider latency, Drive sync, concurrency, or LLM quality is measured.",
                 "No pass/fail performance threshold is set before a stable baseline exists.",
             ],

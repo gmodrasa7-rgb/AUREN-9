@@ -282,5 +282,24 @@ class AuthenticatedTransportTests(unittest.TestCase):
         self.assertEqual(self.applied, [])
 
 
+    def test_missing_sender_target_acl_fails_closed(self):
+        event = make_event(event_id="evt-missing-acl", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="missing-acl", aggregate_version=1,
+                           payload={"value": "must not apply"})
+        event.update({"target_id": "device-b", "lease_token": "lease-missing-acl"})
+        body = json.dumps(event, sort_keys=True, separators=(",", ":")).encode()
+        headers = sign_request(method="POST", path="/sync/events", body=body,
+                               key_id="device-a", secret=self.secret, timestamp=1000,
+                               nonce="missingtargetacl01")
+        with self.assertRaisesRegex(AuthenticationError, "not authorized"):
+            receive_signed_event(
+                self.receiver, method="POST", path="/sync/events", headers=headers,
+                body=body, keyring=self.keyring, authorized_targets={},
+                consumer_id="device-b", apply=self.apply, now=1000,
+            )
+        self.assertEqual(self.applied, [])
+
+
 if __name__ == "__main__":
     unittest.main()

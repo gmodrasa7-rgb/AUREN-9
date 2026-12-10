@@ -32,8 +32,14 @@ def open_readonly(path):
 
 
 def inspect_database(path):
-    # Validate the AUREN migration ledger before trusting or restoring a file.
-    schema_history = preflight_schema_history(path)
+    # Backups are also useful for legacy SQLite files. Preserve their explicit
+    # unversioned status, but reject a present, conflicting AUREN ledger.
+    try:
+        schema_history = preflight_schema_history(path)
+    except SystemExit as exc:
+        if "SCHEMA_HISTORY_UNKNOWN" not in str(exc):
+            raise
+        schema_history = {"status": "UNVERSIONED", "versions": []}
     con = open_readonly(path)
     try:
         integrity_rows = [row[0] for row in con.execute("PRAGMA integrity_check")]

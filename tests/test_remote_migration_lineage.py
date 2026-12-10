@@ -88,8 +88,8 @@ def fake_github_api(data, *, changed_head_pr=None, changed_base_pr=None,
 class RemoteMigrationLineageTests(unittest.TestCase):
     def verify(self, opener=None, **kwargs):
         return verify_registry(
-            REGISTRY,
             REGISTRY["baseline"]["repository"],
+            REGISTRY,
             "test-token",
             opener or fake_github_api(REGISTRY, **kwargs),
         )
@@ -128,7 +128,7 @@ class RemoteMigrationLineageTests(unittest.TestCase):
         def forbidden(*args, **kwargs):
             raise AssertionError("API must not be called without a token")
         result = verify_registry(
-            REGISTRY, REGISTRY["baseline"]["repository"], "", forbidden,
+            REGISTRY["baseline"]["repository"], REGISTRY, "", forbidden,
         )
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(result["error"], "GITHUB_TOKEN_MISSING")

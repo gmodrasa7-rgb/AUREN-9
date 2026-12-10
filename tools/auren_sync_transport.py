@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from .auren_sync import canonical_json, get_receipt, receive_event
+from .auren_sync import (\n    acknowledge_target, canonical_json, claim_target_batch, defer_target_event,\n    get_receipt, receive_event,\n)
 
 _HEADER_PREFIX = "X-AUREN-"
 _MAX_BODY = 2 * 1024 * 1024
@@ -164,6 +164,10 @@ def receive_signed_event(conn: sqlite3.Connection, *, method: str, path: str,
         event = json.loads(body.decode("utf-8"))
         if not isinstance(event, dict):
             raise ValueError("event must be a JSON object")
+        if event.get("target_id") != consumer_id:
+            raise ValueError("event target_id does not match authenticated receiver")
+        if method.upper() != "POST" or urllib.parse.urlsplit(path).path != "/sync/events":
+            raise ValueError("unsupported sync method or endpoint")
         result = receive_event(conn, event, consumer_id=consumer_id, apply=apply)
         response: dict[str, Any] = {"result": result}
         if result.get("status") in {"ACCEPTED", "DUPLICATE"}:
@@ -248,3 +252,70 @@ def send_event(url: str, event: dict[str, Any], *, key_id: str,
                 or receipt.get("outcome") != "APPLIED"):
             raise AuthenticationError("receiver receipt does not match claimed event")
     return {"http_status": status, **payload}
+
+
+def dispatch_remote_once(
+    source_conn: sqlite3.Connection, *, target_id: str, url: str,
+    key_id: str, secret: bytes, limit: int = 20, lease_seconds: int = 60,
+    max_attempts: int = 8, timeout: float = 15.0,
+    now: str | None = None,
+) -> list[dict[str, str]]:
+    """Deliver one bounded remote batch; ACK only authenticated matching receipts."""
+    if not target_id or not url or not key_id:
+        raise ValueError("target_id, URL and key_id are required")
+    if type(limit) is not int or limit < 1 or type(lease_seconds) is not int or lease_seconds < 1:
+        raise ValueError("limit and lease_seconds must be positive integers")
+    if type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError("max_attempts must be a positive integer")
+    claimed = claim_target_batch(
+        source_conn, target_id=target_id, limit=limit,
+        lease_seconds=lease_seconds, now=now,
+    )
+    outcomes: list[dict[str, str]] = []
+    for item in claimed:
+        event_id = item["event_id"]
+        try:
+            result = send_event(url, item, key_id=key_id, secret=secret, timeout=timeout)
+            receiver_result = result.get("result", {})
+            if (result.get("http_status") == 200
+                    and receiver_result.get("status") in {"ACCEPTED", "DUPLICATE"}
+                    and isinstance(result.get("receipt"), dict)):
+                acknowledge_target(source_conn, receipt=result["receipt"], now=now)
+                outcomes.append({"event_id": event_id, "target_id": target_id,
+                                 "status": "ACKNOWLEDGED",
+                                 "receiver_status": str(receiver_result["status"])})
+                continue
+            code = int(result.get("http_status", 0))
+            budget = 1 if 400 <= code < 500 and code not in {408, 425, 429} else max_attempts
+            state = defer_target_event(
+                source_conn, event_id=event_id, target_id=target_id,
+                lease_token=item["lease_token"],
+                error=f"receiver HTTP {code}: {receiver_result.get('status', 'REJECTED')}",
+                max_attempts=budget, now=now,
+            )
+            outcomes.append({"event_id": event_id, "target_id": target_id,
+                             "status": state, "receiver_status": f"HTTP_{code}"})
+        except AuthenticationError as exc:
+            state = defer_target_event(
+                source_conn, event_id=event_id, target_id=target_id,
+                lease_token=item["lease_token"], error=f"authentication failure: {exc}",
+                max_attempts=1, now=now,
+            )
+            outcomes.append({"event_id": event_id, "target_id": target_id,
+                             "status": state, "receiver_status": "AUTHENTICATION_ERROR"})
+        except Exception as exc:
+            try:
+                state = defer_target_event(
+                    source_conn, event_id=event_id, target_id=target_id,
+                    lease_token=item["lease_token"],
+                    error=f"{type(exc).__name__}: {exc}"[:2000],
+                    max_attempts=max_attempts, now=now,
+                )
+                outcomes.append({"event_id": event_id, "target_id": target_id,
+                                 "status": state, "receiver_status": "TRANSPORT_ERROR"})
+            except Exception as defer_exc:
+                outcomes.append({"event_id": event_id, "target_id": target_id,
+                                 "status": "LEASE_LOST_OR_DEFER_FAILED",
+                                 "receiver_status": type(exc).__name__,
+                                 "error_type": type(defer_exc).__name__})
+    return outcomes

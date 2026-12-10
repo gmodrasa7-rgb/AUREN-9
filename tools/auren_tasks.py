@@ -86,7 +86,7 @@ def create_task(a):
             add_event(con, task_id, None, "PROPOSED", "TASK_CREATED", request)
             enqueue_domain_event(con, event_type="TASK_UPSERT", aggregate_type="execution_task",
                                  aggregate_id=task_id,
-                                 payload={"task_id": task_id, "state": "PROPOSED", **request})
+                                 payload={"task_id": task_id, "state": "PROPOSED", "request_sha256": request_hash})
             result = {"task_id": task_id, "status": "CREATED", "idempotent_replay": False}
     return result
 
@@ -107,7 +107,8 @@ def add_receipt(a):
         add_event(con, a.task, task["state"], task["state"], "RECEIPT_RECORDED", receipt_event)
         enqueue_domain_event(con, event_type="TASK_RECEIPT_RECORDED", aggregate_type="execution_task",
                              aggregate_id=a.task,
-                             payload={"task_id": a.task, "state": task["state"], **receipt_event})
+                             payload={"task_id": a.task, "state": task["state"], "receipt_id": rid,
+                                      "stage": a.stage.upper(), "receipt_sha256": digest_text(raw)})
     return {"receipt_id": rid, "task_id": a.task, "stage": a.stage.upper(), "payload_sha256": digest_text(raw)}
 
 def latest_receipt(con, task_id, stage):
@@ -212,7 +213,7 @@ def transition(a):
         enqueue_domain_event(con, event_type="TASK_STATE_CHANGED", aggregate_type="execution_task",
                              aggregate_id=a.task,
                              payload={"task_id": a.task, "from_state": old, "to_state": target,
-                                      "action_payload": event_payload})
+                                      "action_payload_sha256": digest_text(canonical_json(event_payload))})
         if old == "BLOCKED":
             con.execute("DELETE FROM execution_task_blocks WHERE task_id=?", (a.task,))
     return {"task_id": a.task, "from": old, "to": target, "status": "TRANSITIONED"}

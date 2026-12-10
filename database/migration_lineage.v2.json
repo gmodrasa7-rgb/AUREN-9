@@ -1,0 +1,200 @@
+{
+  "registry_id": "AUREN9-MIGRATION-LINEAGE-INVENTORY-v2",
+  "registry_version": 2,
+  "status": "EVIDENCE_INVENTORY_NOT_MIGRATION_PLAN",
+  "generated_at": "2026-12-11",
+  "baseline": {
+    "repository": "gmodrasa7-rgb/AUREN-9",
+    "branch": "main",
+    "commit": "d4d025110bb73e8a2760ff80fadf3dbaccfbb7f0",
+    "schema_file": "database/schema.sql",
+    "schema_git_blob_sha1": "42d3272a26b3b23b0641e0153fad201cca13143e",
+    "schema_version": 5,
+    "migrations": [
+      {
+        "version": 1,
+        "description": "Initial AUREN schema: provenance, claims, evidence, memory, task state, evaluation and FTS5"
+      },
+      {
+        "version": 2,
+        "description": "Add bounded source discovery candidates and ingestion run audit records"
+      },
+      {
+        "version": 3,
+        "description": "Add auditable claim-evidence adjudication proposals; no automatic truth promotion"
+      },
+      {
+        "version": 4,
+        "description": "Add idempotent execution tasks, append-only state events and SHA-256 evidence receipts; preserve legacy tasks table"
+      },
+      {
+        "version": 5,
+        "description": "Persist exact resume stage for blocked tasks and enforce it in the database transition trigger"
+      }
+    ]
+  },
+  "policy": {
+    "version_number_is_not_global_migration_identity": true,
+    "canonical_version_assignment_for_unresolved_sources": false,
+    "require_rebase_and_semantic_review_before_canonical_assignment": true,
+    "do_not_rewrite_applied_history": true,
+    "no_automatic_migration_execution": true,
+    "production_migration_authorized": false,
+    "require_recorded_source_commit_and_blob_identity": true
+  },
+  "candidates": [
+    {
+      "source_pr": 9,
+      "head": "e76c66ec2390be168e9681342cc6e1821805648a",
+      "branch": "validation/outbox-v10-ack-receipt-audit-20261117",
+      "base": "620af350d18fb4d3b9c56804882759644bc138a2",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "cb1dc84754fc71843270609ed82f674d362149b2",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "feature": "Adaptive research sessions, query/result history, citation graph, failure resolution, evidence and adjudication snapshots, sync receipts",
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 16,
+      "head": "609a20ca071391981176ff0530445b52e809d3ec",
+      "branch": "ivs0r/auto-audit-provenance-20261118-1701",
+      "base": "620af350d18fb4d3b9c56804882759644bc138a2",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "c592241c201b00b62334738bef5abfd24d01d2e8",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Metadata-only mutation audit triggers",
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 35,
+      "head": "983ce451c8b2f29f7054eee98a32c21fb60b9cdf",
+      "branch": "feat/ag-candidate-review-promotion-v0.1-20261120",
+      "base": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "d6b5647be845c163055d00c9d36e32a8ab07cc30",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Human-reviewed candidate-to-source promotion and revision tracking",
+      "equivalent_source_prs": [
+        38,
+        43
+      ],
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 38,
+      "head": "9de02503d9a5aa5d82890a560e2c525df97d207e",
+      "branch": "integration/ag-community-learning-stack-v0.2-20261120",
+      "base": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "d6b5647be845c163055d00c9d36e32a8ab07cc30",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Same candidate-promotion schema content as PR #35/#43; integration wrapper differs",
+      "equivalent_source_prs": [
+        35,
+        43
+      ],
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 43,
+      "head": "157ce4d3ee50f8c78b4a2fadb002476527f15ecc",
+      "branch": "integration/auren-verified-consolidation-20261121",
+      "base": "30f062ab74d52fdd7c0807b7f9e4a63083fd79cd",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "d6b5647be845c163055d00c9d36e32a8ab07cc30",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Consolidated candidate-promotion schema; identical schema blob to PR #35/#38",
+      "equivalent_source_prs": [
+        35,
+        38
+      ],
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 49,
+      "head": "81d8c4ba0d76fa3c37c9c14ef3eebdb7364ecf8b",
+      "branch": "feat/ag-evolve-p0-experience-loop",
+      "base": "51e8eeab788b79ce5ec4f18391ca0b5fb50eda2f",
+      "path": "database/schema.sql",
+      "git_blob_sha1": "632292fa34bbd4b3292f4477d866e8c9381c4327",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Experience-to-strategy learning and searchable evolution records",
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 52,
+      "head": "be203995b6069055d86c158020a8086b4c5109e4",
+      "branch": "feat/life-os-schema-v4",
+      "base": "51e8eeab788b79ce5ec4f18391ca0b5fb50eda2f",
+      "path": "migrations/004_life_os_v1.sql",
+      "git_blob_sha1": "920c8a4c1f5e5c974b2ee50148301db6015e6e2e",
+      "namespace": "schema_migrations",
+      "original_versions": [
+        4
+      ],
+      "feature": "Additive LIFE OS events, finance, family, schedule and approvals schema",
+      "status": "STALE_BASE_UNRECONCILED",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    },
+    {
+      "source_pr": 66,
+      "head": "4c94ea39a1f11ba6d39ef2d96dfc03ebb3d9fe3c",
+      "branch": "fix/sync-claim-atomic-v2-20261208",
+      "base": "7b3ffc08c76c626629ef1056108fc763d398afef",
+      "path": "database/sync_schema.sql",
+      "git_blob_sha1": "c00e54a6e1daf2cc3ddd3d007233326453ede03b",
+      "namespace": "sync_schema_migrations",
+      "original_versions": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "feature": "Isolated sync outbox/inbox/receipt schema; separate migration namespace, not core schema v4",
+      "status": "STALE_BASE_RECONCILED_SEPARATELY",
+      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+    }
+  ],
+  "supersedes": {
+    "prior_proposal_pr": 50,
+    "prior_registry_id": "AUREN9-MIGRATION-LINEAGE-PROPOSAL-2026-11-25",
+    "reason": "Prior registry assumed main schema v3 and assigned provisional canonical versions 4-14. Current main is v5; assignments are not safe to carry forward."
+  },
+  "verification_scope": {
+    "candidate_commit_and_blob_existence": "NOT_REMOTE_VERIFIED",
+    "baseline_schema_blob": "LOCALLY_RECOMPUTED",
+    "remote_readback_required_before_canonical_assignment": true,
+    "sql_execution": false,
+    "database_opened": false
+  }
+}

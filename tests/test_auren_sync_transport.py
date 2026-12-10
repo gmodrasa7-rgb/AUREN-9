@@ -1,12 +1,13 @@
 import json
 import sqlite3
 import threading
+import tempfile
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tools.auren_sync import make_event, register_event_targets, claim_target_batch
 from tools.auren_sync_transport import (
-    AuthenticationError, receive_signed_event, send_event, sign_request, _signed_response,
+    AuthenticationError, receive_signed_event, send_event, sign_request, _signed_response, build_receiver_handler,
 )
 
 
@@ -112,6 +113,52 @@ class AuthenticatedTransportTests(unittest.TestCase):
                                        key_id="device-a", timestamp="1000", nonce="nonce-123456789012",
                                        payload={"result": {"status": "ACCEPTED"}})
         self.assertNotEqual(ok["X-AUREN-Signature"], conflict["X-AUREN-Signature"])
+
+
+    def test_built_receiver_handler_applies_event_from_persistent_database(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = temp_dir + "/receiver.sqlite"
+            db = sqlite3.connect(db_path)
+            db.row_factory = sqlite3.Row
+            db.executescript(SCHEMA)
+            db.close()
+
+            source = sqlite3.connect(":memory:", check_same_thread=False)
+            source.row_factory = sqlite3.Row
+            source.executescript(SCHEMA)
+            event = make_event(event_id="evt-handler", event_type="UPSERT", schema_version=1,
+                               aggregate_type="item", aggregate_id="77", aggregate_version=1,
+                               payload={"value": "persisted"})
+            from tools.auren_sync import enqueue_event
+            enqueue_event(source, event)
+            register_event_targets(source, event_id="evt-handler", target_ids=["device-b"])
+            source.commit()
+            claimed = claim_target_batch(source, target_id="device-b",
+                                         now="2099-11-17T00:00:00Z")[0]
+
+            handler = build_receiver_handler(
+                database_path=db_path, consumer_id="device-b",
+                keyring=self.keyring, apply=self.apply)
+            server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                response = send_event(
+                    f"http://127.0.0.1:{server.server_port}/sync/events",
+                    claimed, key_id="device-a", secret=self.secret)
+                self.assertEqual(response["http_status"], 200)
+                self.assertEqual(response["receipt"]["outcome"], "APPLIED")
+                check = sqlite3.connect(db_path)
+                try:
+                    self.assertEqual(check.execute("SELECT COUNT(*) FROM sync_receipts").fetchone()[0], 1)
+                    self.assertEqual(check.execute("SELECT COUNT(*) FROM applied").fetchone()[0], 1)
+                finally:
+                    check.close()
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+                server.server_close()
+                source.close()
 
     def test_http_delivery_returns_signed_durable_receipt_and_deduplicates(self):
         source = sqlite3.connect(":memory:", check_same_thread=False)

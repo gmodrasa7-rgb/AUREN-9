@@ -2,11 +2,16 @@
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:
+    from auren_db import preflight_schema_history
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
 def init_db(a):
+    preflight_schema_history(a.db)
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:
         con.executescript(SCHEMA.read_text(encoding='utf-8'))

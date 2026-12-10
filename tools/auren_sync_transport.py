@@ -152,6 +152,7 @@ def _signed_response(*, secret: bytes, path: str, key_id: str,
 
 def receive_signed_event(conn: sqlite3.Connection, *, method: str, path: str,
                          headers: Any, body: bytes, keyring: dict[str, bytes],
+                         authorized_targets: dict[str, set[str]],
                          consumer_id: str,
                          apply: Callable[[sqlite3.Connection, dict[str, Any]], None],
                          now: int | None = None) -> tuple[int, bytes, dict[str, str]]:
@@ -163,6 +164,9 @@ def receive_signed_event(conn: sqlite3.Connection, *, method: str, path: str,
     timestamp = _header(headers, "X-AUREN-Timestamp")
     nonce = _header(headers, "X-AUREN-Nonce")
     secret = keyring[key_id]
+    allowed_targets = authorized_targets.get(key_id)
+    if not isinstance(allowed_targets, (set, frozenset)) or consumer_id not in allowed_targets:
+        raise AuthenticationError("sender key is not authorized for this receiver")
     try:
         event = json.loads(body.decode("utf-8"))
         if not isinstance(event, dict):

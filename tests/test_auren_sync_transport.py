@@ -61,7 +61,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
         with self.assertRaisesRegex(AuthenticationError, "signature mismatch"):
             receive_signed_event(
                 self.receiver, method="POST", path="/sync/events", headers=headers,
-                body=b'{"event":"changed"}', keyring=self.keyring,
+                body=b'{"event":"changed"}', keyring=self.keyring, authorized_targets={"device-a": {"device-b"}},
                 consumer_id="device-b", apply=self.apply, now=1000,
             )
 
@@ -109,7 +109,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
                 body = self.rfile.read(length)
                 status, payload, response_headers = receive_signed_event(
                     receiver_db, method="POST", path=self.path, headers=self.headers,
-                    body=body, keyring=keyring, consumer_id="device-b", apply=apply,
+                    body=body, keyring=keyring, authorized_targets={"device-a": {"device-b"}}, consumer_id="device-b", apply=apply,
                 )
                 self.send_response(status)
                 for key, value in response_headers.items():
@@ -218,6 +218,26 @@ class AuthenticatedTransportTests(unittest.TestCase):
             thread.join(timeout=3)
             server.server_close()
             source.close()
+
+
+    def test_sender_key_cannot_target_unauthorized_receiver(self):
+        event = make_event(event_id="evt-unauthorized-target", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="unauthorized", aggregate_version=1,
+                           payload={"value": "must not apply"})
+        event.update({"target_id": "device-b", "lease_token": "lease-unauthorized"})
+        body = json.dumps(event, sort_keys=True, separators=(",", ":")).encode()
+        headers = sign_request(method="POST", path="/sync/events", body=body,
+                               key_id="device-a", secret=self.secret, timestamp=1000,
+                               nonce="unauthorizedtarget1")
+        with self.assertRaisesRegex(AuthenticationError, "not authorized"):
+            receive_signed_event(
+                self.receiver, method="POST", path="/sync/events", headers=headers,
+                body=body, keyring=self.keyring,
+                authorized_targets={"device-a": {"device-c"}},
+                consumer_id="device-b", apply=self.apply, now=1000,
+            )
+        self.assertEqual(self.applied, [])
 
 
 if __name__ == "__main__":

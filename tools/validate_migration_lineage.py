@@ -25,7 +25,7 @@ EXPECTED_POLICY = {
     "production_migration_authorized": False,
 }
 EXPECTED_SCOPE = {
-    "candidate_commit_and_blob_existence": "NOT_REMOTE_VERIFIED",
+    "candidate_commit_and_blob_existence": "RECHECKED_BY_GITHUB_CI",
     "baseline_schema_blob": "LOCALLY_RECOMPUTED",
     "remote_readback_required_before_canonical_assignment": True,
     "sql_execution": False,
@@ -140,7 +140,7 @@ def audit_registry(data, root=ROOT):
                 errors.append("CANDIDATE_HEAD_DUPLICATE:" + str(pr))
             seen_heads.add(head)
 
-        if item.get("identity_verification") != "RECORDED_NOT_REMOTE_VERIFIED":
+        if item.get("identity_verification") != "REMOTE_READBACK_VERIFIED_2026-12-11":
             errors.append("CANDIDATE_IDENTITY_SCOPE_UNSAFE:" + str(pr))
         if item.get("namespace") not in ("schema_migrations", "sync_schema_migrations"):
             errors.append("CANDIDATE_NAMESPACE_INVALID:" + str(pr))

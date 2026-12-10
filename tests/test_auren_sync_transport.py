@@ -4,9 +4,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event, enqueue_event
+from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event
 from tools.auren_sync_transport import (
-    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once, dispatch_remote_once,
+    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once,
 )
 
 
@@ -126,7 +126,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
         thread.start()
         try:
             url = f"http://127.0.0.1:{server.server_port}/sync/events"
-            first = send_event(url, claimed, key_id="device-a", secret=self.secret)
+            first = send_event(url, claimed, key_id="device-a", secret=self.secret, allow_loopback_http=True)
             self.assertEqual(first["http_status"], 200)
             self.assertEqual(first["receipt"]["outcome"], "APPLIED")
             self.assertEqual(first["receipt"]["lease_token"], claimed["lease_token"])
@@ -136,7 +136,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
                                lease_token=claimed["lease_token"], error="simulate lost ACK",
                                max_attempts=8, now="2099-11-17T00:00:01Z", random_value=0.5)
             second_claim = claim_target_batch(source, target_id="device-b", now="2099-11-17T00:02:00Z")[0]
-            second = send_event(url, second_claim, key_id="device-a", secret=self.secret)
+            second = send_event(url, second_claim, key_id="device-a", secret=self.secret, allow_loopback_http=True)
             self.assertEqual(second["http_status"], 200)
             self.assertEqual(second["result"]["status"], "DUPLICATE")
             self.assertEqual(len(self.applied), 1)
@@ -203,7 +203,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
                 source, target_id="device-b",
                 url=f"http://127.0.0.1:{server.server_port}/sync/events",
                 key_id="device-a", secret=self.secret,
-                now="2099-11-17T00:00:00Z",
+                now="2099-11-17T00:00:00Z", allow_loopback_http=True,
             )
             self.assertEqual(outcomes[0]["status"], "ACKNOWLEDGED")
             row = source.execute(
@@ -218,6 +218,49 @@ class AuthenticatedTransportTests(unittest.TestCase):
             thread.join(timeout=3)
             server.server_close()
             source.close()
+
+
+    def test_sign_request_rejects_nonce_shorter_than_receiver_minimum(self):
+        with self.assertRaisesRegex(ValueError, "16..128"):
+            sign_request(method="POST", path="/sync/events", body=b"{}",
+                         key_id="device-a", secret=self.secret,
+                         timestamp=1000, nonce="short")
+
+    def test_send_event_requires_https_by_default(self):
+        event = {"event_id": "evt-insecure", "target_id": "device-b", "lease_token": "lease"}
+        with self.assertRaisesRegex(ValueError, "sync endpoint must use HTTPS"):
+            send_event("http://127.0.0.1:1/sync/events", event,
+                       key_id="device-a", secret=self.secret)
+
+    def test_dispatch_rejects_http_before_claiming_delivery(self):
+        source = sqlite3.connect(":memory:", check_same_thread=False)
+        source.row_factory = sqlite3.Row
+        source.executescript(SCHEMA)
+        event = make_event(event_id="evt-no-claim", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="no-claim", aggregate_version=1,
+                           payload={"value": "must remain pending"})
+        enqueue_event(source, event)
+        register_event_targets(source, event_id="evt-no-claim", target_ids=["device-b"])
+        source.commit()
+        try:
+            with self.assertRaisesRegex(ValueError, "sync endpoint must use HTTPS"):
+                dispatch_remote_once(
+                    source, target_id="device-b",
+                    url="http://127.0.0.1:1/sync/events",
+                    key_id="device-a", secret=self.secret,
+                )
+            row = source.execute(
+                "SELECT status, attempts, lease_token FROM sync_outbox_deliveries "
+                "WHERE event_id=? AND target_id=?",
+                ("evt-no-claim", "device-b"),
+            ).fetchone()
+            self.assertEqual(row["status"], "PENDING")
+            self.assertEqual(row["attempts"], 0)
+            self.assertIsNone(row["lease_token"])
+        finally:
+            source.close()
+
 
 
 if __name__ == "__main__":

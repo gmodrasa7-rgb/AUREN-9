@@ -11,6 +11,10 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:
+    from auren_db import preflight_schema_history
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -26,6 +30,7 @@ def connect(path):
 
 
 def ensure_db(path):
+    preflight_schema_history(path)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with connect(path) as con:
         con.executescript(SCHEMA.read_text(encoding="utf-8"))

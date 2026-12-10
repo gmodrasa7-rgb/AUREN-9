@@ -1,7 +1,10 @@
 import json
+import socket
 import sqlite3
+import tempfile
 import threading
 import unittest
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event
@@ -299,6 +302,113 @@ class AuthenticatedTransportTests(unittest.TestCase):
                 consumer_id="device-b", apply=self.apply, now=1000,
             )
         self.assertEqual(self.applied, [])
+
+
+    def test_two_persistent_databases_recover_after_receiver_commit_and_lost_ack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source_path = Path(directory) / "sender.sqlite"
+            receiver_path = Path(directory) / "receiver.sqlite"
+            source = sqlite3.connect(source_path, check_same_thread=False)
+            source.row_factory = sqlite3.Row
+            source.executescript(SCHEMA)
+            receiver = sqlite3.connect(receiver_path, check_same_thread=False)
+            receiver.row_factory = sqlite3.Row
+            receiver.executescript(SCHEMA)
+
+            event = make_event(event_id="evt-persistent-recovery", event_type="UPSERT",
+                               schema_version=1, aggregate_type="item",
+                               aggregate_id="persistent-recovery", aggregate_version=1,
+                               payload={"value": "persist across restart"})
+            enqueue_event(source, event)
+            register_event_targets(source, event_id=event["event_id"], target_ids=["device-b"])
+            source.commit()
+
+            drop_first = {"value": True}
+            receiver_holder = {"conn": receiver}
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_POST(self):
+                    body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                    status, payload, response_headers = receive_signed_event(
+                        receiver_holder["conn"], method="POST", path=self.path,
+                        headers=self.headers, body=body, keyring=self_outer.keyring,
+                        authorized_targets={"device-a": {"device-b"}},
+                        consumer_id="device-b", apply=self_outer.apply,
+                    )
+                    if drop_first["value"]:
+                        drop_first["value"] = False
+                        self.close_connection = True
+                        try:
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                        self.connection.close()
+                        return
+                    self.send_response(status)
+                    for key, value in response_headers.items():
+                        self.send_header(key, value)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+
+                def log_message(self, *args):
+                    return
+
+            self_outer = self
+
+            def start_server():
+                server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                return server, thread
+
+            server, thread = start_server()
+            url = f"http://127.0.0.1:{server.server_port}/sync/events"
+            try:
+                first = dispatch_remote_once(
+                    source, target_id="device-b", url=url, key_id="device-a",
+                    secret=self.secret, now="2099-11-17T00:00:00Z",
+                )
+                self.assertEqual(first[0]["status"], "RETRY_WAIT")
+                self.assertEqual(self.applied, [event["event_id"]])
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+                server.server_close()
+                source.close()
+                receiver.close()
+
+            source = sqlite3.connect(source_path, check_same_thread=False)
+            source.row_factory = sqlite3.Row
+            receiver = sqlite3.connect(receiver_path, check_same_thread=False)
+            receiver.row_factory = sqlite3.Row
+            receiver_holder["conn"] = receiver
+            server, thread = start_server()
+            url = f"http://127.0.0.1:{server.server_port}/sync/events"
+            try:
+                second = dispatch_remote_once(
+                    source, target_id="device-b", url=url, key_id="device-a",
+                    secret=self.secret, now="2099-11-17T00:10:00Z",
+                )
+                self.assertEqual(second[0]["status"], "ACKNOWLEDGED")
+                row = source.execute(
+                    "SELECT status,receiver_receipt_json FROM sync_outbox_deliveries WHERE event_id=? AND target_id=?",
+                    (event["event_id"], "device-b"),
+                ).fetchone()
+                self.assertEqual(row["status"], "ACKNOWLEDGED")
+                self.assertTrue(row["receiver_receipt_json"])
+                self.assertEqual(self.applied, [event["event_id"]])
+                self.assertEqual(
+                    receiver.execute("SELECT COUNT(*) FROM sync_receipts WHERE consumer_id=? AND event_id=?",
+                                     ("device-b", event["event_id"])).fetchone()[0],
+                    1,
+                )
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+                server.server_close()
+                source.close()
+                receiver.close()
 
 
 if __name__ == "__main__":

@@ -10,7 +10,12 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:  # direct script execution
+    from auren_db import preflight_schema_history
 
 
 def sha256_file(path):
@@ -27,15 +32,22 @@ def open_readonly(path):
 
 
 def inspect_database(path):
+    # Validate the AUREN migration ledger before trusting or restoring a file.
+    schema_history = preflight_schema_history(path)
     con = open_readonly(path)
     try:
-        integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
+        integrity_rows = [row[0] for row in con.execute("PRAGMA integrity_check")]
         foreign_keys = [list(row) for row in con.execute("PRAGMA foreign_key_check")]
         schema_version = con.execute("PRAGMA user_version").fetchone()[0]
+        if integrity_rows != ["ok"]:
+            raise RuntimeError("SQLite integrity_check failed: " + repr(integrity_rows[:10]))
+        if foreign_keys:
+            raise RuntimeError("SQLite foreign_key_check failed: " + repr(foreign_keys[:10]))
         return {
-            "integrity_check": integrity,
-            "foreign_key_violations": foreign_keys,
+            "integrity_check": "ok",
+            "foreign_key_violations": [],
             "schema_version": schema_version,
+            "schema_history": schema_history,
             "sqlite_version": sqlite3.sqlite_version,
         }
     finally:
@@ -131,9 +143,7 @@ def verify_backup(backup, manifest_path=None):
     if size != manifest.get("backup_size_bytes") or digest != manifest.get("backup_sha256"):
         raise ValueError("backup size or SHA-256 mismatch")
     checks = inspect_database(backup)
-    if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
-        raise RuntimeError("SQLite integrity or foreign-key check failed")
-    for key in ("integrity_check", "foreign_key_violations", "schema_version"):
+    for key in ("integrity_check", "foreign_key_violations", "schema_version", "schema_history"):
         if checks[key] != manifest.get(key):
             raise ValueError(f"manifest metadata mismatch: {key}")
     return {"status": "VERIFIED", "backup": str(backup), "size_bytes": size, "sha256": digest, **checks}
@@ -158,8 +168,9 @@ def restore_backup(backup, target, manifest_path=None):
             dst.close()
             src.close()
         checks = inspect_database(temp_name)
-        if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
-            raise RuntimeError("restored database validation failed")
+        restored_digest = sha256_file(temp_name)
+        if restored_digest != verification["sha256"]:
+            raise RuntimeError("restored snapshot SHA-256 differs from verified backup")
         os.link(temp_name, target)
         return {
             "status": "RESTORED_AND_VERIFIED",
@@ -167,6 +178,7 @@ def restore_backup(backup, target, manifest_path=None):
             "target_size_bytes": target.stat().st_size,
             "target_sha256": sha256_file(target),
             "source_backup_sha256": verification["sha256"],
+            "digest_match": sha256_file(target) == verification["sha256"],
             **checks,
         }
     finally:

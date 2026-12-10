@@ -11,7 +11,8 @@ concurrency:
   group: auren-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  auren9-unit-and-compile:
+    name: AUREN-9 unit tests and compile
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

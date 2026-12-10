@@ -20,7 +20,7 @@ class ConversationalIntegrityContractTests(unittest.TestCase):
         self.assertEqual(self.data["status"], "specification_only")
         self.assertIn("no model outputs", self.data["purpose"])
 
-    def test_exactly_ten_unique_cases_are_present(self):
+    def test_exactly_eleven_unique_cases_are_present(self):
         cases = self.data["cases"]
         ids = [case["id"] for case in cases]
         self.assertEqual(len(cases), 11)

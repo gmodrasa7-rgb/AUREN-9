@@ -13,8 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
 SYNC_SCHEMA = ROOT / "database" / "sync_schema.sql"
-from auren_db import preflight_schema_history
-from auren_sync import enqueue_domain_event
+try:
+    from .auren_db import preflight_schema_history
+    from .auren_sync import enqueue_domain_event
+except ImportError:  # direct script execution: python tools/auren_tasks.py
+    from auren_db import preflight_schema_history
+    from auren_sync import enqueue_domain_event
 STATES = {"PROPOSED", "INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "PERSISTED", "BLOCKED", "FAILED", "CANCELLED"}
 TRANSITIONS = {
     "PROPOSED": {"INVESTIGATED", "BLOCKED", "CANCELLED"},

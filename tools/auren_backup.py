@@ -116,6 +116,7 @@ def create_backup(source, destination):
         finally:
             dst.close()
             src.close()
+        fsync_file(temp_name)
         checks = inspect_database(temp_name)
         if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
             raise RuntimeError("backup validation failed")

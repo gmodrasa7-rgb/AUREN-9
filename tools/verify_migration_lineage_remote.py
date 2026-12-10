@@ -118,18 +118,16 @@ def verify_candidate(repository, candidate, token, fetcher=api_json):
     }
 
 
-def verify_registry(repository, registry, token, fetcher=api_json):
-    if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
-        return {"status": "FAIL", "error": "GITHUB_REPOSITORY_INVALID", "candidates": []}
+def verify_registry(repository, registry, token, opener=None, *, fetcher=None):
     if not isinstance(token, str) or not token:
         return {"status": "FAIL", "error": "GITHUB_TOKEN_MISSING", "candidates": []}
+    if not isinstance(repository, str) or not REPOSITORY_RE.fullmatch(repository):
+        return {"status": "FAIL", "error": "GITHUB_REPOSITORY_INVALID", "candidates": []}
     static_errors = audit_registry(registry)
     if static_errors:
         return {"status": "FAIL", "static_errors": static_errors, "candidates": []}
-    if not isinstance(repository, str) or not REPOSITORY_RE.fullmatch(repository):
-        return {"status": "FAIL", "error": "GITHUB_REPOSITORY_INVALID", "candidates": []}
-    if not isinstance(token, str) or not token:
-        return {"status": "FAIL", "error": "GITHUB_TOKEN_MISSING", "candidates": []}
+    if fetcher is None:
+        fetcher = lambda url, auth: api_json(url, auth, opener=opener)
 
     prefix = API + "/repos/" + repository
     baseline_result = {"status": "FAIL"}

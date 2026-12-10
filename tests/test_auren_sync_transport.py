@@ -4,9 +4,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event
+from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event, enqueue_event
 from tools.auren_sync_transport import (
-    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once,
+    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once, dispatch_remote_once,
 )
 
 
@@ -140,6 +140,79 @@ class AuthenticatedTransportTests(unittest.TestCase):
             self.assertEqual(second["http_status"], 200)
             self.assertEqual(second["result"]["status"], "DUPLICATE")
             self.assertEqual(len(self.applied), 1)
+        finally:
+            server.shutdown()
+            thread.join(timeout=3)
+            server.server_close()
+            source.close()
+
+
+    def test_receiver_rejects_event_routed_to_different_consumer(self):
+        event = make_event(event_id="evt-wrong-target", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="wrong-target", aggregate_version=1,
+                           payload={"value": "must not apply"})
+        event.update({"target_id": "device-c", "lease_token": "lease-wrong"})
+        body = json.dumps(event, sort_keys=True, separators=(",", ":")).encode()
+        headers = sign_request(method="POST", path="/sync/events", body=body,
+                               key_id="device-a", secret=self.secret, timestamp=1000,
+                               nonce="wrongtargetnonce1")
+        status, payload, _ = receive_signed_event(
+            self.receiver, method="POST", path="/sync/events", headers=headers,
+            body=body, keyring=self.keyring, consumer_id="device-b",
+            apply=self.apply, now=1000,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("target_id", json.loads(payload)["message"])
+        self.assertEqual(self.applied, [])
+
+    def test_bounded_remote_dispatch_acknowledges_only_signed_receipt(self):
+        source = sqlite3.connect(":memory:", check_same_thread=False)
+        source.row_factory = sqlite3.Row
+        source.executescript(SCHEMA)
+        event = make_event(event_id="evt-dispatch", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="dispatch", aggregate_version=1,
+                           payload={"value": "remote"})
+        enqueue_event(source, event)
+        register_event_targets(source, event_id="evt-dispatch", target_ids=["device-b"])
+        source.commit()
+        keyring, receiver_db, apply = self.keyring, self.receiver, self.apply
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                status, payload, response_headers = receive_signed_event(
+                    receiver_db, method="POST", path=self.path, headers=self.headers,
+                    body=body, keyring=keyring, consumer_id="device-b", apply=apply,
+                )
+                self.send_response(status)
+                for key, value in response_headers.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+            def log_message(self, *args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            outcomes = dispatch_remote_once(
+                source, target_id="device-b",
+                url=f"http://127.0.0.1:{server.server_port}/sync/events",
+                key_id="device-a", secret=self.secret,
+                now="2099-11-17T00:00:00Z",
+            )
+            self.assertEqual(outcomes[0]["status"], "ACKNOWLEDGED")
+            row = source.execute(
+                "SELECT status,receiver_receipt_json FROM sync_outbox_deliveries WHERE event_id=? AND target_id=?",
+                ("evt-dispatch", "device-b"),
+            ).fetchone()
+            self.assertEqual(row["status"], "ACKNOWLEDGED")
+            self.assertTrue(row["receiver_receipt_json"])
+            self.assertEqual(self.applied, ["evt-dispatch"])
         finally:
             server.shutdown()
             thread.join(timeout=3)

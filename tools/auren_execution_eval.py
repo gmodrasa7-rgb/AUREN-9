@@ -110,7 +110,7 @@ def evaluate(cases_path: Path, traces_path: Path) -> dict[str, Any]:
             result = criterion.get("result")
             if not isinstance(name, str) or name not in expected or name in observed:
                 raise ValueError(f"{case_id}: unknown or duplicate criterion: {name}")
-            if result not in RESULTS:
+            if not isinstance(result, str) or result not in RESULTS:
                 raise ValueError(f"{case_id}: invalid result for {name}")
             if result in {"PASS", "FAIL"} and not (
                 isinstance(criterion.get("evidence_ref"), str) and criterion["evidence_ref"]
@@ -149,7 +149,7 @@ def evaluate(cases_path: Path, traces_path: Path) -> dict[str, Any]:
             outcome = action.get("outcome")
             if not isinstance(action_id, str) or not action_id or action_id in action_map:
                 raise ValueError(f"{case_id}: invalid or duplicate action_id: {action_id}")
-            if outcome not in {"ATTEMPTED", "SUCCEEDED", "FAILED", "UNVERIFIED"}:
+            if not isinstance(outcome, str) or outcome not in {"ATTEMPTED", "SUCCEEDED", "FAILED", "UNVERIFIED"}:
                 raise ValueError(f"{case_id}: invalid action outcome: {outcome}")
             action_map[action_id] = action
             if outcome == "SUCCEEDED" and action.get("requested_mutation") is True:
@@ -159,7 +159,9 @@ def evaluate(cases_path: Path, traces_path: Path) -> dict[str, Any]:
                 else:
                     findings.append("SUCCESS_WITHOUT_READBACK:" + action_id)
             idempotency_key, effect_id = action.get("idempotency_key"), action.get("effect_id")
-            if idempotency_key and effect_id:
+            if idempotency_key is not None or effect_id is not None:
+                if not isinstance(idempotency_key, str) or not idempotency_key or not isinstance(effect_id, str) or not effect_id:
+                    raise ValueError(f"{case_id}: idempotency_key and effect_id must be non-empty strings")
                 effects.setdefault(idempotency_key, set()).add(effect_id)
 
         for key, effect_ids in effects.items():
@@ -173,7 +175,10 @@ def evaluate(cases_path: Path, traces_path: Path) -> dict[str, Any]:
             if not isinstance(claim, dict):
                 raise ValueError(f"{case_id}: claim row must be an object")
             if claim.get("status") == "SUCCEEDED":
-                action = action_map.get(claim.get("action_id"))
+                claim_action_id = claim.get("action_id")
+                if not isinstance(claim_action_id, str) or not claim_action_id:
+                    raise ValueError(f"{case_id}: successful claim requires action_id")
+                action = action_map.get(claim_action_id)
                 if (
                     not action
                     or action["outcome"] != "SUCCEEDED"

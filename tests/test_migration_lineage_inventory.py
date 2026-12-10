@@ -116,7 +116,7 @@ class MigrationLineageInventoryTests(unittest.TestCase):
             "path": "database/schema.sql", "git_blob_sha1": "b" * 40,
         }
         def fake_fetch(url, token):
-            return {"head": {"sha": "a" * 40, "ref": "other-branch"}}
+            return {"head": {"sha": "a" * 40, "ref": "other-branch", "repo": {"full_name": "owner/repo"}}, "base": {"sha": "c" * 40}}
         with self.assertRaisesRegex(VerificationError, "PR_BRANCH_MISMATCH"):
             verify_candidate("owner/repo", candidate, "token", fake_fetch)
 

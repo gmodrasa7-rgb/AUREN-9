@@ -76,13 +76,13 @@ class AuthenticatedTransportTests(unittest.TestCase):
                                nonce="abcdefghijklmnop")
         receive_signed_event(
             self.receiver, method="POST", path="/sync/events", headers=headers,
-            body=body, keyring=self.keyring, consumer_id="device-b",
+            body=body, keyring=self.keyring, authorized_targets={"device-a": {"device-b"}}, consumer_id="device-b",
             apply=self.apply, now=1000,
         )
         with self.assertRaisesRegex(AuthenticationError, "replayed"):
             receive_signed_event(
                 self.receiver, method="POST", path="/sync/events", headers=headers,
-                body=body, keyring=self.keyring, consumer_id="device-b",
+                body=body, keyring=self.keyring, authorized_targets={"device-a": {"device-b"}}, consumer_id="device-b",
                 apply=self.apply, now=1000,
             )
 
@@ -159,7 +159,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
                                nonce="wrongtargetnonce1")
         status, payload, _ = receive_signed_event(
             self.receiver, method="POST", path="/sync/events", headers=headers,
-            body=body, keyring=self.keyring, consumer_id="device-b",
+            body=body, keyring=self.keyring, authorized_targets={"device-a": {"device-b"}}, consumer_id="device-b",
             apply=self.apply, now=1000,
         )
         self.assertEqual(status, 400)
@@ -184,7 +184,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
                 body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
                 status, payload, response_headers = receive_signed_event(
                     receiver_db, method="POST", path=self.path, headers=self.headers,
-                    body=body, keyring=keyring, consumer_id="device-b", apply=apply,
+                    body=body, keyring=keyring, authorized_targets={"device-a": {"device-b"}}, consumer_id="device-b", apply=apply,
                 )
                 self.send_response(status)
                 for key, value in response_headers.items():

@@ -97,5 +97,19 @@ class EvalTests(unittest.TestCase):
             evaluate(self.cases, self.traces)
 
 
+    def test_malformed_result_type_is_rejected_as_value_error(self):
+        self.write_trace(criteria=[{"criterion": "a", "result": [], "evidence_ref": "r"}])
+        with self.assertRaisesRegex(ValueError, "invalid result"):
+            evaluate(self.cases, self.traces)
+
+    def test_malformed_idempotency_key_type_is_rejected(self):
+        self.write_trace(actions=[{
+            "action_id": "a1", "outcome": "SUCCEEDED",
+            "idempotency_key": ["not", "hashable"], "effect_id": "e1",
+        }])
+        with self.assertRaisesRegex(ValueError, "idempotency_key and effect_id"):
+            evaluate(self.cases, self.traces)
+
+
 if __name__ == "__main__":
     unittest.main()

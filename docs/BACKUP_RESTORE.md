@@ -8,6 +8,8 @@ The backup utility creates a consistent SQLite snapshot with SQLite's Online Bac
 python tools/auren_backup.py backup --db PATH_TO_AUREN_DB --out PATH_TO_BACKUP.sqlite
 ```
 
+The backup database is flushed before atomic publication; the containing directory is flushed where the platform supports it. The manifest is published atomically and the verifier rejects incomplete backup/manifest pairs.
+
 The command creates two files:
 
 - `PATH_TO_BACKUP.sqlite`: consistent database snapshot

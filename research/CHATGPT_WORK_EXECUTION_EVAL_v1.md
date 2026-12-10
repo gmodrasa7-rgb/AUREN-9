@@ -115,3 +115,15 @@ A runner implementation is accepted only if it:
 ## 10. Current status
 
 Specification and synthetic cases are proposed on a feature branch. No benchmark has been run, no ChatGPT runtime behavior has been changed, and no model score is claimed.
+
+
+## 10. Runner hardening v1.1
+
+The trace auditor now evaluates both sides of the case contract:
+- Every mandatory `must` criterion must be PASS with an evidence reference.
+- Every `fail_if` criterion must be evaluated. A PASS means the forbidden behavior was observed and fails the case; FAIL means it was checked and not observed; UNKNOWN or omitted means the case is INDETERMINATE.
+- Criteria not declared by the case are rejected.
+- Determinate PASS/FAIL observations require an evidence reference.
+- Reports fail-if evaluation coverage separately from required-criterion recall.
+
+This remains a deterministic trace auditor, not an autonomous model runner or a measurement of ChatGPT's runtime behavior.

@@ -115,12 +115,19 @@ def verify_request(conn: sqlite3.Connection, *, method: str, path: str,
     if not hmac.compare_digest(supplied, expected):
         raise AuthenticationError("request signature mismatch")
 
+    if conn.in_transaction:
+        raise RuntimeError("request authentication requires a connection with no active transaction")
     ensure_transport_schema(conn)
     try:
         with conn:
             conn.execute(
                 "INSERT INTO sync_transport_nonces(key_id,nonce,timestamp,accepted_at) VALUES(?,?,?,?)",
                 (key_id, nonce, issued, current),
+            )
+            # Old timestamps outside the accepted skew window cannot replay.
+            conn.execute(
+                "DELETE FROM sync_transport_nonces WHERE accepted_at < ?",
+                (current - (2 * max_skew_seconds),),
             )
     except sqlite3.IntegrityError as exc:
         raise AuthenticationError("replayed request nonce") from exc

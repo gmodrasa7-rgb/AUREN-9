@@ -68,8 +68,8 @@ def sign_request(*, method: str, path: str, body: bytes, key_id: str,
         raise ValueError("key_id and at least 32 secret bytes are required")
     ts = str(int(time.time()) if timestamp is None else timestamp)
     request_nonce = nonce or secrets.token_urlsafe(24)
-    if not request_nonce or len(request_nonce) > 128:
-        raise ValueError("nonce must contain 1..128 characters")
+    if not 16 <= len(request_nonce) <= 128:
+        raise ValueError("nonce must contain 16..128 characters")
     return {
         "Content-Type": "application/json",
         "X-AUREN-Key-Id": key_id,
@@ -202,7 +202,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def send_event(url: str, event: dict[str, Any], *, key_id: str,
-               secret: bytes, timeout: float = 15.0) -> dict[str, Any]:
+               secret: bytes, timeout: float = 15.0,
+               allow_loopback_http: bool = False) -> dict[str, Any]:
     """POST one claimed event and verify the signed receiver response.
 
     The caller must pass the current lease-bearing event from claim_target_batch
@@ -212,7 +213,7 @@ def send_event(url: str, event: dict[str, Any], *, key_id: str,
         raise ValueError("claimed event with lease_token and target_id is required")
     if timeout <= 0:
         raise ValueError("timeout must be positive")
-    _, path = _url_parts(url, allow_loopback_http=True)
+    _, path = _url_parts(url, allow_loopback_http=allow_loopback_http)
     body = canonical_json(event).encode("utf-8")
     headers = sign_request(method="POST", path=path, body=body,
                            key_id=key_id, secret=secret)
@@ -265,7 +266,7 @@ def dispatch_remote_once(
     source_conn: sqlite3.Connection, *, target_id: str, url: str,
     key_id: str, secret: bytes, limit: int = 20, lease_seconds: int = 60,
     max_attempts: int = 8, timeout: float = 15.0,
-    now: str | None = None,
+    allow_loopback_http: bool = False, now: str | None = None,
 ) -> list[dict[str, str]]:
     """Deliver one bounded remote batch; ACK only authenticated matching receipts."""
     if not target_id or not url or not key_id:
@@ -274,6 +275,11 @@ def dispatch_remote_once(
         raise ValueError("limit and lease_seconds must be positive integers")
     if type(max_attempts) is not int or max_attempts < 1:
         raise ValueError("max_attempts must be a positive integer")
+    if not isinstance(secret, bytes) or len(secret) < 32:
+        raise ValueError("sync secret must contain at least 32 bytes")
+    if timeout <= 0:
+        raise ValueError("timeout must be positive")
+    _url_parts(url, allow_loopback_http=allow_loopback_http)
     claimed = claim_target_batch(
         source_conn, target_id=target_id, limit=limit,
         lease_seconds=lease_seconds, now=now,
@@ -282,7 +288,8 @@ def dispatch_remote_once(
     for item in claimed:
         event_id = item["event_id"]
         try:
-            result = send_event(url, item, key_id=key_id, secret=secret, timeout=timeout)
+            result = send_event(url, item, key_id=key_id, secret=secret, timeout=timeout,
+                                allow_loopback_http=allow_loopback_http)
             receiver_result = result.get("result", {})
             if (result.get("http_status") == 200
                     and receiver_result.get("status") in {"ACCEPTED", "DUPLICATE"}

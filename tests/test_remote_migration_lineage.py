@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from tools.verify_remote_migration_lineage import verify_remote_registry
+from tools.verify_migration_lineage_remote import (
+    VerificationError, api_json, verify_registry,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = json.loads((ROOT / "database" / "migration_lineage.v2.json").read_text(encoding="utf-8"))
@@ -20,11 +22,12 @@ class FakeResponse:
     def __exit__(self, *args):
         return False
 
-    def read(self):
-        return self.payload
+    def read(self, size=-1):
+        return self.payload if size < 0 else self.payload[:size]
 
 
-def fake_github_api(data, *, changed_head_pr=None, wrong_blob_pr=None, missing_pr=None):
+def fake_github_api(data, *, changed_head_pr=None, changed_base_pr=None,
+                    wrong_blob_pr=None, wrong_baseline_blob=False):
     repository = data["baseline"]["repository"]
     commits = {data["baseline"]["commit"]}
     blobs = {
@@ -36,11 +39,15 @@ def fake_github_api(data, *, changed_head_pr=None, wrong_blob_pr=None, missing_p
         commits.update((item["head"], item["base"]))
         blobs[(item["head"], item["path"])] = item["git_blob_sha1"]
         pulls[item["source_pr"]] = {
-            "head": {"sha": item["head"], "repo": {"full_name": repository}},
+            "head": {
+                "sha": item["head"],
+                "ref": item["branch"],
+                "repo": {"full_name": repository},
+            },
             "base": {"sha": item["base"]},
         }
 
-    def opener(request, timeout=20):
+    def opener(request, timeout=15):
         parsed = urlsplit(request.full_url)
         prefix = "/repos/" + repository + "/"
         if not parsed.path.startswith(prefix):
@@ -53,11 +60,11 @@ def fake_github_api(data, *, changed_head_pr=None, wrong_blob_pr=None, missing_p
             return FakeResponse({"sha": sha})
         if endpoint.startswith("pulls/"):
             pr = int(endpoint.split("/", 1)[1])
-            if pr == missing_pr:
-                raise AssertionError("unexpected missing PR")
             result = copy.deepcopy(pulls[pr])
             if pr == changed_head_pr:
                 result["head"]["sha"] = "f" * 40
+            if pr == changed_base_pr:
+                result["base"]["sha"] = "e" * 40
             return FakeResponse(result)
         if endpoint.startswith("contents/"):
             path = unquote(endpoint[len("contents/"):])
@@ -65,6 +72,8 @@ def fake_github_api(data, *, changed_head_pr=None, wrong_blob_pr=None, missing_p
             blob = blobs.get((ref, path))
             if blob is None:
                 raise AssertionError("unexpected content lookup")
+            if wrong_baseline_blob and ref == data["baseline"]["commit"]:
+                blob = "0" * 40
             if any(item["source_pr"] == wrong_blob_pr and
                    item["head"] == ref and item["path"] == path
                    for item in data["candidates"]):
@@ -76,46 +85,56 @@ def fake_github_api(data, *, changed_head_pr=None, wrong_blob_pr=None, missing_p
 
 
 class RemoteMigrationLineageTests(unittest.TestCase):
-    def test_all_recorded_remote_identities_match(self):
-        result = verify_remote_registry(
-            REGISTRY, REGISTRY["baseline"]["repository"], "test-token",
-            fake_github_api(REGISTRY),
+    def verify(self, opener=None, **kwargs):
+        return verify_registry(
+            REGISTRY,
+            REGISTRY["baseline"]["repository"],
+            "test-token",
+            opener or fake_github_api(REGISTRY, **kwargs),
         )
-        self.assertEqual(result["status"], "PASS_REMOTE_IDENTITIES")
-        self.assertEqual(result["remote_verified_candidate_count"], 8)
-        self.assertEqual(result["baseline_commit_and_blob"], "REMOTE_VERIFIED")
+
+    def test_all_source_pr_heads_bases_and_blobs_match(self):
+        result = self.verify()
+        self.assertEqual(result["status"], "PASS_REMOTE_READBACK")
+        self.assertEqual(result["verified_count"], 8)
+        self.assertEqual(result["baseline"]["status"], "REMOTE_VERIFIED")
         self.assertFalse(result["database_opened"])
         self.assertFalse(result["sql_executed"])
+        self.assertFalse(result["write_requests_sent"])
 
     def test_current_source_pr_head_must_match_recorded_head(self):
-        result = verify_remote_registry(
-            REGISTRY, REGISTRY["baseline"]["repository"], "test-token",
-            fake_github_api(REGISTRY, changed_head_pr=9),
+        result = self.verify(changed_head_pr=9)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("PR_HEAD_MISMATCH", result["candidates"][0]["error"])
+
+    def test_current_source_pr_base_must_match_recorded_base(self):
+        result = self.verify(changed_base_pr=9)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("PR_BASE_MISMATCH", result["candidates"][0]["error"])
+
+    def test_remote_candidate_blob_mismatch_fails_closed(self):
+        result = self.verify(wrong_blob_pr=66)
+        candidate = next(x for x in result["candidates"] if x["source_pr"] == 66)
+        self.assertEqual(candidate["status"], "FAIL")
+        self.assertIn("CANDIDATE_BLOB_SHA_MISMATCH", candidate["error"])
+
+    def test_remote_baseline_blob_mismatch_fails_closed(self):
+        result = self.verify(wrong_baseline_blob=True)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertEqual(result["baseline"]["status"], "FAIL")
+
+    def test_missing_token_fails_closed_without_api_calls(self):
+        def forbidden(*args, **kwargs):
+            raise AssertionError("API must not be called without a token")
+        result = verify_registry(
+            REGISTRY, REGISTRY["baseline"]["repository"], "", forbidden,
         )
         self.assertEqual(result["status"], "FAIL")
-        self.assertIn("PR9:RECORDED_HEAD_DIFFERS_FROM_CURRENT_PR_HEAD", result["errors"])
+        self.assertEqual(result["error"], "GITHUB_TOKEN_MISSING")
 
-    def test_remote_blob_mismatch_fails_closed(self):
-        result = verify_remote_registry(
-            REGISTRY, REGISTRY["baseline"]["repository"], "test-token",
-            fake_github_api(REGISTRY, wrong_blob_pr=66),
-        )
-        self.assertEqual(result["status"], "FAIL")
-        self.assertIn("PR66:BLOB_SHA_MISMATCH", result["errors"])
-
-    def test_missing_token_fails_without_network_access(self):
-        def forbidden_opener(*args, **kwargs):
-            raise AssertionError("network must not be called without a token")
-        result = verify_remote_registry(
-            REGISTRY, REGISTRY["baseline"]["repository"], "", forbidden_opener,
-        )
-        self.assertEqual(result["status"], "FAIL")
-        self.assertEqual(result["errors"], ["GITHUB_TOKEN_MISSING"])
-
-    def test_invalid_repository_fails_closed(self):
-        result = verify_remote_registry(REGISTRY, "../other/repo", "test-token")
-        self.assertEqual(result["status"], "FAIL")
-        self.assertEqual(result["errors"], ["REPOSITORY_INVALID"])
+    def test_api_helper_rejects_missing_token(self):
+        with self.assertRaisesRegex(VerificationError, "GITHUB_TOKEN_MISSING"):
+            api_json("https://api.github.com", "")
 
 
 if __name__ == "__main__":

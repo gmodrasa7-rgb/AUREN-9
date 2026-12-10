@@ -261,5 +261,26 @@ class AuthenticatedTransportTests(unittest.TestCase):
         self.assertEqual(self.applied, [])
 
 
+    def test_receiver_rejects_non_post_method(self):
+        event = make_event(event_id="evt-wrong-method", event_type="UPSERT",
+                           schema_version=1, aggregate_type="item",
+                           aggregate_id="wrong-method", aggregate_version=1,
+                           payload={"value": "must not apply"})
+        event.update({"target_id": "device-b", "lease_token": "lease-method"})
+        body = json.dumps(event, sort_keys=True, separators=(",", ":")).encode()
+        headers = sign_request(method="GET", path="/sync/events", body=body,
+                               key_id="device-a", secret=self.secret, timestamp=1000,
+                               nonce="wrongmethodnonce1")
+        status, payload, _ = receive_signed_event(
+            self.receiver, method="GET", path="/sync/events", headers=headers,
+            body=body, keyring=self.keyring,
+            authorized_targets={"device-a": {"device-b"}},
+            consumer_id="device-b", apply=self.apply, now=1000,
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("unsupported sync method or endpoint", json.loads(payload)["message"])
+        self.assertEqual(self.applied, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -95,8 +95,6 @@ def verify_candidate(repository, candidate, token, fetcher=api_json):
     head_repo = pr_head.get("repo")
     if not isinstance(head_repo, dict) or head_repo.get("full_name") != repository:
         raise VerificationError("PR_HEAD_REPOSITORY_MISMATCH")
-    if pr_base.get("sha") != base_sha:
-        raise VerificationError("PR_BASE_MISMATCH")
 
     _verify_commit(prefix, head, token, fetcher, "HEAD")
     _verify_commit(prefix, base_sha, token, fetcher, "BASE")
@@ -106,7 +104,9 @@ def verify_candidate(repository, candidate, token, fetcher=api_json):
         "source_pr": pr_number,
         "branch": branch,
         "head_sha": head,
-        "base_sha": base_sha,
+        "recorded_base_sha": base_sha,
+        "current_base_sha": pr_base.get("sha"),
+        "base_snapshot_current": pr_base.get("sha") == base_sha,
         "path": path,
         "blob_sha": expected_blob,
         "pr_head_matches": True,

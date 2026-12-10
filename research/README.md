@@ -1,5 +1,8 @@
 # Research Records
 
+## Current cross-project records
+- [Project Intersection E011 IVS-0R evidence record (2026-12-10)](PROJECT_INTERSECTION_E011_IVS0R_2026-12-10.md): scoped CI replay receipt, model assumptions, prior art, failure lineage, and independent-replication boundary.
+
 ## Required record types
 - Source: bibliographic and access metadata; canonical URL/DOI; version; license; content hash when lawfully available.
 - Claim: one atomic proposition with scope and epistemic status.

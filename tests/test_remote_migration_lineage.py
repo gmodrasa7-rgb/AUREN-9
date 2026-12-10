@@ -3,6 +3,7 @@ import json
 import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.request import Request
 
 from tools.verify_migration_lineage_remote import (
     VerificationError, api_json, verify_registry,

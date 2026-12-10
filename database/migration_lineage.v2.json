@@ -62,7 +62,7 @@
       ],
       "feature": "Adaptive research sessions, query/result history, citation graph, failure resolution, evidence and adjudication snapshots, sync receipts",
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 16,
@@ -77,7 +77,7 @@
       ],
       "feature": "Metadata-only mutation audit triggers",
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 35,
@@ -96,7 +96,7 @@
         43
       ],
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 38,
@@ -115,7 +115,7 @@
         43
       ],
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 43,
@@ -134,7 +134,7 @@
         38
       ],
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 49,
@@ -149,7 +149,7 @@
       ],
       "feature": "Experience-to-strategy learning and searchable evolution records",
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 52,
@@ -164,7 +164,7 @@
       ],
       "feature": "Additive LIFE OS events, finance, family, schedule and approvals schema",
       "status": "STALE_BASE_UNRECONCILED",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     },
     {
       "source_pr": 66,
@@ -182,7 +182,7 @@
       ],
       "feature": "Isolated sync outbox/inbox/receipt schema; separate migration namespace, not core schema v4",
       "status": "STALE_BASE_RECONCILED_SEPARATELY",
-      "identity_verification": "RECORDED_NOT_REMOTE_VERIFIED"
+      "identity_verification": "REMOTE_READBACK_VERIFIED_2026-12-11"
     }
   ],
   "supersedes": {
@@ -191,10 +191,13 @@
     "reason": "Prior registry assumed main schema v3 and assigned provisional canonical versions 4-14. Current main is v5; assignments are not safe to carry forward."
   },
   "verification_scope": {
-    "candidate_commit_and_blob_existence": "NOT_REMOTE_VERIFIED",
+    "candidate_commit_and_blob_existence": "RECHECKED_BY_GITHUB_CI",
     "baseline_schema_blob": "LOCALLY_RECOMPUTED",
     "remote_readback_required_before_canonical_assignment": true,
     "sql_execution": false,
-    "database_opened": false
+    "database_opened": false,
+    "last_external_readback_date": "2026-12-11",
+    "last_external_readback_method": "GitHub connector read-back of each candidate branch commit SHA and file blob SHA",
+    "last_external_readback_candidate_count": 8
   }
 }

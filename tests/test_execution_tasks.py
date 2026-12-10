@@ -94,6 +94,11 @@ class ExecutionTaskTests(unittest.TestCase):
   names={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
   c.close()
   self.assertEqual(names,{'unrelated'})
+
+ def test_module_execution_imports_sync_dependencies(self):
+  p=subprocess.run([sys.executable,"-m","tools.auren_tasks","--help"],cwd=ROOT,capture_output=True,text=True)
+  self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn("usage:",p.stdout.lower())
  def test_append_only_events_and_receipts(self):
   t=self.create(); c=sqlite3.connect(self.db)
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))

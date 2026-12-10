@@ -68,13 +68,14 @@ class AurenBackupTests(unittest.TestCase):
         with self.assertRaises((ValueError, KeyError)):
             verify_backup(self.backup)
 
-    def test_unknown_schema_history_is_rejected(self):
+    def test_legacy_unversioned_sqlite_is_backed_up_with_explicit_status(self):
         unknown = self.root / "unknown.sqlite"
         with sqlite3.connect(unknown) as conn:
             conn.execute("CREATE TABLE unrelated(value TEXT)")
-        with self.assertRaisesRegex(SystemExit, "SCHEMA_HISTORY_UNKNOWN"):
-            create_backup(unknown, self.backup)
-        self.assertFalse(self.backup.exists())
+            conn.execute("INSERT INTO unrelated VALUES('legacy data')")
+        created = create_backup(unknown, self.backup)
+        self.assertEqual(created["schema_history"]["status"], "UNVERSIONED")
+        self.assertEqual(verify_backup(self.backup)["status"], "VERIFIED")
 
     def test_backup_refuses_existing_backup_or_manifest(self):
         self.backup.parent.mkdir(parents=True)

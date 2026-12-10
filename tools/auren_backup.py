@@ -12,6 +12,23 @@ from pathlib import Path
 
 FORMAT_VERSION = 2
 
+
+def fsync_file(path):
+    with open(path, "rb") as stream:
+        os.fsync(stream.fileno())
+
+
+def fsync_directory(path):
+    # Directory fsync is supported on POSIX; some platforms reject it.
+    try:
+        descriptor = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        pass
+
 try:
     from .auren_db import preflight_schema_history
 except ImportError:  # direct script execution
@@ -73,6 +90,7 @@ def atomic_json(path, payload):
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temp_name, path)
+        fsync_directory(path.parent)
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
@@ -104,6 +122,7 @@ def create_backup(source, destination):
         size = os.path.getsize(temp_name)
         digest = sha256_file(temp_name)
         os.link(temp_name, destination)
+        fsync_directory(destination.parent)
         try:
             manifest = {
                 "format": "AUREN_SQLITE_BACKUP",
@@ -173,11 +192,13 @@ def restore_backup(backup, target, manifest_path=None):
         finally:
             dst.close()
             src.close()
+        fsync_file(temp_name)
         checks = inspect_database(temp_name)
         restored_digest = sha256_file(temp_name)
         if restored_digest != verification["sha256"]:
             raise RuntimeError("restored snapshot SHA-256 differs from verified backup")
         os.link(temp_name, target)
+        fsync_directory(target.parent)
         return {
             "status": "RESTORED_AND_VERIFIED",
             "target": str(target),

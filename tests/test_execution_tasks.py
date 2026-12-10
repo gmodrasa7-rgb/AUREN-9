@@ -72,6 +72,28 @@ class ExecutionTaskTests(unittest.TestCase):
   c=sqlite3.connect(self.db)
   self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
   c.close()
+ def test_manual_receipt_emits_hash_only_sync_event(self):
+  task=self.create()
+  result=self.run_cli('receipt','--task',task,'--stage','FAILURE','--payload-json','{"reason":"transient"}')
+  c=sqlite3.connect(self.db)
+  row=c.execute("SELECT event_type,event_json FROM sync_outbox WHERE aggregate_type='execution_task' ORDER BY aggregate_version DESC LIMIT 1").fetchone()
+  c.close()
+  event=json.loads(row[1])
+  self.assertEqual(row[0],'TASK_RECEIPT_RECORDED')
+  self.assertEqual(event['payload']['receipt_id'],result['receipt_id'])
+  self.assertIn('receipt_sha256',event['payload'])
+  self.assertNotIn('reason',event['payload'])
+  self.assertNotIn('transient',row[1])
+ def test_init_rejects_existing_unversioned_database_without_mutation(self):
+  bad=str(Path(self.tmp.name)/'unversioned.sqlite')
+  c=sqlite3.connect(bad); c.execute('CREATE TABLE unrelated(value TEXT)'); c.commit(); c.close()
+  p=subprocess.run([sys.executable,str(CLI),'init','--db',bad],capture_output=True,text=True)
+  self.assertNotEqual(p.returncode,0)
+  self.assertIn('SCHEMA_HISTORY_UNKNOWN',p.stderr)
+  c=sqlite3.connect(bad)
+  names={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+  c.close()
+  self.assertEqual(names,{'unrelated'})
  def test_append_only_events_and_receipts(self):
   t=self.create(); c=sqlite3.connect(self.db)
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))

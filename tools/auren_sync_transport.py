@@ -18,7 +18,10 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from .auren_sync import (\n    acknowledge_target, canonical_json, claim_target_batch, defer_target_event,\n    get_receipt, receive_event,\n)
+from .auren_sync import (
+    acknowledge_target, canonical_json, claim_target_batch, defer_target_event,
+    get_receipt, receive_event,
+)
 
 _HEADER_PREFIX = "X-AUREN-"
 _MAX_BODY = 2 * 1024 * 1024

@@ -4,9 +4,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event, enqueue_event
+from tools.auren_sync import make_event, register_event_targets, claim_target_batch, enqueue_event
 from tools.auren_sync_transport import (
-    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once, dispatch_remote_once,
+    AuthenticationError, receive_signed_event, send_event, sign_request, dispatch_remote_once,
 )
 
 

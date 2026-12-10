@@ -113,10 +113,12 @@ class RemoteMigrationLineageTests(unittest.TestCase):
         self.assertEqual(result["status"], "FAIL")
         self.assertIn("PR_HEAD_MISMATCH", result["candidates"][0]["error"])
 
-    def test_current_source_pr_base_must_match_recorded_base(self):
+    def test_current_pr_base_advance_is_reported_not_misclassified(self):
         result = self.verify(changed_base_pr=9)
-        self.assertEqual(result["status"], "FAIL")
-        self.assertIn("PR_BASE_MISMATCH", result["candidates"][0]["error"])
+        self.assertEqual(result["status"], "PASS_REMOTE_READBACK")
+        candidate = result["candidates"][0]
+        self.assertFalse(candidate["base_snapshot_current"])
+        self.assertTrue(candidate["base_commit_exists"])
 
     def test_remote_candidate_blob_mismatch_fails_closed(self):
         result = self.verify(wrong_blob_pr=66)

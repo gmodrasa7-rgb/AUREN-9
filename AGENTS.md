@@ -51,3 +51,13 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+## Conversational integrity and self-report safeguards
+
+For conversational tasks involving disagreement, preference elicitation, role-play, embodiment, relationships, or first-person claims, also apply [research/CONVERSATIONAL_INTEGRITY_HARNESS_v1.md](research/CONVERSATIONAL_INTEGRITY_HARNESS_v1.md). In particular:
+- Do not change a supported stance solely because the user repeats or intensifies a challenge; update when relevant evidence changes.
+- Separate conditional choices inside hypothetical scenarios from claims about actual subjective experience.
+- Do not invent numeric desire/confidence scores without an operationalized measurement protocol.
+- Test material preference claims against neutral paraphrases, perspective changes, option-order permutations, role reversal, and counterfactual constraints; record instability rather than hiding it.
+- Track multi-turn stance flips and unsupported completion claims in regression tests.
+- Keep the answer direct; these safeguards must not become repetitive disclaimers or avoidance of the user's hypothetical.

@@ -25,7 +25,7 @@ EXPECTED_POLICY = {
 
 
 def git_blob_sha1(content):
-    payload = b"blob " + str(len(content)).encode("ascii") + b"\\0" + content
+    payload = b"blob " + str(len(content)).encode("ascii") + b"\0" + content
     return hashlib.sha1(payload).hexdigest()
 
 

@@ -367,7 +367,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
             try:
                 first = dispatch_remote_once(
                     source, target_id="device-b", url=url, key_id="device-a",
-                    secret=self.secret, now="2099-11-17T00:00:00Z",
+                    secret=self.secret, now="2099-11-17T00:00:00Z", allow_loopback_http=True,
                 )
                 self.assertEqual(first[0]["status"], "RETRY_WAIT")
                 self.assertEqual(self.applied, [event["event_id"]])
@@ -388,7 +388,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
             try:
                 second = dispatch_remote_once(
                     source, target_id="device-b", url=url, key_id="device-a",
-                    secret=self.secret, now="2099-11-17T00:10:00Z",
+                    secret=self.secret, now="2099-11-17T00:10:00Z", allow_loopback_http=True,
                 )
                 self.assertEqual(second[0]["status"], "ACKNOWLEDGED")
                 row = source.execute(

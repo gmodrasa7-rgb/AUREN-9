@@ -97,7 +97,7 @@ class AuthenticatedTransportTests(unittest.TestCase):
         enqueue_event(source, event)
         register_event_targets(source, event_id="evt-http", target_ids=["device-b"])
         source.commit()
-        claimed = claim_target_batch(source, target_id="device-b")[0]
+        claimed = claim_target_batch(source, target_id="device-b", now="2099-11-17T00:00:00Z")[0]
 
         keyring = self.keyring
         receiver_db = self.receiver
@@ -134,8 +134,8 @@ class AuthenticatedTransportTests(unittest.TestCase):
             from tools.auren_sync import defer_target_event
             defer_target_event(source, event_id="evt-http", target_id="device-b",
                                lease_token=claimed["lease_token"], error="simulate lost ACK",
-                               max_attempts=8)
-            second_claim = claim_target_batch(source, target_id="device-b")[0]
+                               max_attempts=8, now="2099-11-17T00:00:01Z", random_value=0.5)
+            second_claim = claim_target_batch(source, target_id="device-b", now="2099-11-17T00:02:00Z")[0]
             second = send_event(url, second_claim, key_id="device-a", secret=self.secret)
             self.assertEqual(second["http_status"], 200)
             self.assertEqual(second["result"]["status"], "DUPLICATE")

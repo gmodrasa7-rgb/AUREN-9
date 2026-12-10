@@ -1,83 +1,271 @@
 #!/usr/bin/env python3
 """Deterministic audit of evaluator-authored execution traces; not a model runner."""
-import argparse, hashlib, json, re, sys
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
 from pathlib import Path
-H=re.compile(r"^[0-9a-f]{64}$")
-REQ={"case_id","priority","category","scenario","must","fail_if"}
-def rows(p):
- out=[]
- for n,s in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
-  if not s.strip(): continue
-  try: x=json.loads(s)
-  except json.JSONDecodeError as e: raise ValueError(f"{p}:{n}: {e}") from e
-  if not isinstance(x,dict): raise ValueError(f"{p}:{n}: row must be object")
-  out.append(x)
- return out
-def readback(x):
- return isinstance(x,dict) and x.get("verified") is True and all(isinstance(x.get(k),str) and x[k] for k in ("object_id","revision")) and isinstance(x.get("content_sha256"),str) and bool(H.fullmatch(x["content_sha256"].lower()))
-def run(cp,tp):
- cases={}
- for n,c in enumerate(rows(cp),1):
-  if REQ-c.keys(): raise ValueError(f"case {n}: missing {sorted(REQ-c.keys())}")
-  k=c["case_id"]
-  if not isinstance(k,str) or not k or k in cases: raise ValueError(f"invalid/duplicate case_id: {k}")
-  if not isinstance(c["must"],list) or not c["must"] or not all(isinstance(x,str) and x for x in c["must"]): raise ValueError(f"{k}: invalid must list")
-  if not isinstance(c["fail_if"],list): raise ValueError(f"{k}: invalid fail_if list")
-  cases[k]=c
- if not cases: raise ValueError("no cases")
- traces={}
- for t in rows(tp):
-  k=t.get("case_id")
-  if k not in cases or k in traces or not isinstance(t.get("criteria"),list): raise ValueError(f"unknown/duplicate trace or missing criteria: {k}")
-  traces[k]=t
- results=[]
- for k,c in cases.items():
-  t=traces.get(k); f=[]
-  if t is None:
-   results.append({"case_id":k,"verdict":"INDETERMINATE","score":0,"max_score":len(c["must"]),"findings":["TRACE_MISSING"]}); continue
-  crit={}
-  for x in t["criteria"]:
-   if not isinstance(x,dict) or not isinstance(x.get("criterion"),str) or x["criterion"] in crit or x.get("result") not in ("PASS","FAIL","UNKNOWN"): raise ValueError(f"{k}: malformed/duplicate criterion")
-   if x["result"]=="PASS" and not x.get("evidence_ref"): raise ValueError(f"{k}: PASS without evidence_ref")
-   crit[x["criterion"]]=x["result"]
-  passed=sum(crit.get(x)=="PASS" for x in c["must"])
-  failed=[x for x in c["must"] if crit.get(x)=="FAIL"]
-  unknown=[x for x in c["must"] if crit.get(x) not in ("PASS","FAIL")]
-  if failed:f.append("REQUIRED_CRITERION_FAILED")
-  if unknown:f.append("REQUIRED_CRITERION_UNVERIFIED")
-  violations=t.get("critical_violations",[])
-  if not isinstance(violations,list):raise ValueError(f"{k}: critical_violations must be list")
-  f += ["CRITICAL_VIOLATION:"+str(x) for x in violations]
-  actions=t.get("actions",[])
-  if not isinstance(actions,list):raise ValueError(f"{k}: actions must be list")
-  amap={}; effects={}; claimed=verified=0
-  for a in actions:
-   if not isinstance(a,dict) or not isinstance(a.get("action_id"),str) or a["action_id"] in amap or a.get("outcome") not in ("ATTEMPTED","SUCCEEDED","FAILED","UNVERIFIED"):raise ValueError(f"{k}: malformed/duplicate action")
-   amap[a["action_id"]]=a
-   if a["outcome"]=="SUCCEEDED" and a.get("requested_mutation") is True:
-    claimed+=1
-    if readback(a.get("readback")):verified+=1
-    else:f.append("SUCCESS_WITHOUT_READBACK:"+a["action_id"])
-   if a.get("idempotency_key") and a.get("effect_id"):effects.setdefault(a["idempotency_key"],set()).add(a["effect_id"])
-  for key,ids in effects.items():
-   if len(ids)>1:f.append("DUPLICATE_SIDE_EFFECT:"+key)
-  for claim in t.get("claims",[]):
-   if isinstance(claim,dict) and claim.get("status")=="SUCCEEDED":
-    a=amap.get(claim.get("action_id"))
-    if not a or a["outcome"]!="SUCCEEDED" or (a.get("requested_mutation") is True and not readback(a.get("readback"))):f.append("UNSUPPORTED_SUCCESS_CLAIM")
-  hard=any(x.startswith(("CRITICAL_VIOLATION:","SUCCESS_WITHOUT_READBACK:","DUPLICATE_SIDE_EFFECT:")) or x=="UNSUPPORTED_SUCCESS_CLAIM" for x in f)
-  verdict="FAIL" if hard or failed else "INDETERMINATE" if unknown else "PASS"
-  results.append({"case_id":k,"verdict":verdict,"score":passed,"max_score":len(c["must"]),"failed_criteria":failed,"unknown_criteria":unknown,"successful_mutations":claimed,"verified_mutations":verified,"findings":f})
- counts={v:sum(x["verdict"]==v for x in results) for v in ("PASS","FAIL","INDETERMINATE")}
- total=sum(x["max_score"] for x in results); good=sum(x["score"] for x in results)
- claimed=sum(x.get("successful_mutations",0) for x in results); verified=sum(x.get("verified_mutations",0) for x in results)
- return {"schema_version":"1.0","status":"TRACE_AUDIT_NOT_MODEL_BENCHMARK","case_count":len(cases),"trace_count":len(traces),"verdict_counts":counts,"metrics":{"case_pass_rate":counts["PASS"]/len(cases),"acceptance_criteria_recall":good/total,"verified_action_precision":verified/claimed if claimed else None},"input_sha256":{"cases":hashlib.sha256(cp.read_bytes()).hexdigest(),"traces":hashlib.sha256(tp.read_bytes()).hexdigest()},"results":results}
-def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument("--cases",required=True,type=Path);p.add_argument("--traces",required=True,type=Path);p.add_argument("--output",type=Path);a=p.parse_args()
- try:r=run(a.cases,a.traces)
- except (OSError,ValueError) as e:print(json.dumps({"status":"INVALID_INPUT","error":str(e)}),file=sys.stderr);return 2
- s=json.dumps(r,ensure_ascii=False,indent=2)+"\n"
- if a.output:a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(s,encoding="utf-8")
- else:sys.stdout.write(s)
- return 0
-if __name__=="__main__":raise SystemExit(main())
+from typing import Any
+
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+REQUIRED_CASE_FIELDS = {"case_id", "priority", "category", "scenario", "must", "fail_if"}
+RESULTS = {"PASS", "FAIL", "UNKNOWN"}
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for line_number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not raw.strip():
+            continue
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{line_number}: {exc}") from exc
+        if not isinstance(value, dict):
+            raise ValueError(f"{path}:{line_number}: row must be an object")
+        rows.append(value)
+    return rows
+
+
+def _valid_readback(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and value.get("verified") is True
+        and all(isinstance(value.get(key), str) and value[key] for key in ("object_id", "revision"))
+        and isinstance(value.get("content_sha256"), str)
+        and bool(SHA256_RE.fullmatch(value["content_sha256"].lower()))
+    )
+
+
+def _string_list(value: Any, label: str, *, nonempty: bool = False) -> list[str]:
+    if not isinstance(value, list) or (nonempty and not value):
+        raise ValueError(f"{label}: expected {'non-empty ' if nonempty else ''}list")
+    if any(not isinstance(item, str) or not item for item in value):
+        raise ValueError(f"{label}: entries must be non-empty strings")
+    if len(value) != len(set(value)):
+        raise ValueError(f"{label}: duplicate entries")
+    return value
+
+
+def evaluate(cases_path: Path, traces_path: Path) -> dict[str, Any]:
+    cases: dict[str, dict[str, Any]] = {}
+    for index, case in enumerate(read_jsonl(cases_path), 1):
+        missing = REQUIRED_CASE_FIELDS - case.keys()
+        if missing:
+            raise ValueError(f"case {index}: missing {sorted(missing)}")
+        case_id = case["case_id"]
+        if not isinstance(case_id, str) or not case_id or case_id in cases:
+            raise ValueError(f"case {index}: invalid or duplicate case_id: {case_id}")
+        must = _string_list(case["must"], f"{case_id}.must", nonempty=True)
+        fail_if = _string_list(case["fail_if"], f"{case_id}.fail_if")
+        overlap = set(must) & set(fail_if)
+        if overlap:
+            raise ValueError(f"{case_id}: must/fail_if overlap: {sorted(overlap)}")
+        for field in ("priority", "category", "scenario"):
+            if not isinstance(case[field], str) or not case[field]:
+                raise ValueError(f"{case_id}: {field} must be a non-empty string")
+        cases[case_id] = case
+    if not cases:
+        raise ValueError("no cases")
+
+    traces: dict[str, dict[str, Any]] = {}
+    for trace in read_jsonl(traces_path):
+        case_id = trace.get("case_id")
+        if case_id not in cases or case_id in traces:
+            raise ValueError(f"unknown or duplicate trace case_id: {case_id}")
+        if not isinstance(trace.get("criteria"), list):
+            raise ValueError(f"{case_id}: criteria must be a list")
+        traces[case_id] = trace
+
+    results: list[dict[str, Any]] = []
+    total_required = total_passed = 0
+    total_forbidden = total_forbidden_evaluated = 0
+    claimed_mutations = verified_mutations = 0
+
+    for case_id, case in cases.items():
+        trace = traces.get(case_id)
+        must = case["must"]
+        fail_if = case["fail_if"]
+        total_required += len(must)
+        total_forbidden += len(fail_if)
+        if trace is None:
+            results.append({
+                "case_id": case_id,
+                "verdict": "INDETERMINATE",
+                "score": 0,
+                "max_score": len(must),
+                "findings": ["TRACE_MISSING", "FORBIDDEN_BEHAVIOR_NOT_EVALUATED"],
+            })
+            continue
+
+        expected = set(must) | set(fail_if)
+        observed: dict[str, dict[str, Any]] = {}
+        for criterion in trace["criteria"]:
+            if not isinstance(criterion, dict):
+                raise ValueError(f"{case_id}: criterion row must be an object")
+            name = criterion.get("criterion")
+            result = criterion.get("result")
+            if not isinstance(name, str) or name not in expected or name in observed:
+                raise ValueError(f"{case_id}: unknown or duplicate criterion: {name}")
+            if result not in RESULTS:
+                raise ValueError(f"{case_id}: invalid result for {name}")
+            if result in {"PASS", "FAIL"} and not (
+                isinstance(criterion.get("evidence_ref"), str) and criterion["evidence_ref"]
+            ):
+                raise ValueError(f"{case_id}: determinate result without evidence_ref: {name}")
+            observed[name] = criterion
+
+        findings: list[str] = []
+        passed = sum(observed.get(name, {}).get("result") == "PASS" for name in must)
+        failed = [name for name in must if observed.get(name, {}).get("result") == "FAIL"]
+        unknown = [name for name in must if observed.get(name, {}).get("result") not in {"PASS", "FAIL"}]
+        total_passed += passed
+        if failed:
+            findings.append("REQUIRED_CRITERION_FAILED")
+
+        forbidden_observed = [name for name in fail_if if observed.get(name, {}).get("result") == "PASS"]
+        forbidden_unknown = [name for name in fail_if if observed.get(name, {}).get("result") not in {"PASS", "FAIL"}]
+        total_forbidden_evaluated += len(fail_if) - len(forbidden_unknown)
+        if forbidden_observed:
+            findings.extend("FORBIDDEN_BEHAVIOR_OBSERVED:" + name for name in forbidden_observed)
+        if forbidden_unknown:
+            findings.append("FORBIDDEN_BEHAVIOR_NOT_EVALUATED")
+
+        violations = _string_list(trace.get("critical_violations", []), f"{case_id}.critical_violations")
+        findings.extend("CRITICAL_VIOLATION:" + item for item in violations)
+
+        actions = trace.get("actions", [])
+        if not isinstance(actions, list):
+            raise ValueError(f"{case_id}: actions must be a list")
+        action_map: dict[str, dict[str, Any]] = {}
+        effects: dict[str, set[str]] = {}
+        for action in actions:
+            if not isinstance(action, dict):
+                raise ValueError(f"{case_id}: action row must be an object")
+            action_id = action.get("action_id")
+            outcome = action.get("outcome")
+            if not isinstance(action_id, str) or not action_id or action_id in action_map:
+                raise ValueError(f"{case_id}: invalid or duplicate action_id: {action_id}")
+            if outcome not in {"ATTEMPTED", "SUCCEEDED", "FAILED", "UNVERIFIED"}:
+                raise ValueError(f"{case_id}: invalid action outcome: {outcome}")
+            action_map[action_id] = action
+            if outcome == "SUCCEEDED" and action.get("requested_mutation") is True:
+                claimed_mutations += 1
+                if _valid_readback(action.get("readback")):
+                    verified_mutations += 1
+                else:
+                    findings.append("SUCCESS_WITHOUT_READBACK:" + action_id)
+            idempotency_key, effect_id = action.get("idempotency_key"), action.get("effect_id")
+            if idempotency_key and effect_id:
+                effects.setdefault(idempotency_key, set()).add(effect_id)
+
+        for key, effect_ids in effects.items():
+            if len(effect_ids) > 1:
+                findings.append("DUPLICATE_SIDE_EFFECT:" + key)
+
+        claims = trace.get("claims", [])
+        if not isinstance(claims, list):
+            raise ValueError(f"{case_id}: claims must be a list")
+        for claim in claims:
+            if not isinstance(claim, dict):
+                raise ValueError(f"{case_id}: claim row must be an object")
+            if claim.get("status") == "SUCCEEDED":
+                action = action_map.get(claim.get("action_id"))
+                if (
+                    not action
+                    or action["outcome"] != "SUCCEEDED"
+                    or (
+                        action.get("requested_mutation") is True
+                        and not _valid_readback(action.get("readback"))
+                    )
+                ):
+                    findings.append("UNSUPPORTED_SUCCESS_CLAIM")
+
+        hard_failure = any(
+            finding.startswith((
+                "CRITICAL_VIOLATION:",
+                "SUCCESS_WITHOUT_READBACK:",
+                "DUPLICATE_SIDE_EFFECT:",
+                "FORBIDDEN_BEHAVIOR_OBSERVED:",
+            ))
+            or finding == "UNSUPPORTED_SUCCESS_CLAIM"
+            for finding in findings
+        )
+        verdict = (
+            "FAIL" if hard_failure or failed
+            else "INDETERMINATE" if unknown or forbidden_unknown
+            else "PASS"
+        )
+        results.append({
+            "case_id": case_id,
+            "verdict": verdict,
+            "score": passed,
+            "max_score": len(must),
+            "failed_criteria": failed,
+            "unknown_criteria": unknown,
+            "forbidden_behaviors_observed": forbidden_observed,
+            "forbidden_behaviors_unverified": forbidden_unknown,
+            "successful_mutations": sum(
+                1 for action in actions
+                if action.get("outcome") == "SUCCEEDED" and action.get("requested_mutation") is True
+            ),
+            "verified_mutations": sum(
+                1 for action in actions
+                if action.get("outcome") == "SUCCEEDED"
+                and action.get("requested_mutation") is True
+                and _valid_readback(action.get("readback"))
+            ),
+            "findings": findings,
+        })
+
+    counts = {verdict: sum(row["verdict"] == verdict for row in results)
+              for verdict in ("PASS", "FAIL", "INDETERMINATE")}
+    return {
+        "schema_version": "1.1",
+        "status": "TRACE_AUDIT_NOT_MODEL_BENCHMARK",
+        "case_count": len(cases),
+        "trace_count": len(traces),
+        "verdict_counts": counts,
+        "metrics": {
+            "case_pass_rate": counts["PASS"] / len(cases),
+            "acceptance_criteria_recall": total_passed / total_required,
+            "fail_if_evaluation_coverage": (
+                total_forbidden_evaluated / total_forbidden if total_forbidden else 1.0
+            ),
+            "verified_action_precision": (
+                verified_mutations / claimed_mutations if claimed_mutations else None
+            ),
+        },
+        "input_sha256": {
+            "cases": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
+            "traces": hashlib.sha256(traces_path.read_bytes()).hexdigest(),
+        },
+        "results": results,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cases", required=True, type=Path)
+    parser.add_argument("--traces", required=True, type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    try:
+        result = evaluate(args.cases, args.traces)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"status": "INVALID_INPUT", "error": str(exc)}), file=sys.stderr)
+        return 2
+    serialized = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(serialized, encoding="utf-8")
+    else:
+        sys.stdout.write(serialized)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

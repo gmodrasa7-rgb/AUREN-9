@@ -82,7 +82,12 @@ def fake_github_api(data, *, changed_head_pr=None, changed_base_pr=None,
             return FakeResponse({"type": "file", "sha": blob})
         raise AssertionError("unexpected endpoint: " + endpoint)
 
-    return opener
+    def fetcher(url, token):
+        request = Request(url, headers={"Authorization": "Bearer " + token})
+        with opener(request) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    return fetcher
 
 
 class RemoteMigrationLineageTests(unittest.TestCase):

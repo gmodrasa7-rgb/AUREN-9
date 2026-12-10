@@ -65,7 +65,7 @@ class MigrationLineageInventoryTests(unittest.TestCase):
 
     def test_remote_verifier_accepts_exact_pr_commit_and_blob(self):
         candidate = {
-            "source_pr": 9, "head": "a" * 40, "branch": "feature-x",
+            "source_pr": 9, "head": "a" * 40, "base": "c" * 40, "branch": "feature-x",
             "path": "database/schema.sql", "git_blob_sha1": "b" * 40,
         }
         def fake_fetch(url, token):
@@ -75,6 +75,8 @@ class MigrationLineageInventoryTests(unittest.TestCase):
                         "base": {"sha": "c" * 40}}
             if url.endswith("/commits/" + "a" * 40):
                 return {"sha": "a" * 40}
+            if url.endswith("/commits/" + "c" * 40):
+                return {"sha": "c" * 40}
             if "/contents/database/schema.sql?" in url:
                 return {"type": "file", "sha": "b" * 40}
             raise AssertionError(url)
@@ -84,31 +86,33 @@ class MigrationLineageInventoryTests(unittest.TestCase):
 
     def test_remote_verifier_rejects_changed_pr_head(self):
         candidate = {
-            "source_pr": 9, "head": "a" * 40, "branch": "feature-x",
+            "source_pr": 9, "head": "a" * 40, "base": "c" * 40, "branch": "feature-x",
             "path": "database/schema.sql", "git_blob_sha1": "b" * 40,
         }
         def fake_fetch(url, token):
-            return {"head": {"sha": "d" * 40, "ref": "feature-x"}}
+            return {"head": {"sha": "d" * 40, "ref": "feature-x", "repo": {"full_name": "owner/repo"}}, "base": {"sha": "c" * 40}}
         with self.assertRaisesRegex(VerificationError, "PR_HEAD_MISMATCH"):
             verify_candidate("owner/repo", candidate, "token", fake_fetch)
 
     def test_remote_verifier_rejects_changed_file_blob(self):
         candidate = {
-            "source_pr": 9, "head": "a" * 40, "branch": "feature-x",
+            "source_pr": 9, "head": "a" * 40, "base": "c" * 40, "branch": "feature-x",
             "path": "database/schema.sql", "git_blob_sha1": "b" * 40,
         }
         def fake_fetch(url, token):
             if url.endswith("/pulls/9"):
-                return {"head": {"sha": "a" * 40, "ref": "feature-x"}}
+                return {"head": {"sha": "a" * 40, "ref": "feature-x", "repo": {"full_name": "owner/repo"}}, "base": {"sha": "c" * 40}}
             if url.endswith("/commits/" + "a" * 40):
                 return {"sha": "a" * 40}
+            if url.endswith("/commits/" + "c" * 40):
+                return {"sha": "c" * 40}
             return {"type": "file", "sha": "e" * 40}
-        with self.assertRaisesRegex(VerificationError, "RECORDED_FILE_BLOB_MISMATCH"):
+        with self.assertRaisesRegex(VerificationError, "CANDIDATE_BLOB_SHA_MISMATCH"):
             verify_candidate("owner/repo", candidate, "token", fake_fetch)
 
     def test_remote_verifier_rejects_branch_mismatch(self):
         candidate = {
-            "source_pr": 9, "head": "a" * 40, "branch": "feature-x",
+            "source_pr": 9, "head": "a" * 40, "base": "c" * 40, "branch": "feature-x",
             "path": "database/schema.sql", "git_blob_sha1": "b" * 40,
         }
         def fake_fetch(url, token):

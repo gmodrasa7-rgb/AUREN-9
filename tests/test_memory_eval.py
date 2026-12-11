@@ -159,6 +159,8 @@ class MemoryEvalTests(unittest.TestCase):
         )
         self.assertEqual(scored["bpref_at_k"], 0.0)
         self.assertEqual(scored["bpref"], 1.0)
+        self.assertEqual(scored["bpref_ranking_depth"], 4)
+        self.assertTrue(scored["bpref_is_full_ranking"])
         self.assertIsNone(scored["precision"])
         self.assertIsNone(scored["recall"])
         self.assertAlmostEqual(scored["known_positive_recall_at_k"], 1.0)

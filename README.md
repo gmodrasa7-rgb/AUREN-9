@@ -9,6 +9,7 @@ AG is the AUREN-level framework connecting discovery, research, evidence verific
 - Initial definition: [AG_INITIAL_DEFINITION_v0.1.md](governance/AG_INITIAL_DEFINITION_v0.1.md) — baseline definition and system boundaries.
 - Operating model: [AG_OPERATING_MODEL_v0.2_2026-11-21.md](governance/AG_OPERATING_MODEL_v0.2_2026-11-21.md) — proposal; not canonical or implemented.
 - Lifespan engineering: [AG_LIFESPAN_ENGINEERING_AND_INTEGRATION_GAP_v0.3_2026-11-21.md](research/AG_LIFESPAN_ENGINEERING_AND_INTEGRATION_GAP_v0.3_2026-11-21.md) — research proposal; not implemented.
+- AUREN-BIO Cognitive Architecture v1: [research/AUREN_BIO_COGNITIVE_ARCHITECTURE_v1.md](research/AUREN_BIO_COGNITIVE_ARCHITECTURE_v1.md) — additive cognitive graph and evidence-gated plasticity candidate; not canonical or merged.
 
 AG's target loop is discovery → analysis → evidence and counterevidence → reviewed knowledge → authorized execution → external read-back → evaluation and recovery. These documents do not establish that autonomous discovery, live semantic verification, continuous learning, or production execution is implemented. See the PR integration and evidence gates before treating any proposed capability as operational.
 
@@ -19,6 +20,7 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
 - Repository-level agent execution contract in `AGENTS.md`.
+- AUREN-BIO v1 candidate: additive cognitive-node/synapse graph, evidence-gated plasticity event log, and resource-state records; see [architecture](research/AUREN_BIO_COGNITIVE_ARCHITECTURE_v1.md). Not merged or canonical.
 
 ## Not implemented
 - Hosted or synchronized database.
@@ -46,6 +48,7 @@ python tools/auren_discovery.py discover --query "agent memory" --provider all -
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
+python tools/auren_bio.py --db data/auren.sqlite init
 python -m unittest discover -s tests -v
 ```
 

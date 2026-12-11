@@ -75,6 +75,20 @@ class BioCognitiveTests(unittest.TestCase):
         with auren_bio.connect(self.db) as con:
             self.assertEqual(con.execute("SELECT allocated FROM resource_states WHERE resource_id='cpu-1'").fetchone()[0], 2)
 
+    def test_fresh_database_bootstrap_and_biological_node_types(self):
+        with tempfile.TemporaryDirectory() as temp:
+            fresh_db = str(Path(temp) / "fresh.sqlite")
+            result = auren_bio.init_db(fresh_db)
+            self.assertEqual(result["schema_version"], 6)
+            mitochondrion = auren_bio.add_node(fresh_db, "MITOCHONDRION", "mitochondrion")
+            astrocyte = auren_bio.add_node(fresh_db, "ASTROCYTE", "astrocyte")
+            with auren_bio.connect(fresh_db) as con:
+                types = {row[0] for row in con.execute(
+                    "SELECT node_type FROM cognitive_nodes WHERE node_id IN (?,?)",
+                    (mitochondrion, astrocyte),
+                )}
+            self.assertEqual(types, {"MITOCHONDRION", "ASTROCYTE"})
+
     def test_foreign_key_and_database_integrity(self):
         with auren_bio.connect(self.db) as con:
             self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")

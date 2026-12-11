@@ -80,11 +80,14 @@ def load_cases(path: Path) -> list[dict]:
                 _nonempty_string(item.get("text"), "evidence.text", case_id)
             if len(evidence_ids) != len(set(evidence_ids)):
                 raise ValueError(f"{case_id}: duplicate evidence_id")
+            source_ids = _unique_ids(case.get("source_evidence_ids"), "source_evidence_ids", case_id)
             gold_ids = _unique_ids(case.get("gold_evidence_ids", []), "gold_evidence_ids", case_id)
             retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids"), "retrieved_evidence_ids", case_id)
             cited_ids = _unique_ids(case.get("cited_evidence_ids", []), "cited_evidence_ids", case_id)
-            if not set(gold_ids).issubset(evidence_ids):
-                raise ValueError(f"{case_id}: gold evidence missing from evidence inventory")
+            if not set(gold_ids).issubset(source_ids):
+                raise ValueError(f"{case_id}: gold evidence missing from source evidence inventory")
+            if not set(evidence_ids).issubset(source_ids):
+                raise ValueError(f"{case_id}: stored evidence missing from source evidence inventory")
             if not set(retrieved_ids).issubset(evidence_ids):
                 raise ValueError(f"{case_id}: retrieved evidence missing from evidence inventory")
             if not set(cited_ids).issubset(retrieved_ids):
@@ -163,12 +166,25 @@ def _evaluate_group(rows: list[dict]) -> dict:
             f1.append(token_f1(row["answer"], row["gold_answer"]))
     citation_p, citation_r, coverage = [], [], []
     unsupported, total_claims = 0, 0
+    operation_counts = Counter()
     for row in rows:
         gold, cited = set(row.get("gold_evidence_ids", [])), set(row.get("cited_evidence_ids", []))
         if gold or cited:
             citation_p.append(_ratio(len(gold & cited), len(cited)) or 0.0)
             citation_r.append(_ratio(len(gold & cited), len(gold)) or 0.0)
-        retrieved = set(row.get("retrieved_evidence_ids", row["_evidence_ids"]))
+        retrieved = set(row.get("retrieved_evidence_ids", []))
+        stored = set(row["_evidence_ids"])
+        if row["answerable"]:
+            missing_from_store = gold - stored
+            missing_from_retrieval = (gold & stored) - retrieved
+            if missing_from_store:
+                operation_counts["encoding_failure"] += 1
+            elif missing_from_retrieval:
+                operation_counts["retrieval_failure"] += 1
+            elif row["abstained"] or normalize_answer(row["answer"]) != normalize_answer(row["gold_answer"]):
+                operation_counts["generation_failure"] += 1
+            else:
+                operation_counts["end_to_end_success"] += 1
         if gold:
             coverage.append(_ratio(len(gold & retrieved), len(gold)) or 0.0)
         claims = row.get("claims", [])
@@ -200,6 +216,13 @@ def _evaluate_group(rows: list[dict]) -> dict:
         "human_adjudicated_claim_support": {
             "claims": total_claims, "unsupported_claims": unsupported,
             "unsupported_claim_rate": _ratio(unsupported, total_claims),
+        },
+        "operation_level_failure_diagnosis": {
+            "encoding_failures": operation_counts["encoding_failure"],
+            "retrieval_failures": operation_counts["retrieval_failure"],
+            "generation_failures": operation_counts["generation_failure"],
+            "end_to_end_successes": operation_counts["end_to_end_success"],
+            "diagnosed_answerable_cases": sum(operation_counts.values()),
         },
     }
 

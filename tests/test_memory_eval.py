@@ -420,7 +420,7 @@ class MemoryEvalTests(unittest.TestCase):
     def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
         row = {
             "case_id": "bad-query", "category": "syntax", "query": "foo AND",
-            "relevant_entity_ids": ["mem_1"],
+            "relevant_entity_ids": ["mem_1"], "judged_entity_ids": ["mem_1"],
         }
         self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
         result = evaluate(self.db, self.dataset, k=5)
@@ -432,6 +432,7 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["retrieval_error_rate"], 1.0)
         self.assertEqual(result["successful_retrieval_metrics"]["cases"], 0)
         self.assertEqual(result["successful_retrieval_metrics"]["hit"], 0)
+        self.assertFalse(result["cases"][0]["metrics"]["bpref_is_full_ranking"])
 
 
 if __name__ == "__main__":

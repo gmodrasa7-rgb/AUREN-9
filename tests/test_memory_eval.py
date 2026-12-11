@@ -67,6 +67,21 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(result["by_category"]["failure_recovery"]["cases"], 1)
         self.assertEqual(result["errors"], [])
 
+    def test_equal_rank_results_use_stable_entity_id_tiebreak(self):
+        with sqlite3.connect(self.db) as con:
+            for memory_id in ("mem_z", "mem_a"):
+                con.execute(
+                    "INSERT INTO memory_items(memory_id,memory_type,title,body) "
+                    "VALUES(?,?,?,?)",
+                    (memory_id, "EPISODIC", "과거 동기화 실패",
+                     "양방향 동기화 충돌 재현 및 복구"),
+                )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(
+            result["cases"][0]["retrieved_entity_ids"],
+            ["mem_1", "mem_a", "mem_z"],
+        )
+
     def test_precision_recall_and_rank(self):
         scored = score_case({"a", "b"}, ["x", "b", "a"], 3)
         self.assertAlmostEqual(scored["precision"], 2 / 3)

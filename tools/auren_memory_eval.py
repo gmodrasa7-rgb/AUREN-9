@@ -380,6 +380,7 @@ def _evaluate_snapshot(
             row = {
                 "case_id": case["case_id"],
                 "category": case["category"],
+                "split_group_id": case.get("split_group_id"),
                 "metrics": metrics_for_case,
                 "judgment_status": (
                     "EXPLICIT_JUDGMENTS" if judged_ids is not None

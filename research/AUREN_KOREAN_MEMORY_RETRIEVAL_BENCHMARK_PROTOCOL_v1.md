@@ -11,10 +11,16 @@ performance result.
 1. FTS5 BM25 with the repository's current unicode61 tokenizer (baseline).
 2. BM25 over the same memory records after Korean morphological tokenization
    (Kiwi or MeCab-ko; exact package/model/version and dictionary hash recorded).
-3. Korean-capable dense retrieval (KoE5 candidate; exact model revision and
-   embedding normalization recorded).
+3. Korean-capable dense retrieval candidates selected from MTEB(kor, v2)
+   retrieval tasks; include KoE5 only if its exact revision and license are
+   documented. Record model revision, tokenizer, normalization, and inference
+   runtime.
 4. Hybrid lexical+dense retrieval using Reciprocal Rank Fusion (RRF), with
    fusion constant preregistered before test evaluation.
+5. Optional late-interaction candidate (e.g. KURE-v2) only after confirming
+   exact artifact, license, runtime/storage requirements, and compatibility.
+   External leaderboard rank is a candidate-selection signal, never an AUREN
+   performance claim.
 
 Optional tokenization candidates are isolated behind adapters. Core AUREN remains
 stdlib-only; no network model calls and no automatic upload of private memory.
@@ -48,6 +54,13 @@ cure for pooling bias. Do not calculate ordinary precision/recall as if
 unjudged documents were nonrelevant.
 
 ## Metrics
+- Korean external benchmark reference: MTEB(kor, v2), with 20 tasks across
+  retrieval, reranking, clustering, pair classification, classification, and
+  semantic similarity. For AUREN retrieval comparisons, use only retrieval
+  tasks relevant to the domain and record dataset version and task split.
+- Candidate models such as KURE-v2 must be evaluated against the same frozen
+  AUREN corpus and qrels; do not import external leaderboard averages as local
+  expected performance.
 - Exhaustive qrels: Recall@5/10, MRR@10, nDCG@10, Success@5/10.
 - Incomplete qrels: bpref and bpref@k as sensitivity measures, judged coverage,
   and explicit unjudged-result counts. Do not mix these with exhaustive metrics.
@@ -89,6 +102,9 @@ A method is eligible for adoption only if:
   https://doi.org/10.1109/ICACI58115.2023.10146145
 - LongMemEval (ICLR 2025): https://arxiv.org/abs/2410.10813
 - LongMemEval-V2 (2026): https://arxiv.org/abs/2605.12493
+- MTEB Korean v2 benchmark: https://leaderboard.mteb.org/benchmark/MTEB%28kor%2C%20v2%29
+- MTEB benchmark catalogue: https://docs.mteb.org/overview/available_benchmarks/
+- KURE-v2 project and evaluation details: https://github.com/nlpai-lab/KURE
 - ARES (NAACL 2024): https://aclanthology.org/2024.naacl-long.20/
 - Smucker et al. (SIGIR 2009): https://doi.org/10.1145/1571941.1572050
 - Buckley & Voorhees (SIGIR 2004): https://doi.org/10.1145/1008992.1009000

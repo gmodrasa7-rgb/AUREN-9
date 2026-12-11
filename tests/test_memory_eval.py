@@ -78,7 +78,7 @@ class MemoryEvalTests(unittest.TestCase):
             ],
             capture_output=True, text=True, check=False,
         )
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 1)
         saved = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(len(saved["errors"]), 1)
 
@@ -92,6 +92,11 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(len(result["errors"]), 1)
         self.assertEqual(result["metrics"]["retrieval_errors"], 1)
         self.assertEqual(result["metrics"]["hit"], 0.0)
+        self.assertEqual(result["metrics"]["attempted_cases"], 1)
+        self.assertEqual(result["metrics"]["successful_cases"], 0)
+        self.assertEqual(result["metrics"]["retrieval_error_rate"], 1.0)
+        self.assertEqual(result["successful_retrieval_metrics"]["cases"], 0)
+        self.assertEqual(result["successful_retrieval_metrics"]["hit"], 0)
 
 
 if __name__ == "__main__":

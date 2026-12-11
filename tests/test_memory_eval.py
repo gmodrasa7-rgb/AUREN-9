@@ -59,13 +59,14 @@ class MemoryEvalTests(unittest.TestCase):
 
     def test_incomplete_judgments_report_unjudged_results(self):
         scored = score_case(
-            {"relevant"}, ["unjudged", "relevant", "judged_nonrelevant"], 3,
-            judged={"relevant", "judged_nonrelevant"},
+            {"relevant_1", "relevant_2"},
+            ["unjudged", "relevant_1", "judged_nonrelevant", "relevant_2"], 4,
+            judged={"relevant_1", "relevant_2", "judged_nonrelevant"},
         )
-        self.assertEqual(scored["judged_retrieved_at_k"], 2)
+        self.assertEqual(scored["judged_retrieved_at_k"], 3)
         self.assertEqual(scored["unjudged_retrieved_at_k"], 1)
-        self.assertAlmostEqual(scored["judgment_coverage_at_k"], 2 / 3)
-        self.assertEqual(scored["judged_precision_at_k"], 0.5)
+        self.assertAlmostEqual(scored["judgment_coverage_at_k"], 3 / 4)
+        self.assertAlmostEqual(scored["judged_precision_at_k"], 2 / 3)
         self.assertEqual(scored["bpref_at_k"], 0.5)
 
     def test_judgments_must_include_all_relevant_ids(self):

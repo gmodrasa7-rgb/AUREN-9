@@ -115,7 +115,11 @@ def score_case(
 def aggregate(rows: list[dict]) -> dict:
     fields = ("hit", "precision", "recall", "reciprocal_rank", "ndcg")
     if not rows:
-        return {"cases": 0, **{field: 0.0 for field in fields}}
+        return {
+            "cases": 0,
+            "explicitly_judged_cases": 0,
+            **{field: 0.0 for field in fields},
+        }
     result = {"cases": len(rows)}
     for field in fields:
         result[field] = round(statistics.mean(row[field] for row in rows), 6)
@@ -284,7 +288,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--dataset", type=Path, required=True,
-                        help="Private JSONL with case_id, category, query, relevant_entity_ids")
+                        help="Private JSONL with case_id, category, query, relevant_entity_ids; optional judged_entity_ids")
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -301,7 +305,7 @@ def main() -> int:
         "by_category": result["by_category"],
         "output": str(args.output),
     }, ensure_ascii=False, indent=2))
-    # A benchmark run with query failures is an incomplete evaluation, not success.
+    # Query failures or a stale/corrupt memory index make the evaluation incomplete.
     return 1 if result["errors"] or not result["index_integrity"]["consistent"] else 0
 
 

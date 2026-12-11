@@ -94,7 +94,7 @@ class MemoryEvalTests(unittest.TestCase):
             },
         ]
         self.dataset.write_text(
-            "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows),
+            "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
             encoding="utf-8",
         )
         result = evaluate(self.db, self.dataset, k=5)

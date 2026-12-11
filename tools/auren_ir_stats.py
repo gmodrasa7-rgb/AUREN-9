@@ -73,7 +73,7 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
     judgment_mode=None,baseline_index="shared",candidate_index="shared")->dict:
     left=json.loads(Path(baseline_path).read_text(encoding="utf-8"))
     right=json.loads(Path(candidate_path).read_text(encoding="utf-8"))
-    for f in ("database_sha256","dataset_sha256","benchmark","version"):
+    for f in ("database_sha256","dataset_sha256","benchmark","version","scope"):
         if left.get(f) is None or left.get(f)!=right.get(f):
             raise ValueError(f"{f} must match and be present in both result files")
     def get_k(doc):
@@ -118,7 +118,7 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
       iterations=iterations,permutations=permutations,confidence=confidence,seed=seed)
     return {"metric":metric,"judgment_mode":judgment_mode,
       "baseline_index":baseline_index,"candidate_index":candidate_index,"cutoff_k":lk,
-      "benchmark":left["benchmark"],"benchmark_version":left["version"],
+      "benchmark":left["benchmark"],"benchmark_version":left["version"],"scope":left["scope"],
       "baseline_file":str(baseline_path),"candidate_file":str(candidate_path),
       "database_sha256":left["database_sha256"],"dataset_sha256":left["dataset_sha256"],**result}
 

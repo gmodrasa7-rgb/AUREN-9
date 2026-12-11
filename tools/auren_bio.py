@@ -55,23 +55,24 @@ def add_node(db_path, node_type, label, description="", epistemic_status="UNVERI
     return node_id
 
 
-def add_edge(db_path, source_node_id, target_node_id, relation_type, polarity="NEUTRAL", weight=0.1, confidence=None, status="HYPOTHESIS"):
+def add_edge(db_path, source_node_id, target_node_id, relation_type, polarity="NEUTRAL", weight=0.1, confidence=None, status="HYPOTHESIS", claim_id=None):
     edge_id = "syn_" + uuid.uuid4().hex[:20]
     with connect(db_path) as con:
         con.execute(
-            """INSERT INTO synaptic_edges(edge_id,source_node_id,target_node_id,relation_type,polarity,weight,confidence,status)
-               VALUES(?,?,?,?,?,?,?,?)""",
-            (edge_id, source_node_id, target_node_id, relation_type, polarity, weight, confidence, status),
+            """INSERT INTO synaptic_edges(edge_id,source_node_id,target_node_id,relation_type,claim_id,polarity,weight,confidence,status)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (edge_id, source_node_id, target_node_id, relation_type, claim_id, polarity, weight, confidence, status),
         )
     return edge_id
 
 
-def apply_plasticity(db_path, edge_id, evidence_refs, evidence_status, independent_source_count,
-                     delta, rationale, polarity=None):
-    """Update a synapse only with independently verified evidence.
+def apply_plasticity(db_path, edge_id, evidence_refs, delta, rationale, polarity=None):
+    """Update a synapse only from evidence attached to its canonical claim.
 
-    Source independence is asserted by the caller and must be established by
-    IVS-0R; this function does not authenticate bibliographic independence.
+    The claim must already be CONFIRMED. Evidence IDs must all belong to that
+    claim, refer to ACTIVE sources, and represent at least two source records.
+    Distinct source records are not proof of independent studies; IVS-0R must
+    still inspect shared cohorts, datasets, teams, and citation dependencies.
     """
     refs = sorted(set(str(x).strip() for x in (evidence_refs or []) if str(x).strip()))
     with connect(db_path) as con:
@@ -79,14 +80,38 @@ def apply_plasticity(db_path, edge_id, evidence_refs, evidence_status, independe
         if edge is None:
             raise ValueError("synaptic edge not found")
         old_weight = float(edge["weight"])
-        eligible = evidence_status == "CONFIRMED" and independent_source_count >= 2 and len(refs) >= 2
+        claim = con.execute(
+            "SELECT epistemic_status FROM claims WHERE claim_id=?", (edge["claim_id"],)
+        ).fetchone() if edge["claim_id"] else None
+
+        rows = []
+        if refs and claim:
+            placeholders = ",".join("?" for _ in refs)
+            rows = con.execute(
+                f"""SELECT e.evidence_id,e.direction,e.source_id,s.status AS source_status
+                    FROM evidence e JOIN sources s ON s.source_id=e.source_id
+                    WHERE e.claim_id=? AND e.evidence_id IN ({placeholders})""",
+                [edge["claim_id"], *refs],
+            ).fetchall()
+
+        expected_direction = {"SUPPORTIVE": "SUPPORTS", "INHIBITORY": "CONTRADICTS"}.get(edge["polarity"])
+        eligible = (
+            claim is not None
+            and claim["epistemic_status"] == "CONFIRMED"
+            and len(refs) >= 2
+            and len(rows) == len(refs)
+            and len({row["source_id"] for row in rows if row["source_status"] == "ACTIVE"}) >= 2
+            and all(row["source_status"] == "ACTIVE" for row in rows)
+            and expected_direction is not None
+            and all(row["direction"] == expected_direction for row in rows)
+        )
         if not eligible:
             con.execute(
                 """INSERT INTO plasticity_events(event_id,edge_id,event_type,previous_weight,new_weight,
                    evidence_refs_json,rule_version,rationale) VALUES(?,?,?,?,?,?,?,?)""",
                 ("pl_evt_" + uuid.uuid4().hex[:20], edge_id, "HOLD", old_weight, old_weight,
                  json.dumps(refs, ensure_ascii=False), PLASTICITY_RULE_VERSION,
-                 "HOLD: requires CONFIRMED evidence, at least two independent sources, and at least two distinct evidence references. " + rationale),
+                 "HOLD: requires a CONFIRMED linked claim, at least two distinct evidence IDs from two ACTIVE source records, and direction consistent with edge polarity. " + rationale),
             )
             return {"status": "HOLD", "previous_weight": old_weight, "new_weight": old_weight}
 

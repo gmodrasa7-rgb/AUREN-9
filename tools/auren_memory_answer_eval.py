@@ -90,6 +90,8 @@ def load_cases(path: Path) -> list[dict]:
             gold_ids = _unique_ids(case.get("gold_evidence_ids", []), "gold_evidence_ids", case_id)
             retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids"), "retrieved_evidence_ids", case_id)
             cited_ids = _unique_ids(case.get("cited_evidence_ids", []), "cited_evidence_ids", case_id)
+            if case["answerable"] and not gold_ids:
+                raise ValueError(f"{case_id}: answerable cases require at least one gold source evidence ID")
             if not set(gold_ids).issubset(source_ids):
                 raise ValueError(f"{case_id}: gold evidence missing from source evidence inventory")
             if not set(retrieved_ids).issubset(evidence_ids):

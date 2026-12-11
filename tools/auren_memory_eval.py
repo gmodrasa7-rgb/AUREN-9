@@ -26,6 +26,18 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def fts_storage_bytes(con: sqlite3.Connection, table_prefix: str) -> int | None:
+    """Return FTS5 shadow-table bytes via dbstat, or None if unavailable."""
+    try:
+        row = con.execute(
+            "SELECT sum(pgsize) FROM dbstat WHERE name GLOB ?",
+            (table_prefix + "_*",),
+        ).fetchone()
+        return int(row[0]) if row and row[0] is not None else 0
+    except sqlite3.DatabaseError:
+        return None
+
+
 def check_fts5_integrity(db_path: Path) -> dict:
     """Run FTS5's write-command integrity check on a disposable DB snapshot.
 
@@ -321,8 +333,13 @@ def _evaluate_snapshot(
                 missing_index_ids or orphan_index_ids or duplicate_index_ids or stale_index_ids
             ) and fts5_internal_check["consistent"],
         }
+        shared_index_storage_bytes = fts_storage_bytes(con, "research_fts")
         isolated = None
+        isolated_build_ms = None
+        isolated_storage_bytes = None
+        isolated_latencies = []
         if compare_memory_isolated:
+            isolated_build_started = time.perf_counter()
             isolated = sqlite3.connect(":memory:")
             isolated.execute(
                 "CREATE VIRTUAL TABLE memory_only_fts USING "
@@ -335,6 +352,8 @@ def _evaluate_snapshot(
                     for memory_id, (title, body) in sorted(memory_content.items())
                 ],
             )
+            isolated_build_ms = (time.perf_counter() - isolated_build_started) * 1000
+            isolated_storage_bytes = fts_storage_bytes(isolated, "memory_only_fts")
         all_rows = []
         categories = defaultdict(list)
         errors = []
@@ -394,6 +413,7 @@ def _evaluate_snapshot(
                 "error": error,
             }
             if isolated is not None and error is None:
+                isolated_started = time.perf_counter()
                 try:
                     isolated_retrieved = []
                     isolated_bpref = []
@@ -429,6 +449,10 @@ def _evaluate_snapshot(
                         "error_type": type(exc).__name__,
                         "error": str(exc),
                     })
+                finally:
+                    isolated_elapsed = (time.perf_counter() - isolated_started) * 1000
+                    isolated_latencies.append(isolated_elapsed)
+                    row["memory_isolated_latency_ms"] = round(isolated_elapsed, 3)
             all_rows.append(row)
             categories[case["category"]].append(row["metrics"])
     finally:
@@ -470,6 +494,25 @@ def _evaluate_snapshot(
                 row["memory_isolated_metrics"] for row in all_rows
                 if "memory_isolated_metrics" in row
             ]) if compare_memory_isolated else None,
+        },
+        "index_performance": {
+            "shared_index_storage_bytes": shared_index_storage_bytes,
+            "shared_query_latency_ms": {
+                "attempted_cases": len(latencies),
+                "median": round(statistics.median(latencies), 3) if latencies else None,
+                "p95_nearest_rank": round(sorted(latencies)[max(0, math.ceil(.95 * len(latencies)) - 1)], 3) if latencies else None,
+            },
+            "memory_isolated": {
+                "index_storage_bytes": isolated_storage_bytes,
+                "build_latency_ms": round(isolated_build_ms, 3) if isolated_build_ms is not None else None,
+                "query_latency_ms": {
+                    "attempted_cases": len(isolated_latencies),
+                    "median": round(statistics.median(isolated_latencies), 3) if isolated_latencies else None,
+                    "p95_nearest_rank": round(sorted(isolated_latencies)[max(0, math.ceil(.95 * len(isolated_latencies)) - 1)], 3) if isolated_latencies else None,
+                },
+                "query_errors": len(isolated_errors),
+            } if compare_memory_isolated else None,
+            "storage_measurement": "SQLite dbstat shadow-table page bytes; null means dbstat unavailable",
         },
         "index_integrity": index_integrity,
         "judgment_summary": {

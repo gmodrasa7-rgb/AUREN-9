@@ -103,65 +103,92 @@ def score_case(
     judged: set[str] | None = None,
 ) -> dict:
     top = retrieved[:k]
-    hits = [1 if item in relevant else 0 for item in top]
-    hit_count = sum(hits)
-    reciprocal_rank = next((1.0 / (i + 1) for i, hit in enumerate(hits) if hit), 0.0)
-    dcg = sum(hit / math.log2(i + 2) for i, hit in enumerate(hits))
-    ideal_count = min(len(relevant), k)
-    idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_count))
-    result = {
-        "hit": int(hit_count > 0),
-        "precision": hit_count / k,
-        "recall": hit_count / len(relevant),
-        "reciprocal_rank": reciprocal_rank,
-        "ndcg": dcg / idcg if idcg else 0.0,
-        "retrieved": len(retrieved),
-        "relevant": len(relevant),
-        "relevant_retrieved": hit_count,
-    }
-    if judged is not None:
-        judged_top = [item for item in top if item in judged]
-        judged_relevant = sum(item in relevant for item in judged_top)
-        judged_nonrelevant = judged - relevant
+    if judged is None:
+        # Legacy mode assumes the qrels are exhaustive for this query.
+        hits = [1 if item in relevant else 0 for item in top]
+        hit_count = sum(hits)
+        reciprocal_rank = next((1.0 / (i + 1) for i, hit in enumerate(hits) if hit), 0.0)
+        dcg = sum(hit / math.log2(i + 2) for i, hit in enumerate(hits))
+        ideal_count = min(len(relevant), k)
+        idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_count))
+        return {
+            "hit": int(hit_count > 0),
+            "precision": hit_count / k,
+            "recall": hit_count / len(relevant),
+            "reciprocal_rank": reciprocal_rank,
+            "ndcg": dcg / idcg if idcg else 0.0,
+            "retrieved": len(retrieved),
+            "relevant": len(relevant),
+            "relevant_retrieved": hit_count,
+            "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION",
+        }
+
+    # In pooled/incomplete qrels, unjudged documents are excluded from
+    # judged-ranking metrics. They are never silently treated as non-relevant.
+    judged_nonrelevant = judged - relevant
+    judged_top = [item for item in top if item in judged]
+    judged_relevant = sum(item in relevant for item in judged_top)
+    judged_hits = [1 if item in relevant else 0 for item in judged_top]
+    judged_rr = next((1.0 / (i + 1) for i, hit in enumerate(judged_hits) if hit), 0.0)
+    judged_dcg = sum(hit / math.log2(i + 2) for i, hit in enumerate(judged_hits))
+    judged_ideal_count = min(len(relevant), k)
+    judged_idcg = sum(1.0 / math.log2(i + 2) for i in range(judged_ideal_count))
+
+    def bpref(ranking: list[str]) -> float:
         denominator = min(len(relevant), len(judged_nonrelevant))
+        if not relevant:
+            return 0.0
         nonrelevant_seen = 0
-        bpref_total = 0.0
-        for item in top:
+        total = 0.0
+        retrieved_relevant = set()
+        for item in ranking:
             if item in relevant:
-                bpref_total += max(0.0, 1.0 - nonrelevant_seen / denominator) if denominator else 1.0
+                retrieved_relevant.add(item)
+                total += max(0.0, 1.0 - nonrelevant_seen / denominator) if denominator else 1.0
             elif item in judged_nonrelevant:
                 nonrelevant_seen += 1
-        result.update({
-            "judged_retrieved_at_k": len(judged_top),
-            "unjudged_retrieved_at_k": len(top) - len(judged_top),
-            "judgment_coverage_at_k": len(judged_top) / len(top) if top else 0.0,
-            "judged_precision_at_k": judged_relevant / len(judged_top) if judged_top else 0.0,
-            "bpref_at_k": bpref_total / len(relevant),
-        })
-    return result
+        # Relevant documents not retrieved contribute zero, as in ranked retrieval.
+        return total / len(relevant)
 
+    judged_ranking = [item for item in retrieved if item in judged]
+    return {
+        "hit": int(judged_relevant > 0),
+        "precision": None,
+        "recall": None,
+        "reciprocal_rank": None,
+        "ndcg": None,
+        "known_positive_recall_at_k": judged_relevant / len(relevant) if relevant else 0.0,
+        "judged_mrr_at_k": judged_rr,
+        "judged_ndcg_at_k": judged_dcg / judged_idcg if judged_idcg else 0.0,
+        "retrieved": len(retrieved),
+        "relevant": len(relevant),
+        "relevant_retrieved": judged_relevant,
+        "judgment_mode": "INCOMPLETE_POOLED_JUDGMENTS",
+        "judged_retrieved_at_k": len(judged_top),
+        "unjudged_retrieved_at_k": len(top) - len(judged_top),
+        "judgment_coverage_at_k": len(judged_top) / len(top) if top else 0.0,
+        "judged_precision_at_k": judged_relevant / len(judged_top) if judged_top else 0.0,
+        "bpref_at_k": bpref([item for item in top if item in judged]),
+        "bpref": bpref(judged_ranking),
+    }
 
 def aggregate(rows: list[dict]) -> dict:
-    fields = ("hit", "precision", "recall", "reciprocal_rank", "ndcg")
+    metric_fields = (
+        "hit", "precision", "recall", "reciprocal_rank", "ndcg",
+        "known_positive_recall_at_k", "judged_mrr_at_k", "judged_ndcg_at_k",
+        "judged_retrieved_at_k", "unjudged_retrieved_at_k",
+        "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
+    )
     if not rows:
-        return {
-            "cases": 0,
-            "explicitly_judged_cases": 0,
-            **{field: 0.0 for field in fields},
-        }
+        return {"cases": 0, **{field: None for field in metric_fields}}
     result = {"cases": len(rows)}
-    for field in fields:
-        result[field] = round(statistics.mean(row[field] for row in rows), 6)
-    judged_rows = [row for row in rows if "bpref_at_k" in row]
-    result["explicitly_judged_cases"] = len(judged_rows)
-    if judged_rows:
-        for field in (
-            "judged_retrieved_at_k", "unjudged_retrieved_at_k",
-            "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k",
-        ):
-            result[field] = round(statistics.mean(row[field] for row in judged_rows), 6)
+    for field in metric_fields:
+        values = [row[field] for row in rows if field in row and row[field] is not None]
+        if values:
+            result[field] = round(statistics.mean(values), 6)
+    modes = sorted({row.get("judgment_mode", "UNKNOWN") for row in rows})
+    result["judgment_modes"] = modes
     return result
-
 
 def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     if k < 1:
@@ -293,7 +320,7 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     return {
         "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL",
         "version": 2,
-        "scope": "FTS5 memory-only retrieval; end-to-end metrics count query errors as misses; successful_retrieval_metrics isolates ranking quality; optional judged_entity_ids enables judged-only metrics; no answer-generation or autonomous-agent score",
+        "scope": "FTS5 memory-filtered retrieval over a shared FTS5 table; exhaustive legacy qrels use standard metrics; explicitly incomplete pooled qrels exclude unjudged documents from judged-ranking metrics and report known-positive recall; no answer-generation or autonomous-agent score",
         "database_sha256": sha256_file(db_path),
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,

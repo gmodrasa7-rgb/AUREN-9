@@ -57,21 +57,27 @@ Example:
 ```json
 {
   "case_id": "synthetic-001",
+  "source_group_id": "conversation-001",
   "category": "knowledge_update",
   "question": "What is the latest approved state?",
   "answerable": true,
   "gold_answer": "The proposal remains open and unmerged.",
   "answer": "The proposal remains open and unmerged.",
   "abstained": false,
-  "evidence": [{"evidence_id": "ev1", "text": "Synthetic evidence text"}],
-  "retrieved_evidence_ids": ["ev1"],
-  "gold_evidence_ids": ["ev1"],
-  "cited_evidence_ids": ["ev1"],
+  "source_evidence_ids": ["fact1"],
+  "evidence": [{
+    "evidence_id": "memory-chunk-1",
+    "text": "Synthetic evidence text",
+    "source_fact_ids": ["fact1"]
+  }],
+  "retrieved_evidence_ids": ["memory-chunk-1"],
+  "gold_evidence_ids": ["fact1"],
+  "cited_evidence_ids": ["memory-chunk-1"],
   "claims": [{
     "claim_id": "claim1",
     "text": "The proposal is not merged.",
     "supported": true,
-    "evidence_ids": ["ev1"]
+    "evidence_ids": ["memory-chunk-1"]
   }]
 }
 ```

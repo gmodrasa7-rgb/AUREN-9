@@ -53,6 +53,22 @@ class IRStatsValidationTests(unittest.TestCase):
     def test_shared_vs_isolated_index_comparison(self):
         r=compare_result_files(self.base,self.candidate,"hit",baseline_index="shared",candidate_index="memory-isolated")
         self.assertEqual(r["baseline_index"],"shared"); self.assertEqual(r["candidate_index"],"memory-isolated")
+    def test_incomplete_qrels_reject_hit_as_inferential_metric(self):
+        for doc in (self.doc,self.cand):
+            for row in doc["cases"]:
+                row["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"
+        self.write()
+        with self.assertRaisesRegex(ValueError,"only with bpref"):
+            compare_result_files(self.base,self.candidate,"hit")
+    def test_incomplete_qrels_bpref_requires_full_ranking(self):
+        for doc in (self.doc,self.cand):
+            for row in doc["cases"]:
+                row["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"
+                row["metrics"]["bpref"]=0.5
+                row["metrics"]["bpref_is_full_ranking"]=False
+        self.write()
+        with self.assertRaisesRegex(ValueError,"complete retrieval ranking"):
+            compare_result_files(self.base,self.candidate,"bpref")
     def test_rejects_nonfinite_scores(self):
         self.cand["cases"][0]["metrics"]["hit"]=float("nan"); self.write()
         with self.assertRaisesRegex(ValueError,"not finite"): compare_result_files(self.base,self.candidate,"hit")

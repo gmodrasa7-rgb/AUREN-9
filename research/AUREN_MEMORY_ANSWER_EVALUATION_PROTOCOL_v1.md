@@ -44,7 +44,7 @@ Evidence fields:
 - `source_evidence_ids`: complete IDs of evidence facts present in the frozen source history, including facts not encoded into memory.
 - `evidence`: list of `{evidence_id, text}` records actually stored in the memory snapshot. This is the encoding output inventory; text is private.
 - `retrieved_evidence_ids`: required stored evidence IDs actually returned by the native retriever. Never omit this field.
-- `gold_evidence_ids`: adjudicated evidence IDs sufficient for the answer.
+- `gold_evidence_ids`: non-empty, adjudicated source-fact IDs sufficient for each answerable case; empty for unanswerable cases.
 - `cited_evidence_ids`: evidence IDs explicitly cited by the answer.
 
 Claim support fields:

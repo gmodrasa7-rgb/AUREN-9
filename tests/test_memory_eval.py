@@ -149,6 +149,32 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertAlmostEqual(scored["judgment_coverage_at_k"], 3 / 4)
         self.assertAlmostEqual(scored["judged_precision_at_k"], 2 / 3)
         self.assertEqual(scored["bpref_at_k"], 0.5)
+        self.assertEqual(scored["bpref"], 0.5)
+        self.assertIsNone(scored["precision"])
+        self.assertIsNone(scored["recall"])
+        self.assertAlmostEqual(scored["known_positive_recall_at_k"], 1.0)
+
+    def test_shared_fts5_nonmemory_rows_change_memory_bm25_statistics(self):
+        with sqlite3.connect(self.db) as con:
+            before = con.execute(
+                "SELECT rank FROM research_fts "
+                "WHERE research_fts MATCH ? AND entity_type='memory' "
+                "AND entity_id='mem_1'",
+                ("양방향",),
+            ).fetchone()[0]
+            for index in range(20):
+                con.execute(
+                    "INSERT INTO research_fts(entity_type,entity_id,title,body) "
+                    "VALUES('claim',?,?,?)",
+                    (f"claim_{index}", "양방향", "양방향 양방향 양방향"),
+                )
+            after = con.execute(
+                "SELECT rank FROM research_fts "
+                "WHERE research_fts MATCH ? AND entity_type='memory' "
+                "AND entity_id='mem_1'",
+                ("양방향",),
+            ).fetchone()[0]
+        self.assertNotEqual(before, after)
 
     def test_judgments_must_include_all_relevant_ids(self):
         row = {

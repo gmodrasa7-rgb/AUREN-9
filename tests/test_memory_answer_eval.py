@@ -106,12 +106,12 @@ class MemoryAnswerEvalTests(unittest.TestCase):
             case_id="encoding", source_group_id="g1",
             source_evidence_ids=["ev1", "ev2"],
             gold_evidence_ids=["ev2"], retrieved_evidence_ids=[],
-            cited_evidence_ids=[], answer="wrong"
+            cited_evidence_ids=[], claims=[], answer="wrong"
         )
         retrieval = self.answerable_case(
             case_id="retrieval", source_group_id="g2",
             gold_evidence_ids=["ev1"], retrieved_evidence_ids=[],
-            cited_evidence_ids=[], answer="wrong"
+            cited_evidence_ids=[], claims=[], answer="wrong"
         )
         generation = self.answerable_case(
             case_id="generation", source_group_id="g3",

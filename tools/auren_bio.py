@@ -171,13 +171,30 @@ def main():
     edge.add_argument("--relation", required=True)
     edge.add_argument("--polarity", default="NEUTRAL")
     edge.add_argument("--weight", type=float, default=0.1)
+    edge.add_argument("--claim")
+    plasticity = sub.add_parser("plasticity")
+    plasticity.add_argument("--edge", required=True)
+    plasticity.add_argument("--evidence", action="append", required=True)
+    plasticity.add_argument("--delta", type=float, required=True)
+    plasticity.add_argument("--rationale", required=True)
+    resource = sub.add_parser("resource-state")
+    resource.add_argument("--id", required=True)
+    resource.add_argument("--type", dest="resource_type", choices=["CPU","MEMORY","TOKEN_BUDGET","TIME_BUDGET","STORAGE","OTHER"], required=True)
+    resource.add_argument("--capacity", type=float, required=True)
+    resource.add_argument("--allocated", type=float, required=True)
+    resource.add_argument("--unit", required=True)
     args = parser.parse_args()
     if args.command == "init":
         result = init_db(args.db)
     elif args.command == "add-node":
         result = {"node_id": add_node(args.db, args.node_type, args.label, args.description, args.status)}
+    elif args.command == "add-edge":
+        result = {"edge_id": add_edge(args.db, args.source, args.target, args.relation, args.polarity, args.weight, claim_id=args.claim)}
+    elif args.command == "plasticity":
+        result = apply_plasticity(args.db, args.edge, args.evidence, args.delta, args.rationale)
     else:
-        result = {"edge_id": add_edge(args.db, args.source, args.target, args.relation, args.polarity, args.weight)}
+        record_resource_state(args.db, args.id, args.resource_type, args.capacity, args.allocated, args.unit)
+        result = {"resource_id": args.id, "status": "RECORDED"}
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

@@ -154,9 +154,13 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         ).fetchone()
         if not memory_table:
             raise RuntimeError("database does not contain memory_items")
-        known_memory_ids = {
-            row["memory_id"] for row in con.execute("SELECT memory_id FROM memory_items")
+        memory_rows = con.execute(
+            "SELECT memory_id, title, body FROM memory_items"
+        ).fetchall()
+        memory_content = {
+            row["memory_id"]: (row["title"], row["body"]) for row in memory_rows
         }
+        known_memory_ids = set(memory_content)
         unknown_qrel_ids = sorted({
             entity_id
             for case in cases
@@ -170,26 +174,36 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                 "qrels reference memory IDs absent from memory_items: "
                 + ", ".join(unknown_qrel_ids[:10])
             )
-        indexed_memory_ids = {
-            row["entity_id"] for row in con.execute(
-                "SELECT entity_id FROM research_fts WHERE entity_type='memory'"
-            )
-        }
-        duplicate_index_ids = [
-            row["entity_id"] for row in con.execute(
-                "SELECT entity_id FROM research_fts WHERE entity_type='memory' "
-                "GROUP BY entity_id HAVING COUNT(*) > 1"
-            )
-        ]
+        indexed_memory_rows = con.execute(
+            "SELECT entity_id, title, body FROM research_fts WHERE entity_type='memory'"
+        ).fetchall()
+        indexed_by_id = defaultdict(list)
+        for row in indexed_memory_rows:
+            indexed_by_id[row["entity_id"]].append((row["title"], row["body"]))
+        indexed_memory_ids = set(indexed_by_id)
+        duplicate_index_ids = sorted(
+            entity_id for entity_id, rows in indexed_by_id.items() if len(rows) > 1
+        )
         missing_index_ids = sorted(known_memory_ids - indexed_memory_ids)
         orphan_index_ids = sorted(indexed_memory_ids - known_memory_ids)
+        stale_index_ids = sorted(
+            entity_id
+            for entity_id in known_memory_ids & indexed_memory_ids
+            if any(
+                indexed_content != memory_content[entity_id]
+                for indexed_content in indexed_by_id[entity_id]
+            )
+        )
         index_integrity = {
             "memory_count": len(known_memory_ids),
             "indexed_memory_count": len(indexed_memory_ids),
             "missing_index_ids": missing_index_ids,
             "orphan_index_ids": orphan_index_ids,
-            "duplicate_index_ids": sorted(duplicate_index_ids),
-            "consistent": not (missing_index_ids or orphan_index_ids or duplicate_index_ids),
+            "duplicate_index_ids": duplicate_index_ids,
+            "stale_index_ids": stale_index_ids,
+            "consistent": not (
+                missing_index_ids or orphan_index_ids or duplicate_index_ids or stale_index_ids
+            ),
         }
         all_rows = []
         categories = defaultdict(list)

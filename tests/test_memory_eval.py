@@ -163,7 +163,49 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertTrue(scored["bpref_is_full_ranking"])
         self.assertIsNone(scored["precision"])
         self.assertIsNone(scored["recall"])
-        self.assertAlmostEqual(scored["known_positive_recall_at_k"], 1.0)
+        self.assertAlmostEqual(scored["known_positive_recall_at_k"], 0.0)
+
+    def test_incomplete_qrels_precision_bounds_expose_unjudged_uncertainty(self):
+        scored = score_case(
+            {"relevant"}, ["relevant", "unjudged", "nonrelevant"], 3,
+            judged={"relevant", "nonrelevant"},
+        )
+        self.assertAlmostEqual(scored["judged_precision_at_k"], 0.5)
+        self.assertAlmostEqual(scored["precision_at_k_lower_bound"], 1 / 3)
+        self.assertAlmostEqual(scored["precision_at_k_upper_bound"], 2 / 3)
+        self.assertAlmostEqual(scored["judgment_coverage_at_k"], 2 / 3)
+
+    def test_memory_isolated_index_can_change_order_without_shared_nonmemory_rows(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "UPDATE memory_items SET body=? WHERE memory_id='mem_1'",
+                ("alpha " * 7 + "beta " * 13 + "other " * 5,),
+            )
+            con.execute(
+                "UPDATE memory_items SET body=? WHERE memory_id='mem_2'",
+                ("alpha " * 17 + "beta " * 15 + "other " * 11,),
+            )
+            for index in range(100):
+                con.execute(
+                    "INSERT INTO research_fts(entity_type,entity_id,title,body) "
+                    "VALUES('claim',?,?,?)",
+                    (f"claim_order_{index}", "", "alpha " * 3),
+                )
+        self.dataset.write_text(json.dumps({
+            "case_id": "isolated-order",
+            "category": "bm25_isolation",
+            "query": "alpha OR beta",
+            "relevant_entity_ids": ["mem_1"],
+        }) + "\\n", encoding="utf-8")
+        result = evaluate(self.db, self.dataset, k=2, compare_memory_isolated=True)
+        case = result["cases"][0]
+        self.assertNotEqual(
+            case["retrieved_entity_ids"],
+            case["memory_isolated_retrieved_entity_ids"],
+        )
+        self.assertTrue(case["top_k_order_changed"])
+        self.assertEqual(result["memory_isolated_comparison"]["cases_compared"], 1)
+        self.assertEqual(result["memory_isolated_comparison"]["tokenizer"], "unicode61")
 
     def test_shared_fts5_nonmemory_rows_change_memory_bm25_statistics(self):
         with sqlite3.connect(self.db) as con:
@@ -294,7 +336,9 @@ class MemoryEvalTests(unittest.TestCase):
              "precision": None, "recall": None, "judged_precision_at_k": 0.0},
         ]
         result = auren_memory_eval.aggregate(rows)
-        self.assertEqual(result["hit"], 0.5)
+        self.assertNotIn("hit", result)
+        self.assertEqual(result["judgment_mode_breakdown"]["EXHAUSTIVE_LEGACY_ASSUMPTION"]["hit"], 1.0)
+        self.assertEqual(result["judgment_mode_breakdown"]["INCOMPLETE_POOLED_JUDGMENTS"]["hit"], 0.0)
         self.assertNotIn("precision", result)
         self.assertNotIn("recall", result)
         self.assertEqual(result["judgment_mode_breakdown"]["EXHAUSTIVE_LEGACY_ASSUMPTION"]["precision"], 1.0)

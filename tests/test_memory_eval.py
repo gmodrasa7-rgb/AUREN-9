@@ -214,6 +214,21 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(result["groups"], 1)
         self.assertAlmostEqual(result["mean_group_paired_difference"], 1.0)
 
+    def test_bpref_matches_nist_trec_eval_missing_nonrelevant_case(self):
+        # NIST trec_eval's corrected bpref example: 4 retrieved relevant
+        # documents follow 1 retrieved nonrelevant; 3 nonrelevant and 2
+        # relevant documents are not retrieved, yielding 0.5.
+        relevant = {f"r{i}" for i in range(6)}
+        nonrelevant = {f"n{i}" for i in range(4)}
+        ranking = ["n0", "r0", "r1", "r2", "r3"]
+        scored = score_case(
+            relevant, ranking, 5,
+            judged=relevant | nonrelevant,
+            bpref_ranking=ranking,
+            bpref_ranking_depth=5,
+        )
+        self.assertAlmostEqual(scored["bpref"], 0.5)
+
     def test_incomplete_qrels_precision_bounds_expose_unjudged_uncertainty(self):
         scored = score_case(
             {"relevant"}, ["relevant", "unjudged", "nonrelevant"], 3,

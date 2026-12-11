@@ -101,6 +101,7 @@ def load_cases(path: Path) -> list[dict]:
 def score_case(
     relevant: set[str], retrieved: list[str], k: int,
     judged: set[str] | None = None,
+    bpref_ranking: list[str] | None = None,
 ) -> dict:
     top = retrieved[:k]
     if judged is None:
@@ -150,7 +151,10 @@ def score_case(
         # Relevant documents not retrieved contribute zero, as in ranked retrieval.
         return total / len(relevant)
 
-    judged_ranking = [item for item in retrieved if item in judged]
+    # Standard bpref uses the full judged ranking, not the top-k window.
+    # If no separate ranking is supplied, preserve the caller's available depth.
+    full_ranking = retrieved if bpref_ranking is None else bpref_ranking
+    judged_ranking = [item for item in full_ranking if item in judged]
     return {
         "hit": int(judged_relevant > 0),
         "precision": None,
@@ -179,28 +183,49 @@ def aggregate(rows: list[dict]) -> dict:
         "judged_retrieved_at_k", "unjudged_retrieved_at_k",
         "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
     )
-    if not rows:
-        return {
-            "cases": 0,
-            "explicitly_judged_cases": 0,
-            "legacy_binary_cases": 0,
-            **{field: (0.0 if field in ("hit", "precision", "recall", "reciprocal_rank", "ndcg") else None)
-               for field in metric_fields},
-            "judgment_modes": [],
-        }
-    result = {"cases": len(rows)}
-    result["explicitly_judged_cases"] = sum(
-        row.get("judgment_mode") == "INCOMPLETE_POOLED_JUDGMENTS" for row in rows
-    )
-    result["legacy_binary_cases"] = sum(
-        row.get("judgment_mode") == "EXHAUSTIVE_LEGACY_ASSUMPTION" for row in rows
-    )
-    for field in metric_fields:
-        values = [row[field] for row in rows if field in row and row[field] is not None]
-        if values:
-            result[field] = round(statistics.mean(values), 6)
     modes = sorted({row.get("judgment_mode", "UNKNOWN") for row in rows})
-    result["judgment_modes"] = modes
+
+    def summarize(group: list[dict]) -> dict:
+        result = {"cases": len(group)}
+        result["explicitly_judged_cases"] = sum(
+            row.get("judgment_mode") == "INCOMPLETE_POOLED_JUDGMENTS" for row in group
+        )
+        result["legacy_binary_cases"] = sum(
+            row.get("judgment_mode") == "EXHAUSTIVE_LEGACY_ASSUMPTION" for row in group
+        )
+        for field in metric_fields:
+            values = [row[field] for row in group if field in row and row[field] is not None]
+            if values:
+                result[field] = round(statistics.mean(values), 6)
+        result["judgment_modes"] = sorted({
+            row.get("judgment_mode", "UNKNOWN") for row in group
+        })
+        return result
+
+    if not rows:
+        empty = summarize([])
+        for field in metric_fields:
+            empty.setdefault(field, 0.0 if field in (
+                "hit", "precision", "recall", "reciprocal_rank", "ndcg"
+            ) else None)
+        empty["judgment_mode_breakdown"] = {}
+        return empty
+
+    result = summarize(rows)
+    # Metrics with different denominators/assumptions are never blended across
+    # exhaustive legacy qrels and incomplete pooled qrels.
+    if len(modes) > 1:
+        for field in (
+            "precision", "recall", "reciprocal_rank", "ndcg",
+            "known_positive_recall_at_k", "judged_mrr_at_k", "judged_ndcg_at_k",
+            "judged_retrieved_at_k", "unjudged_retrieved_at_k",
+            "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
+        ):
+            result.pop(field, None)
+    result["judgment_mode_breakdown"] = {
+        mode: summarize([row for row in rows if row.get("judgment_mode", "UNKNOWN") == mode])
+        for mode in modes
+    }
     return result
 
 def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
@@ -283,16 +308,25 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         for case in cases:
             started = time.perf_counter()
             try:
-                found = con.execute(
+                query_sql = (
                     "SELECT entity_id FROM research_fts "
                     "WHERE entity_type='memory' AND research_fts MATCH ? "
-                    "ORDER BY rank, entity_id LIMIT ?",
-                    (case["query"], k),
-                ).fetchall()
-                retrieved = [row["entity_id"] for row in found]
+                    "ORDER BY rank, entity_id"
+                )
+                # Full judged ranking is needed for standard bpref. Keep the
+                # ordinary retrieval output bounded to top-k.
+                if "judged_entity_ids" in case:
+                    full_found = con.execute(query_sql, (case["query"],)).fetchall()
+                    bpref_ranking = [row["entity_id"] for row in full_found]
+                    retrieved = bpref_ranking[:k]
+                else:
+                    found = con.execute(query_sql + " LIMIT ?", (case["query"], k)).fetchall()
+                    retrieved = [row["entity_id"] for row in found]
+                    bpref_ranking = retrieved
                 error = None
             except sqlite3.OperationalError as exc:
                 retrieved = []
+                bpref_ranking = []
                 error = str(exc)
                 errors.append({"case_id": case["case_id"], "error": error})
             latencies.append((time.perf_counter() - started) * 1000)
@@ -302,6 +336,7 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                 "metrics": score_case(
                     set(case["relevant_entity_ids"]), retrieved, k,
                     set(case["judged_entity_ids"]) if "judged_entity_ids" in case else None,
+                    bpref_ranking=bpref_ranking,
                 ),
                 "judgment_status": (
                     "EXPLICIT_JUDGMENTS" if "judged_entity_ids" in case

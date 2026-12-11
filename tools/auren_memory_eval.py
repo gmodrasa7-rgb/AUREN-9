@@ -105,6 +105,46 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         ).fetchone()
         if not exists:
             raise RuntimeError("database does not contain research_fts")
+        memory_table = con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_items'"
+        ).fetchone()
+        if not memory_table:
+            raise RuntimeError("database does not contain memory_items")
+        known_memory_ids = {
+            row["memory_id"] for row in con.execute("SELECT memory_id FROM memory_items")
+        }
+        unknown_qrel_ids = sorted({
+            entity_id
+            for case in cases
+            for entity_id in case["relevant_entity_ids"]
+            if entity_id not in known_memory_ids
+        })
+        if unknown_qrel_ids:
+            raise ValueError(
+                "qrels reference memory IDs absent from memory_items: "
+                + ", ".join(unknown_qrel_ids[:10])
+            )
+        indexed_memory_ids = {
+            row["entity_id"] for row in con.execute(
+                "SELECT entity_id FROM research_fts WHERE entity_type='memory'"
+            )
+        }
+        duplicate_index_ids = [
+            row["entity_id"] for row in con.execute(
+                "SELECT entity_id FROM research_fts WHERE entity_type='memory' "
+                "GROUP BY entity_id HAVING COUNT(*) > 1"
+            )
+        ]
+        missing_index_ids = sorted(known_memory_ids - indexed_memory_ids)
+        orphan_index_ids = sorted(indexed_memory_ids - known_memory_ids)
+        index_integrity = {
+            "memory_count": len(known_memory_ids),
+            "indexed_memory_count": len(indexed_memory_ids),
+            "missing_index_ids": missing_index_ids,
+            "orphan_index_ids": orphan_index_ids,
+            "duplicate_index_ids": sorted(duplicate_index_ids),
+            "consistent": not (missing_index_ids or orphan_index_ids or duplicate_index_ids),
+        }
         all_rows = []
         categories = defaultdict(list)
         errors = []
@@ -114,7 +154,8 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
             try:
                 found = con.execute(
                     "SELECT entity_id FROM research_fts "
-                    "WHERE research_fts MATCH ? ORDER BY rank LIMIT ?",
+                    "WHERE entity_type='memory' AND research_fts MATCH ? "
+                    "ORDER BY rank LIMIT ?",
                     (case["query"], k),
                 ).fetchall()
                 retrieved = [row["entity_id"] for row in found]
@@ -159,6 +200,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,
         "successful_retrieval_metrics": successful_metrics,
+        "index_integrity": index_integrity,
         "by_category": {
             name: {
                 **aggregate([row["metrics"] for row in rows]),
@@ -193,13 +235,17 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
-        "status": "COMPLETED_WITH_ERRORS" if result["errors"] else "COMPLETED",
+        "status": (
+            "COMPLETED_WITH_ERRORS"
+            if result["errors"] or not result["index_integrity"]["consistent"]
+            else "COMPLETED"
+        ),
         "metrics": result["metrics"],
         "by_category": result["by_category"],
         "output": str(args.output),
     }, ensure_ascii=False, indent=2))
     # A benchmark run with query failures is an incomplete evaluation, not success.
-    return 1 if result["errors"] else 0
+    return 1 if result["errors"] or not result["index_integrity"]["consistent"] else 0
 
 
 if __name__ == "__main__":

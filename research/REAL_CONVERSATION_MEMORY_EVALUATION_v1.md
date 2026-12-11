@@ -181,3 +181,9 @@ ordinary binary hit/precision/recall comparisons because unjudged results cannot
 be treated as nonrelevant. Standard `bpref` comparisons additionally require
 `bpref_is_full_ranking=true` for every paired case. This does not eliminate
 pooling bias; independently sampled judgments remain necessary for strong claims.
+
+
+Korean retrieval comparison is specified separately in
+[ AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md ](AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md).
+It is preregistered design only; tokenizer and embedding results remain unmeasured
+until the private, held-out AUREN corpus and qrels are available.

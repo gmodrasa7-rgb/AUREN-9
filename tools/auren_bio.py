@@ -96,7 +96,7 @@ def apply_plasticity(db_path, edge_id, evidence_refs, evidence_status, independe
         event_type = "POTENTIATION" if delta > 0 else "DEPRESSION" if delta < 0 else "HOLD"
         new_polarity = polarity or edge["polarity"]
         con.execute(
-            """UPDATE synaptic_edges SET weight=?,polarity=?,status='ACTIVE',confidence=1.0,
+            """UPDATE synaptic_edges SET weight=?,polarity=?,status='ACTIVE',
                evidence_refs_json=?,last_verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE edge_id=?""",
             (new_weight, new_polarity, json.dumps(refs, ensure_ascii=False), edge_id),

@@ -89,6 +89,22 @@ For FTS5, BM25, and any hybrid candidate, use the same frozen memory snapshot, q
 
 A retrieval score is not answer accuracy. Answer correctness, evidence faithfulness, temporal update correctness, and abstention need separate gold labels and separate metrics. The current retrieval evaluator requires at least one relevant memory ID per retrieval case; unanswerable/abstention cases must be evaluated in a separate answerability benchmark, not encoded as empty-relevance retrieval cases.
 
+### Shared-index vs memory-only BM25 diagnostic
+
+Run `--compare-memory-isolated` to compare the current shared `research_fts` ranking with an ephemeral FTS5 index built only from `memory_items`. Both indexes use the same `unicode61` tokenizer and the same frozen memory snapshot. This is a diagnostic comparison only: it does not alter the production schema or database. Record ranking changes, per-case metrics, latency, and index-build cost before considering a production migration.
+
+For incomplete qrels, report judged precision together with judgment coverage and the lower/upper Precision@k bounds. The bounds treat every unjudged retrieved result as non-relevant (lower) or relevant (upper); they expose uncertainty rather than silently assigning a single truth value.
+
+### Paired statistical comparison
+
+Every benchmark case may include a private `split_group_id` that groups questions derived from the same source conversation/event or paraphrase family. Keep each group entirely within one frozen split. After producing baseline and candidate evaluator JSON files against the exact same database and qrels digests, run:
+
+```bash
+python tools/auren_ir_stats.py --baseline baseline.json --candidate candidate.json --metric hit --iterations 10000 --permutations 10000 --seed 0
+```
+
+The utility rejects mismatched database/qrels hashes, case IDs, judgment modes, or group assignments. It computes the candidate-minus-baseline mean of group-level paired differences, a group bootstrap confidence interval, and a two-sided paired sign-flip randomization p-value. Use a predeclared primary metric and report effect size and interval; do not infer practical importance from p-values alone. The method does not create independent ground truth and cannot correct biased or incomplete qrels.
+
 ### FTS5 integrity boundary
 
 The evaluator checks source-row versus indexed-row identity/content and runs the FTS5 `integrity-check` command on a disposable SQLite backup. The original database remains read-only. This checks the internal FTS index separately from the evaluator's source/index row comparison. It does not prove that the memory content itself is true or relevant.

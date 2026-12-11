@@ -25,6 +25,7 @@ class MemoryAnswerEvalTests(unittest.TestCase):
     def answerable_case(**overrides):
         row = {
             "case_id": "a1",
+            "source_group_id": "conversation-1",
             "category": "temporal_reasoning",
             "question": "최신 확정된 상태는?",
             "answerable": True,
@@ -52,18 +53,21 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.write_cases([self.answerable_case()])
         result = evaluate(self.dataset)
         metrics = result["metrics"]
-        self.assertEqual(metrics["answer_quality_on_answered_answerable"]["exact_match"], 1.0)
-        self.assertEqual(metrics["answer_quality_on_answered_answerable"]["token_f1"], 1.0)
+        self.assertEqual(metrics["answer_quality_on_all_answerable"]["end_to_end_exact_match"], 1.0)
+        self.assertEqual(metrics["answer_quality_on_all_answerable"]["end_to_end_token_f1"], 1.0)
         self.assertEqual(metrics["evidence"]["citation_precision"], 1.0)
         self.assertEqual(metrics["evidence"]["citation_recall"], 1.0)
         self.assertEqual(metrics["evidence"]["retrieved_evidence_coverage"], 1.0)
         self.assertEqual(metrics["human_adjudicated_claim_support"]["unsupported_claim_rate"], 0.0)
+        self.assertEqual(metrics["answer_quality_on_all_answerable"]["answer_coverage"], 1.0)
+        self.assertEqual(result["uncertainty"]["independent_groups"], 1)
+        self.assertIsNone(result["uncertainty"]["end_to_end_exact_match_95ci"])
 
     def test_abstention_confusion_counts(self):
         answerable = self.answerable_case()
         answerable.update({"case_id": "a", "abstained": True, "answer": ""})
         unanswerable_abstained = {
-            "case_id": "u1", "category": "abstention", "question": "알 수 없는 사실?",
+            "case_id": "u1", "source_group_id": "conversation-2", "category": "abstention", "question": "알 수 없는 사실?",
             "answerable": False, "answer": "", "abstained": True,
             "evidence": [], "retrieved_evidence_ids": [],
             "gold_evidence_ids": [], "cited_evidence_ids": [], "claims": [],
@@ -78,6 +82,23 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.assertEqual(metrics["precision"], 0.5)
         self.assertEqual(metrics["recall"], 0.5)
         self.assertEqual(metrics["f1"], 0.5)
+        quality = evaluate(self.dataset)["metrics"]["answer_quality_on_all_answerable"]
+        self.assertEqual(quality["end_to_end_exact_match"], 0.0)
+        self.assertEqual(quality["answer_coverage"], 0.0)
+
+    def test_cluster_bootstrap_resamples_source_groups(self):
+        first = self.answerable_case()
+        second = self.answerable_case(
+            case_id="a2", source_group_id="conversation-2",
+            answer="incorrect answer", claims=[]
+        )
+        self.write_cases([first, second])
+        result = evaluate(self.dataset)
+        ci = result["uncertainty"]
+        self.assertEqual(ci["method"], "source_group_cluster_bootstrap_percentile_95")
+        self.assertEqual(ci["replicates"], 2000)
+        self.assertEqual(ci["independent_groups"], 2)
+        self.assertEqual(ci["end_to_end_exact_match_95ci"], [0.0, 1.0])
 
     def test_unsupported_claim_rate_uses_adjudicated_labels(self):
         row = self.answerable_case(claims=[

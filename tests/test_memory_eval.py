@@ -68,7 +68,7 @@ class MemoryEvalTests(unittest.TestCase):
             "case_id": "bad-query", "category": "syntax", "query": "foo AND",
             "relevant_entity_ids": ["mem_1"],
         }
-        self.dataset.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
         output = self.tmp / "results.json"
         result = subprocess.run(
             [

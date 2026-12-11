@@ -1,5 +1,7 @@
 import json
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,6 +62,25 @@ class MemoryEvalTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "duplicate case_id"):
             load_cases(self.dataset)
+
+    def test_cli_returns_nonzero_when_any_retrieval_query_errors(self):
+        row = {
+            "case_id": "bad-query", "category": "syntax", "query": "foo AND",
+            "relevant_entity_ids": ["mem_1"],
+        }
+        self.dataset.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        output = self.tmp / "results.json"
+        result = subprocess.run(
+            [
+                sys.executable, str(ROOT / "tools" / "auren_memory_eval.py"),
+                "--db", str(self.db), "--dataset", str(self.dataset),
+                "--k", "5", "--output", str(output),
+            ],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        saved = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(len(saved["errors"]), 1)
 
     def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
         row = {

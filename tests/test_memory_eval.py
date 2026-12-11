@@ -192,7 +192,7 @@ class MemoryEvalTests(unittest.TestCase):
         base = {
             "database_sha256": "db-hash", "dataset_sha256": "qrels-hash",
             "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL", "version": 2,
-            "metrics": {"k": 5},
+            "scope": "shared FTS5 memory retrieval", "metrics": {"k": 5},
             "cases": [
                 {"case_id": "q1", "split_group_id": "conversation-a",
                  "metrics": {"hit": 0.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"}},

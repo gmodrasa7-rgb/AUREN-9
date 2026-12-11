@@ -252,6 +252,7 @@ def _evaluate_snapshot(
     con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA query_only=ON")
+    isolated = None
     try:
         exists = con.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_fts'"

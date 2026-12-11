@@ -36,6 +36,8 @@ def load_cases(path: Path) -> list[dict]:
                 case = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"invalid JSONL at line {line_number}: {exc}") from exc
+            if not isinstance(case, dict):
+                raise ValueError(f"line {line_number}: each JSONL record must be an object")
             required = {"case_id", "category", "query", "relevant_entity_ids"}
             missing = required - case.keys()
             if missing:
@@ -50,6 +52,8 @@ def load_cases(path: Path) -> list[dict]:
                 raise ValueError(f"line {line_number}: relevant_entity_ids must be a list of non-empty IDs")
             if not case["relevant_entity_ids"]:
                 raise ValueError(f"line {line_number}: at least one relevant entity ID is required")
+            if len(set(case["relevant_entity_ids"])) != len(case["relevant_entity_ids"]):
+                raise ValueError(f"line {line_number}: relevant_entity_ids must be unique")
             seen.add(case["case_id"])
             cases.append(case)
     if not cases:
@@ -84,7 +88,6 @@ def aggregate(rows: list[dict]) -> dict:
     result = {"cases": len(rows)}
     for field in fields:
         result[field] = round(statistics.mean(row[field] for row in rows), 6)
-    result["retrieval_errors"] = sum(row.get("error") is not None for row in rows)
     return result
 
 

@@ -34,7 +34,11 @@ class BioCognitiveTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_unverified_or_non_independent_evidence_holds_weight(self):
+        with auren_bio.connect(self.db) as con:
+            con.execute("UPDATE claims SET epistemic_status='HYPOTHESIS' WHERE claim_id='claim-1'")
         unverified = auren_bio.apply_plasticity(self.db, self.edge, ["evidence-1", "evidence-2"], 0.2, "unverified claim")
+        with auren_bio.connect(self.db) as con:
+            con.execute("UPDATE claims SET epistemic_status='CONFIRMED' WHERE claim_id='claim-1'")
         duplicate = auren_bio.apply_plasticity(self.db, self.edge, ["evidence-1", "evidence-1"], 0.2, "duplicate refs")
         self.assertEqual(unverified["status"], "HOLD")
         self.assertEqual(duplicate["status"], "HOLD")

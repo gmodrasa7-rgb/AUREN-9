@@ -180,7 +180,14 @@ def aggregate(rows: list[dict]) -> dict:
         "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
     )
     if not rows:
-        return {"cases": 0, **{field: None for field in metric_fields}}
+        return {
+            "cases": 0,
+            "explicitly_judged_cases": 0,
+            "legacy_binary_cases": 0,
+            **{field: (0.0 if field in ("hit", "precision", "recall", "reciprocal_rank", "ndcg") else None)
+               for field in metric_fields},
+            "judgment_modes": [],
+        }
     result = {"cases": len(rows)}
     result["explicitly_judged_cases"] = sum(
         row.get("judgment_mode") == "INCOMPLETE_POOLED_JUDGMENTS" for row in rows

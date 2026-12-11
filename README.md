@@ -2,6 +2,16 @@
 
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
+## AG (AUREN GEAR) — research and knowledge operating framework
+
+AG is the AUREN-level framework connecting discovery, research, evidence verification, knowledge stewardship, authorized execution, and measured evolution. AUREN-9 is its core implementation substrate; IVS-0R provides cross-cutting evidence and outcome verification. Supported research projects retain their own goals, conclusions, and canonical ownership.
+
+- Initial definition: [AG_INITIAL_DEFINITION_v0.1.md](governance/AG_INITIAL_DEFINITION_v0.1.md) — baseline definition and system boundaries.
+- Operating model: [AG_OPERATING_MODEL_v0.2_2026-11-21.md](governance/AG_OPERATING_MODEL_v0.2_2026-11-21.md) — proposal; not canonical or implemented.
+- Lifespan engineering: [AG_LIFESPAN_ENGINEERING_AND_INTEGRATION_GAP_v0.3_2026-11-21.md](research/AG_LIFESPAN_ENGINEERING_AND_INTEGRATION_GAP_v0.3_2026-11-21.md) — research proposal; not implemented.
+
+AG's target loop is discovery → analysis → evidence and counterevidence → reviewed knowledge → authorized execution → external read-back → evaluation and recovery. These documents do not establish that autonomous discovery, live semantic verification, continuous learning, or production execution is implemented. See the PR integration and evidence gates before treating any proposed capability as operational.
+
 ## Implemented
 - SQLite schema v5 (v3 knowledge base + v4/v5 execution ledger): provenance, claims, evidence, five memory classes, source discovery, adjudication, and a separate execution ledger.
 - Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.

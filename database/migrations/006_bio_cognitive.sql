@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS synaptic_edges (
  source_node_id TEXT NOT NULL REFERENCES cognitive_nodes(node_id),
  target_node_id TEXT NOT NULL REFERENCES cognitive_nodes(node_id),
  relation_type TEXT NOT NULL,
+ claim_id TEXT REFERENCES claims(claim_id),
  polarity TEXT NOT NULL DEFAULT 'NEUTRAL' CHECK(polarity IN ('SUPPORTIVE','INHIBITORY','NEUTRAL','CONFLICTING')),
  weight REAL NOT NULL DEFAULT 0.1 CHECK(weight>=0.0 AND weight<=1.0),
  confidence REAL CHECK(confidence IS NULL OR (confidence>=0.0 AND confidence<=1.0)),

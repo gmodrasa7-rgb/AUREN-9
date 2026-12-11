@@ -8,6 +8,7 @@ AUREN is a persistent, evidence-grounded research and knowledge system designed 
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- End-to-end answer evaluator (`tools/auren_memory_answer_eval.py`) with coverage-adjusted answer scores, abstention, evidence provenance, source-group bootstrap intervals, and encoding/retrieval/generation failure attribution; it runs offline and keeps private datasets outside Git.
 - Repository-level agent execution contract in `AGENTS.md`.
 
 ## Not implemented
@@ -36,6 +37,7 @@ python tools/auren_discovery.py discover --query "agent memory" --provider all -
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
+python tools/auren_memory_answer_eval.py --dataset /private/path/answer-qrels.jsonl --output /private/path/answer-results.json
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --compare-memory-isolated --output /private/path/results-isolated.json
 python tools/auren_ir_stats.py --baseline /private/path/baseline.json --candidate /private/path/candidate.json --metric hit --iterations 10000 --permutations 10000 --seed 0
 # Compare a shared-index run with its memory-only index on identical cases:
@@ -58,4 +60,4 @@ Preserve raw sources and historical decisions. Do not publish secrets, sensitive
 See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
 
 
-See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md](research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md) for the preregistered Korean tokenizer/dense/hybrid comparison protocol. See [AGENTS.md](AGENTS.md) for the repository execution contract.
+See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and retrieval methodology. See [research/AUREN_MEMORY_ANSWER_EVALUATION_PROTOCOL_v1.md](research/AUREN_MEMORY_ANSWER_EVALUATION_PROTOCOL_v1.md) for answer evaluation, source evidence provenance, and operation-level diagnostics. See [research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md](research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md) for the preregistered Korean tokenizer/dense/hybrid comparison protocol. See [AGENTS.md](AGENTS.md) for the repository execution contract.

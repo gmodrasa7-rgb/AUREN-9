@@ -100,12 +100,8 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
             try: score=float(m[metric])
             except (TypeError,ValueError) as e: raise ValueError(f"case {cid} metric {metric} is not numeric") from e
             if not math.isfinite(score): raise ValueError(f"case {cid} metric {metric} is not finite")
-            if mode=="INCOMPLETE_POOLED_JUDGMENTS":
-                if metric not in ("bpref","bpref_at_k"):
-                    raise ValueError("incomplete pooled judgments support inferential comparison only with bpref or bpref_at_k")
-                if metric=="bpref" and m.get("bpref_is_full_ranking") is not True:
-                    raise ValueError(f"case {cid} bpref is not based on a complete retrieval ranking")
-            out[cid]={"score":score,"group":group,"mode":mode}
+            out[cid]={"score":score,"group":group,"mode":mode,
+                      "bpref_is_full_ranking":m.get("bpref_is_full_ranking")}
         return out
     a,b=unpack(left,baseline_index),unpack(right,candidate_index)
     if set(a)!=set(b): raise ValueError("baseline and candidate must contain exactly the same case IDs")
@@ -118,6 +114,12 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
     if judgment_mode not in modes: raise ValueError(f"judgment_mode {judgment_mode!r} absent")
     selected=[k for k in a if a[k]["mode"]==judgment_mode and b[k]["mode"]==judgment_mode]
     if not selected: raise ValueError(f"no paired cases for judgment_mode {judgment_mode!r}")
+    if judgment_mode=="INCOMPLETE_POOLED_JUDGMENTS":
+        if metric not in ("bpref","bpref_at_k"):
+            raise ValueError("incomplete pooled judgments support inferential comparison only with bpref or bpref_at_k")
+        if metric=="bpref" and any(a[k]["bpref_is_full_ranking"] is not True or
+                                    b[k]["bpref_is_full_ranking"] is not True for k in selected):
+            raise ValueError("bpref requires complete retrieval rankings for every paired case")
     result=paired_group_bootstrap({k:a[k]["score"] for k in selected},
       {k:b[k]["score"] for k in selected},{k:a[k]["group"] for k in selected},
       iterations=iterations,permutations=permutations,confidence=confidence,seed=seed)

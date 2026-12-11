@@ -44,6 +44,31 @@ class MemoryEvalTests(unittest.TestCase):
         after = auren_memory_eval.sha256_file(self.db)
         self.assertEqual(before, after)
 
+    def test_evaluation_snapshot_includes_committed_wal_state(self):
+        con = sqlite3.connect(self.db)
+        try:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute(
+                "UPDATE memory_items SET title=?, body=? WHERE memory_id='mem_1'",
+                ("WAL snapshot marker", "walvisibletoken committed but not checkpointed"),
+            )
+            con.commit()
+            wal_path = Path(str(self.db) + "-wal")
+            self.assertTrue(wal_path.exists())
+            self.dataset.write_text(json.dumps({
+                "case_id": "wal-snapshot",
+                "category": "snapshot",
+                "query": "walvisibletoken",
+                "relevant_entity_ids": ["mem_1"],
+            }) + "\\n", encoding="utf-8")
+            result = evaluate(self.db, self.dataset, k=5)
+            self.assertEqual(result["cases"][0]["retrieved_entity_ids"], ["mem_1"])
+            self.assertNotEqual(
+                result["database_sha256"], auren_memory_eval.sha256_file(self.db)
+            )
+        finally:
+            con.close()
+
     def test_fts5_integrity_check_runs_on_snapshot_without_mutating_source(self):
         before = auren_memory_eval.sha256_file(self.db)
         result = check_fts5_integrity(self.db)

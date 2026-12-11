@@ -57,6 +57,26 @@ class MemoryEvalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be an object"):
             load_cases(self.dataset)
 
+    def test_incomplete_judgments_report_unjudged_results(self):
+        scored = score_case(
+            {"relevant"}, ["unjudged", "relevant", "judged_nonrelevant"], 3,
+            judged={"relevant", "judged_nonrelevant"},
+        )
+        self.assertEqual(scored["judged_retrieved_at_k"], 2)
+        self.assertEqual(scored["unjudged_retrieved_at_k"], 1)
+        self.assertAlmostEqual(scored["judgment_coverage_at_k"], 2 / 3)
+        self.assertEqual(scored["judged_precision_at_k"], 0.5)
+        self.assertEqual(scored["bpref_at_k"], 0.5)
+
+    def test_judgments_must_include_all_relevant_ids(self):
+        row = {
+            "case_id": "incomplete-qrels", "category": "qrels", "query": "test",
+            "relevant_entity_ids": ["mem_1"], "judged_entity_ids": ["mem_2"],
+        }
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "must include every relevant ID"):
+            load_cases(self.dataset)
+
     def test_qrels_reject_unknown_memory_ids(self):
         row = {
             "case_id": "unknown-qrel", "category": "integrity", "query": "양방향 동기화",

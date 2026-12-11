@@ -40,7 +40,7 @@ Required fields:
 
 Evidence fields:
 - `evidence`: list of `{evidence_id, text}` records. Text is private.
-- `retrieved_evidence_ids`: evidence IDs actually retrieved; defaults to all evidence IDs only for small hand-authored fixtures.
+- `retrieved_evidence_ids`: required evidence IDs actually retrieved. Never omit this field; otherwise evidence coverage could be optimistically overstated.
 - `gold_evidence_ids`: adjudicated evidence IDs sufficient for the answer.
 - `cited_evidence_ids`: evidence IDs explicitly cited by the answer.
 

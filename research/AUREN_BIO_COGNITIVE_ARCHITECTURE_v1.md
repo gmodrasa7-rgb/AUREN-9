@@ -34,7 +34,7 @@ Ingestion must retain accession/version, evidence code, experimental method, org
 
 ## 4. Evidence-gated plasticity
 
-A weight update is eligible only when evidence status is `CONFIRMED`, at least two independent sources are asserted by the caller, and at least two distinct evidence references are supplied. Source independence is not authenticated by this function; IVS-0R review must establish it. Duplicate references, unverified evidence, or insufficient sources produce a recorded HOLD with no weight change.
+A weight update is eligible only when the edge links to a canonical claim whose epistemic status is `CONFIRMED`, every supplied evidence ID exists and belongs to that claim, all linked sources are ACTIVE, at least two distinct source records are represented, and the evidence direction matches the edge polarity. Duplicate references, unverified claims, inactive/missing sources, mismatched claims, or insufficient sources produce a recorded HOLD with no weight change. Distinct source records are not proof of independent studies: IVS-0R must still inspect shared cohorts, datasets, research teams, and citation dependencies.
 
 Weight and confidence are separate. Weight measures graph association/usage strength; confidence describes evidential support. Repeated retrieval frequency is not evidence. Conflicts must be represented as conflicting relations or statuses, not silently erased.
 

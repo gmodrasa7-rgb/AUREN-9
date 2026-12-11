@@ -191,17 +191,25 @@ class MemoryEvalTests(unittest.TestCase):
     def test_result_comparison_requires_same_snapshot_qrels_and_grouping(self):
         base = {
             "database_sha256": "db-hash", "dataset_sha256": "qrels-hash",
-            "cases": [{
-                "case_id": "q1", "split_group_id": "conversation-a",
-                "metrics": {"hit": 0.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"},
-            }],
+            "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL", "version": 2,
+            "metrics": {"k": 5},
+            "cases": [
+                {"case_id": "q1", "split_group_id": "conversation-a",
+                 "metrics": {"hit": 0.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"}},
+                {"case_id": "q2", "split_group_id": "conversation-b",
+                 "metrics": {"hit": 0.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"}},
+            ],
         }
         candidate = {
             "database_sha256": "db-hash", "dataset_sha256": "qrels-hash",
-            "cases": [{
-                "case_id": "q1", "split_group_id": "conversation-a",
-                "metrics": {"hit": 1.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"},
-            }],
+            "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL", "version": 2,
+            "metrics": {"k": 5},
+            "cases": [
+                {"case_id": "q1", "split_group_id": "conversation-a",
+                 "metrics": {"hit": 1.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"}},
+                {"case_id": "q2", "split_group_id": "conversation-b",
+                 "metrics": {"hit": 1.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"}},
+            ],
         }
         base_path = self.tmp / "base.json"
         candidate_path = self.tmp / "candidate.json"
@@ -210,8 +218,8 @@ class MemoryEvalTests(unittest.TestCase):
         result = compare_result_files(
             base_path, candidate_path, "hit", iterations=100, permutations=100, seed=1
         )
-        self.assertEqual(result["cases"], 1)
-        self.assertEqual(result["groups"], 1)
+        self.assertEqual(result["cases"], 2)
+        self.assertEqual(result["groups"], 2)
         self.assertAlmostEqual(result["mean_group_paired_difference"], 1.0)
 
     def test_bpref_matches_nist_trec_eval_missing_nonrelevant_case(self):

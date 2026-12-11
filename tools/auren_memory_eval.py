@@ -182,6 +182,12 @@ def aggregate(rows: list[dict]) -> dict:
     if not rows:
         return {"cases": 0, **{field: None for field in metric_fields}}
     result = {"cases": len(rows)}
+    result["explicitly_judged_cases"] = sum(
+        row.get("judgment_mode") == "INCOMPLETE_POOLED_JUDGMENTS" for row in rows
+    )
+    result["legacy_binary_cases"] = sum(
+        row.get("judgment_mode") == "EXHAUSTIVE_LEGACY_ASSUMPTION" for row in rows
+    )
     for field in metric_fields:
         values = [row[field] for row in rows if field in row and row[field] is not None]
         if values:

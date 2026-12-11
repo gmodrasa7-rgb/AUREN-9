@@ -173,3 +173,11 @@ research notes and PR discussion.
 
 ### Remaining empirical work
 No private AUREN conversation corpus or independently adjudicated qrels were evaluated in this change. No Korean tokenizer, KoE5, dense, or hybrid model was benchmarked here. The changes harden the evaluator and its statistical guardrails; they do not establish that any retrieval method is superior.
+
+
+Incomplete-qrels inference policy: the comparison CLI permits inferential comparisons
+on pooled/incomplete judgments only with `bpref` or `bpref_at_k`; it rejects
+ordinary binary hit/precision/recall comparisons because unjudged results cannot
+be treated as nonrelevant. Standard `bpref` comparisons additionally require
+`bpref_is_full_ranking=true` for every paired case. This does not eliminate
+pooling bias; independently sampled judgments remain necessary for strong claims.

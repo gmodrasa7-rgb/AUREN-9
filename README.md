@@ -20,6 +20,7 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
 - Repository-level agent execution contract in `AGENTS.md`.
+- AUREN-BIO v1 candidate: additive cognitive-node/synapse graph, evidence-gated plasticity event log, and resource-state records; see [architecture](research/AUREN_BIO_COGNITIVE_ARCHITECTURE_v1.md). Not merged or canonical.
 
 ## Not implemented
 - Hosted or synchronized database.
@@ -47,6 +48,7 @@ python tools/auren_discovery.py discover --query "agent memory" --provider all -
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
+python tools/auren_bio.py --db data/auren.sqlite init
 python -m unittest discover -s tests -v
 ```
 

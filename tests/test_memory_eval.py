@@ -57,6 +57,34 @@ class MemoryEvalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be an object"):
             load_cases(self.dataset)
 
+    def test_qrels_reject_unknown_memory_ids(self):
+        row = {
+            "case_id": "unknown-qrel", "category": "integrity", "query": "양방향 동기화",
+            "relevant_entity_ids": ["not-in-memory-items"],
+        }
+        self.dataset.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "absent from memory_items"):
+            evaluate(self.db, self.dataset, k=5)
+
+    def test_search_is_scoped_to_memory_entity_type(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "INSERT INTO research_fts(entity_type,entity_id,title,body) "
+                "VALUES('claim','mem_1','양방향 동기화','양방향 동기화 claim collision')"
+            )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(result["cases"][0]["retrieved_entity_ids"], ["mem_1"])
+        self.assertTrue(result["index_integrity"]["consistent"])
+
+    def test_missing_memory_fts_index_is_reported(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "DELETE FROM research_fts WHERE entity_type='memory' AND entity_id='mem_1'"
+            )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertFalse(result["index_integrity"]["consistent"])
+        self.assertEqual(result["index_integrity"]["missing_index_ids"], ["mem_1"])
+
     def test_duplicate_relevant_entity_ids_rejected(self):
         row = {
             "case_id": "duplicate-relevance", "category": "x", "query": "y",

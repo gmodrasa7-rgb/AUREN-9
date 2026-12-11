@@ -60,7 +60,7 @@ class MemoryEvalTests(unittest.TestCase):
                 "category": "snapshot",
                 "query": "walvisibletoken",
                 "relevant_entity_ids": ["mem_1"],
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             result = evaluate(self.db, self.dataset, k=5)
             self.assertEqual(result["cases"][0]["retrieved_entity_ids"], ["mem_1"])
             self.assertNotEqual(

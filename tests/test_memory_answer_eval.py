@@ -33,13 +33,13 @@ class MemoryAnswerEvalTests(unittest.TestCase):
             "answer": "PR 93은 아직 병합되지 않았다.",
             "abstained": False,
             "source_evidence_ids": ["ev1"],
-            "evidence": [{"evidence_id": "ev1", "text": "PR 상태: Open, Draft"}],
-            "retrieved_evidence_ids": ["ev1"],
+            "evidence": [{"evidence_id": "mem1", "text": "PR 상태: Open, Draft", "source_fact_ids": ["ev1"]}],
+            "retrieved_evidence_ids": ["mem1"],
             "gold_evidence_ids": ["ev1"],
-            "cited_evidence_ids": ["ev1"],
+            "cited_evidence_ids": ["mem1"],
             "claims": [{
                 "claim_id": "cl1", "text": "PR 93은 미병합 상태",
-                "supported": True, "evidence_ids": ["ev1"],
+                "supported": True, "evidence_ids": ["mem1"],
             }],
         }
         row.update(overrides)
@@ -127,6 +127,26 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.assertEqual(diagnosis["generation_failures"], 1)
         self.assertEqual(diagnosis["end_to_end_successes"], 1)
         self.assertEqual(diagnosis["diagnosed_answerable_cases"], 4)
+
+    def test_one_memory_record_can_preserve_multiple_source_facts(self):
+        row = self.answerable_case(
+            source_evidence_ids=["fact1", "fact2"],
+            evidence=[{
+                "evidence_id": "chunk1", "text": "combined memory",
+                "source_fact_ids": ["fact1", "fact2"]
+            }],
+            gold_evidence_ids=["fact1", "fact2"],
+            retrieved_evidence_ids=["chunk1"],
+            cited_evidence_ids=["chunk1"],
+            claims=[{
+                "claim_id": "c1", "text": "combined claim",
+                "supported": True, "evidence_ids": ["chunk1"]
+            }]
+        )
+        self.write_cases([row])
+        metrics = evaluate(self.dataset)["metrics"]
+        self.assertEqual(metrics["evidence"]["retrieved_evidence_coverage"], 1.0)
+        self.assertEqual(metrics["operation_level_failure_diagnosis"]["end_to_end_successes"], 1)
 
     def test_rejects_gold_evidence_not_in_source_history(self):
         row = self.answerable_case(source_evidence_ids=[])

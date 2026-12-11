@@ -9,7 +9,7 @@ class IRStatsValidationTests(unittest.TestCase):
     def setUp(self):
         self.tmp=Path(tempfile.mkdtemp()); self.base=self.tmp/"base.json"; self.candidate=self.tmp/"candidate.json"
         self.doc={"benchmark":"AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL","version":2,
-          "database_sha256":"db-sha","dataset_sha256":"qrels-sha","metrics":{"k":5},
+          "database_sha256":"db-sha","dataset_sha256":"qrels-sha","scope":"shared FTS5 memory retrieval","metrics":{"k":5},
           "cases":[
             {"case_id":"q1","split_group_id":"g1","metrics":{"hit":0.0,"judgment_mode":"EXHAUSTIVE_LEGACY_ASSUMPTION"},
              "memory_isolated_metrics":{"hit":0.0,"judgment_mode":"EXHAUSTIVE_LEGACY_ASSUMPTION"}},

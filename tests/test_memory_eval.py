@@ -278,6 +278,17 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertTrue(case["top_k_order_changed"])
         self.assertEqual(result["memory_isolated_comparison"]["cases_compared"], 1)
         self.assertEqual(result["memory_isolated_comparison"]["tokenizer"], "unicode61")
+        performance = result["index_performance"]
+        self.assertIn("shared_index_storage_bytes", performance)
+        self.assertGreaterEqual(
+            performance["memory_isolated"]["build_latency_ms"], 0
+        )
+        self.assertGreaterEqual(
+            performance["memory_isolated"]["query_latency_ms"]["median"], 0
+        )
+        self.assertEqual(
+            performance["memory_isolated"]["query_latency_ms"]["attempted_cases"], 1
+        )
 
     def test_shared_fts5_nonmemory_rows_change_memory_bm25_statistics(self):
         with sqlite3.connect(self.db) as con:

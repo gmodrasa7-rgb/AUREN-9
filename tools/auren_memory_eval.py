@@ -35,10 +35,14 @@ def check_fts5_integrity(db_path: Path) -> dict:
     """
     with tempfile.TemporaryDirectory(prefix="auren-fts5-check-") as temp_dir:
         snapshot_path = Path(temp_dir) / "fts-check.sqlite"
-        with sqlite3.connect(
+        source = sqlite3.connect(
             f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
-        ) as source, sqlite3.connect(snapshot_path) as snapshot:
-            source.backup(snapshot)
+        )
+        try:
+            with sqlite3.connect(snapshot_path) as snapshot:
+                source.backup(snapshot)
+        finally:
+            source.close()
         try:
             with sqlite3.connect(snapshot_path) as check_db:
                 check_db.execute(

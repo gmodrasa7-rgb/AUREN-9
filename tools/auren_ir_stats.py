@@ -100,6 +100,11 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
             try: score=float(m[metric])
             except (TypeError,ValueError) as e: raise ValueError(f"case {cid} metric {metric} is not numeric") from e
             if not math.isfinite(score): raise ValueError(f"case {cid} metric {metric} is not finite")
+            if mode=="INCOMPLETE_POOLED_JUDGMENTS":
+                if metric not in ("bpref","bpref_at_k"):
+                    raise ValueError("incomplete pooled judgments support inferential comparison only with bpref or bpref_at_k")
+                if metric=="bpref" and case_metrics.get("bpref_is_full_ranking") is not True:
+                    raise ValueError(f"case {cid} bpref is not based on a complete retrieval ranking")
             out[cid]={"score":score,"group":group,"mode":mode}
         return out
     a,b=unpack(left,baseline_index),unpack(right,candidate_index)

@@ -38,6 +38,27 @@ class MemoryEvalTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def test_evaluator_database_access_is_read_only(self):
+        before = auren_memory_eval.sha256_file(self.db)
+        evaluate(self.db, self.dataset, k=5)
+        after = auren_memory_eval.sha256_file(self.db)
+        self.assertEqual(before, after)
+
+    def test_evaluation_reports_explicit_judgment_coverage(self):
+        row = {
+            "case_id": "judged-001", "category": "judgment",
+            "query": "양방향 동기화",
+            "relevant_entity_ids": ["mem_1"],
+            "judged_entity_ids": ["mem_1", "mem_2"],
+        }
+        self.dataset.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(result["judgment_summary"]["explicitly_judged_cases"], 1)
+        self.assertEqual(result["judgment_summary"]["legacy_binary_cases"], 0)
+        self.assertEqual(result["metrics"]["explicitly_judged_cases"], 1)
+        self.assertEqual(result["metrics"]["judged_precision_at_k"], 1.0)
+        self.assertEqual(result["by_category"]["judgment"]["explicitly_judged_cases"], 1)
+
     def test_retrieval_metrics_and_korean_query(self):
         result = evaluate(self.db, self.dataset, k=5)
         self.assertEqual(result["metrics"]["cases"], 1)

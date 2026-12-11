@@ -75,6 +75,10 @@ def load_cases(path: Path) -> list[dict]:
                 raise ValueError(f"line {line_number}: case_id/category/query must be non-empty strings")
             if case["case_id"] in seen:
                 raise ValueError(f"line {line_number}: duplicate case_id {case['case_id']}")
+            if "split_group_id" in case and (
+                not isinstance(case["split_group_id"], str) or not case["split_group_id"].strip()
+            ):
+                raise ValueError(f"line {line_number}: split_group_id must be a non-empty string")
             if not isinstance(case["relevant_entity_ids"], list) or not all(
                 isinstance(x, str) and x for x in case["relevant_entity_ids"]
             ):

@@ -10,7 +10,29 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+
+
+def fsync_file(path):
+    with open(path, "rb") as stream:
+        os.fsync(stream.fileno())
+
+
+def fsync_directory(path):
+    # Directory fsync is supported on POSIX; some platforms reject it.
+    try:
+        descriptor = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+    except OSError:
+        pass
+
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:  # direct script execution
+    from auren_db import preflight_schema_history
 
 
 def sha256_file(path):
@@ -27,15 +49,28 @@ def open_readonly(path):
 
 
 def inspect_database(path):
+    # Backups are also useful for legacy SQLite files. Preserve their explicit
+    # unversioned status, but reject a present, conflicting AUREN ledger.
+    try:
+        schema_history = preflight_schema_history(path)
+    except SystemExit as exc:
+        if "SCHEMA_HISTORY_UNKNOWN" not in str(exc):
+            raise
+        schema_history = {"status": "UNVERSIONED", "versions": []}
     con = open_readonly(path)
     try:
-        integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
+        integrity_rows = [row[0] for row in con.execute("PRAGMA integrity_check")]
         foreign_keys = [list(row) for row in con.execute("PRAGMA foreign_key_check")]
         schema_version = con.execute("PRAGMA user_version").fetchone()[0]
+        if integrity_rows != ["ok"]:
+            raise RuntimeError("SQLite integrity_check failed: " + repr(integrity_rows[:10]))
+        if foreign_keys:
+            raise RuntimeError("SQLite foreign_key_check failed: " + repr(foreign_keys[:10]))
         return {
-            "integrity_check": integrity,
-            "foreign_key_violations": foreign_keys,
+            "integrity_check": "ok",
+            "foreign_key_violations": [],
             "schema_version": schema_version,
+            "schema_history": schema_history,
             "sqlite_version": sqlite3.sqlite_version,
         }
     finally:
@@ -55,6 +90,7 @@ def atomic_json(path, payload):
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temp_name, path)
+        fsync_directory(path.parent)
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
@@ -80,12 +116,14 @@ def create_backup(source, destination):
         finally:
             dst.close()
             src.close()
+        fsync_file(temp_name)
         checks = inspect_database(temp_name)
         if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
             raise RuntimeError("backup validation failed")
         size = os.path.getsize(temp_name)
         digest = sha256_file(temp_name)
         os.link(temp_name, destination)
+        fsync_directory(destination.parent)
         try:
             manifest = {
                 "format": "AUREN_SQLITE_BACKUP",
@@ -131,9 +169,7 @@ def verify_backup(backup, manifest_path=None):
     if size != manifest.get("backup_size_bytes") or digest != manifest.get("backup_sha256"):
         raise ValueError("backup size or SHA-256 mismatch")
     checks = inspect_database(backup)
-    if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
-        raise RuntimeError("SQLite integrity or foreign-key check failed")
-    for key in ("integrity_check", "foreign_key_violations", "schema_version"):
+    for key in ("integrity_check", "foreign_key_violations", "schema_version", "schema_history"):
         if checks[key] != manifest.get(key):
             raise ValueError(f"manifest metadata mismatch: {key}")
     return {"status": "VERIFIED", "backup": str(backup), "size_bytes": size, "sha256": digest, **checks}
@@ -157,16 +193,20 @@ def restore_backup(backup, target, manifest_path=None):
         finally:
             dst.close()
             src.close()
+        fsync_file(temp_name)
         checks = inspect_database(temp_name)
-        if checks["integrity_check"] != "ok" or checks["foreign_key_violations"]:
-            raise RuntimeError("restored database validation failed")
+        restored_digest = sha256_file(temp_name)
+        if restored_digest != verification["sha256"]:
+            raise RuntimeError("restored snapshot SHA-256 differs from verified backup")
         os.link(temp_name, target)
+        fsync_directory(target.parent)
         return {
             "status": "RESTORED_AND_VERIFIED",
             "target": str(target),
             "target_size_bytes": target.stat().st_size,
             "target_sha256": sha256_file(target),
             "source_backup_sha256": verification["sha256"],
+            "digest_match": sha256_file(target) == verification["sha256"],
             **checks,
         }
     finally:

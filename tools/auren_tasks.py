@@ -12,6 +12,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
+SYNC_SCHEMA = ROOT / "database" / "sync_schema.sql"
+try:
+    from .auren_db import preflight_schema_history
+    from .auren_sync import enqueue_domain_event
+except ImportError:  # direct script execution: python tools/auren_tasks.py
+    from auren_db import preflight_schema_history
+    from auren_sync import enqueue_domain_event
 STATES = {"PROPOSED", "INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "PERSISTED", "BLOCKED", "FAILED", "CANCELLED"}
 TRANSITIONS = {
     "PROPOSED": {"INVESTIGATED", "BLOCKED", "CANCELLED"},
@@ -44,10 +51,12 @@ def connect(path):
     return con
 
 def initialize(path):
-    if not SCHEMA.exists():
-        raise FileNotFoundError(f"schema not found: {SCHEMA}")
+    if not SCHEMA.exists() or not SYNC_SCHEMA.exists():
+        raise FileNotFoundError("core or sync schema not found")
+    preflight_schema_history(path)
     with connect(path) as con:
         con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        con.executescript(SYNC_SCHEMA.read_text(encoding="utf-8"))
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         violations = con.execute("PRAGMA foreign_key_check").fetchall()
     if integrity != "ok" or violations:
@@ -79,6 +88,9 @@ def create_task(a):
             con.execute("INSERT INTO execution_tasks(task_id,idempotency_key,request_hash,objective,implementer_id,canonical_repo,base_ref,base_sha,acceptance_json,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                         (task_id, a.idempotency_key, request_hash, a.objective, a.implementer_id, a.repo, a.base_ref, a.base_sha, canonical_json(acceptance), "PROPOSED", now(), now()))
             add_event(con, task_id, None, "PROPOSED", "TASK_CREATED", request)
+            enqueue_domain_event(con, event_type="TASK_UPSERT", aggregate_type="execution_task",
+                                 aggregate_id=task_id,
+                                 payload={"task_id": task_id, "state": "PROPOSED", "request_sha256": request_hash})
             result = {"task_id": task_id, "status": "CREATED", "idempotent_replay": False}
     return result
 
@@ -95,7 +107,12 @@ def add_receipt(a):
             raise ValueError("task not found")
         con.execute("INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
                     (rid, a.task, a.stage.upper(), raw, digest_text(raw), now()))
-        add_event(con, a.task, task["state"], task["state"], "RECEIPT_RECORDED", {"receipt_id": rid, "stage": a.stage.upper(), "payload_sha256": digest_text(raw)})
+        receipt_event = {"receipt_id": rid, "stage": a.stage.upper(), "payload_sha256": digest_text(raw)}
+        add_event(con, a.task, task["state"], task["state"], "RECEIPT_RECORDED", receipt_event)
+        enqueue_domain_event(con, event_type="TASK_RECEIPT_RECORDED", aggregate_type="execution_task",
+                             aggregate_id=a.task,
+                             payload={"task_id": a.task, "state": task["state"], "receipt_id": rid,
+                                      "stage": a.stage.upper(), "receipt_sha256": digest_text(raw)})
     return {"receipt_id": rid, "task_id": a.task, "stage": a.stage.upper(), "payload_sha256": digest_text(raw)}
 
 def latest_receipt(con, task_id, stage):
@@ -197,6 +214,10 @@ def transition(a):
             event_payload = {"evidence": evidence, "receipt_id": receipt_id, "receipt_sha256": receipt_hash}
         add_event(con, a.task, old, target, "STATE_TRANSITION", event_payload)
         con.execute("UPDATE execution_tasks SET state=?,updated_at=?,last_error=? WHERE task_id=?", (target, now(), payload.get("failure") or payload.get("blocker") or "", a.task))
+        enqueue_domain_event(con, event_type="TASK_STATE_CHANGED", aggregate_type="execution_task",
+                             aggregate_id=a.task,
+                             payload={"task_id": a.task, "from_state": old, "to_state": target,
+                                      "action_payload_sha256": digest_text(canonical_json(event_payload))})
         if old == "BLOCKED":
             con.execute("DELETE FROM execution_task_blocks WHERE task_id=?", (a.task,))
     return {"task_id": a.task, "from": old, "to": target, "status": "TRANSITIONED"}

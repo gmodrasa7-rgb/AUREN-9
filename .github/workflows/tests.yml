@@ -1,17 +1,19 @@
 name: AUREN-9 tests
 on:
   push:
-    branches: [main]
+    branches: [main, 'integration/**', 'fix/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: auren-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  auren9-unit-and-compile:
+    name: AUREN-9 unit tests and compile
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -22,5 +24,12 @@ jobs:
           python-version: "3.11"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Audit migration lineage inventory (static only)
+        run: python tools/validate_migration_lineage.py
+      - name: Verify migration source commits and blobs (read-only GitHub API)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python -m tools.verify_migration_lineage_remote
       - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_community_discovery.py tools/auren_tasks.py tools/ivs0r_audit.py tools/colab_drive_bridge.py tools/colab_drive_api_bridge.py tools/import_chatgpt_export.py tools/auren_memory_eval.py
+        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_community_discovery.py tools/auren_tasks.py tools/ivs0r_audit.py tools/colab_drive_bridge.py tools/colab_drive_api_bridge.py tools/import_chatgpt_export.py tools/auren_memory_eval.py tools/auren_db.py tools/auren_sync.py tools/auren_sync_transport.py tools/auren_backup.py tools/validate_migration_lineage.py tools/verify_migration_lineage_remote.py

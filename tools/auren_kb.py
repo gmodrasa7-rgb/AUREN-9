@@ -2,14 +2,25 @@
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
+try:
+    from .auren_db import preflight_schema_history
+except ImportError:
+    from auren_db import preflight_schema_history
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
+SYNC_SCHEMA=ROOT/'database'/'sync_schema.sql'
+try:
+    from .auren_sync import enqueue_domain_event
+except ImportError:
+    from auren_sync import enqueue_domain_event
 def connect(path):
     con=sqlite3.connect(path); con.row_factory=sqlite3.Row; con.execute('PRAGMA foreign_keys=ON'); return con
 def init_db(a):
+    preflight_schema_history(a.db)
     Path(a.db).parent.mkdir(parents=True,exist_ok=True)
     with connect(a.db) as con:
         con.executescript(SCHEMA.read_text(encoding='utf-8'))
+        con.executescript(SYNC_SCHEMA.read_text(encoding='utf-8'))
         integrity=con.execute('PRAGMA integrity_check').fetchone()[0]
         fk=con.execute('PRAGMA foreign_key_check').fetchall()
     print(json.dumps({'database':a.db,'integrity_check':integrity,'foreign_key_violations':len(fk)},ensure_ascii=False))
@@ -17,17 +28,24 @@ def init_db(a):
 def add_source(a):
     url=a.url.strip(); sid='src_'+hashlib.sha256(url.encode()).hexdigest()[:20]
     with connect(a.db) as con:
-        con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
-        row=con.execute('SELECT source_id,title,canonical_url FROM sources WHERE canonical_url=?',(url,)).fetchone()
+        cur=con.execute('INSERT OR IGNORE INTO sources(source_id,canonical_url,doi,title,source_type,license,abstract_or_summary) VALUES(?,?,?,?,?,?,?)',(sid,url,a.doi,a.title,a.type,a.license,a.summary))
+        row=con.execute('SELECT * FROM sources WHERE canonical_url=?',(url,)).fetchone()
+        if cur.rowcount == 1:
+            enqueue_domain_event(con,event_type='SOURCE_UPSERT',aggregate_type='source',aggregate_id=row['source_id'],payload=dict(row))
     print(json.dumps(dict(row),ensure_ascii=False))
 def add_claim(a):
     cid='clm_'+uuid.uuid4().hex[:20]
-    with connect(a.db) as con: con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
+    with connect(a.db) as con:
+        con.execute('INSERT INTO claims(claim_id,claim_text,scope,epistemic_status,confidence) VALUES(?,?,?,?,?)',(cid,a.text,a.scope,a.status,a.confidence))
+        row=con.execute('SELECT * FROM claims WHERE claim_id=?',(cid,)).fetchone()
+        enqueue_domain_event(con,event_type='CLAIM_UPSERT',aggregate_type='claim',aggregate_id=cid,payload=dict(row))
     print(json.dumps({'claim_id':cid,'status':a.status},ensure_ascii=False))
 def add_evidence(a):
     eid='evd_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
         con.execute('INSERT INTO evidence(evidence_id,claim_id,source_id,direction,locator,excerpt_or_summary,method,limitations) VALUES(?,?,?,?,?,?,?,?)',(eid,a.claim,a.source,a.direction,a.locator,a.summary,a.method,a.limitations))
+        row=con.execute('SELECT * FROM evidence WHERE evidence_id=?',(eid,)).fetchone()
+        enqueue_domain_event(con,event_type='EVIDENCE_UPSERT',aggregate_type='evidence',aggregate_id=eid,payload=dict(row))
     print(json.dumps({'evidence_id':eid},ensure_ascii=False))
 def search(a):
     with connect(a.db) as con:
@@ -68,6 +86,8 @@ def adjudicate(a):
              (aid,a.claim,verdict,'PROPOSED',s,c,q,len(active),rationale,' '.join(limitations)))
             con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
              ('evt_'+uuid.uuid4().hex[:20],'adjudication',aid,'PROPOSED',json.dumps({'claim_id':a.claim,'verdict':verdict,'support':s,'contradict':c,'qualifies':q},ensure_ascii=False),'Rule-based evidence tally; human review required'))
+            adjudication=con.execute('SELECT * FROM adjudications WHERE adjudication_id=?',(aid,)).fetchone()
+            enqueue_domain_event(con,event_type='ADJUDICATION_UPSERT',aggregate_type='adjudication',aggregate_id=aid,payload=dict(adjudication))
     print(json.dumps({'adjudication_id':aid,'claim_id':a.claim,'claim_text':claim['claim_text'],'original_status':claim['epistemic_status'],'verdict':verdict,'support':s,'contradict':c,'qualifies':q,'active_evidence':len(active),'rationale':rationale,'limitations':limitations,'review_state':'PROPOSED'},ensure_ascii=False,indent=2))
 def adjudication_list(a):
     with connect(a.db) as con:
@@ -79,6 +99,8 @@ def review_adjudication(a):
         if cur.rowcount!=1: raise SystemExit('adjudication not found or not PROPOSED')
         con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',
          ('evt_'+uuid.uuid4().hex[:20],'adjudication',a.id,a.decision,json.dumps({'review_state':a.decision}),a.reason))
+        row=con.execute('SELECT * FROM adjudications WHERE adjudication_id=?',(a.id,)).fetchone()
+        enqueue_domain_event(con,event_type='ADJUDICATION_UPSERT',aggregate_type='adjudication',aggregate_id=a.id,payload=dict(row))
     print(json.dumps({'adjudication_id':a.id,'review_state':a.decision},ensure_ascii=False))
 
 def main():

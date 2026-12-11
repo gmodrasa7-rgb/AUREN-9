@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.auren_memory_eval import evaluate, load_cases, score_case
+from tools.auren_memory_eval import check_fts5_integrity, evaluate, load_cases, score_case
 from tools import auren_memory_eval
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +42,26 @@ class MemoryEvalTests(unittest.TestCase):
         before = auren_memory_eval.sha256_file(self.db)
         evaluate(self.db, self.dataset, k=5)
         after = auren_memory_eval.sha256_file(self.db)
+        self.assertEqual(before, after)
+
+    def test_fts5_integrity_check_runs_on_snapshot_without_mutating_source(self):
+        before = auren_memory_eval.sha256_file(self.db)
+        result = check_fts5_integrity(self.db)
+        after = auren_memory_eval.sha256_file(self.db)
+        self.assertEqual(result, {
+            "checked": True, "consistent": True, "error": None
+        })
+        self.assertEqual(before, after)
+
+    def test_fts5_internal_corruption_is_detected_on_snapshot(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute("DELETE FROM research_fts_data")
+        before = auren_memory_eval.sha256_file(self.db)
+        result = check_fts5_integrity(self.db)
+        after = auren_memory_eval.sha256_file(self.db)
+        self.assertTrue(result["checked"])
+        self.assertFalse(result["consistent"])
+        self.assertTrue(result["error"])
         self.assertEqual(before, after)
 
     def test_evaluation_reports_explicit_judgment_coverage(self):

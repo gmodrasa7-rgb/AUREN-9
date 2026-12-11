@@ -57,7 +57,7 @@ def paired_group_bootstrap(baseline: Mapping[str,float], candidate: Mapping[str,
       "paired_group_randomization_p_two_sided":p,"permutation_method":method,
       "permutations_evaluated":count,"cases":len(keys),"groups":n,
       "iterations":iterations,"seed":seed,"resampling_unit":"split_group_id",
-      "small_group_count_warning":n<20}
+      "small_group_count_warning":n<20,"randomization_null":"paired group differences are sign-symmetric under the null"}
 
 
 def _case_metrics(row:dict,index:str)->dict:
@@ -105,6 +105,7 @@ def compare_result_files(baseline_path:Path,candidate_path:Path,metric:str,*,
     a,b=unpack(left,baseline_index),unpack(right,candidate_index)
     if set(a)!=set(b): raise ValueError("baseline and candidate must contain exactly the same case IDs")
     if any(a[k]["group"]!=b[k]["group"] for k in a): raise ValueError("split_group_id assignments differ")
+    if any(a[k]["mode"]!=b[k]["mode"] for k in a): raise ValueError("judgment modes differ within paired case IDs")
     modes={a[k]["mode"] for k in a}|{b[k]["mode"] for k in b}
     if judgment_mode is None:
         if len(modes)!=1: raise ValueError("mixed judgment modes require --judgment-mode and separate analysis")

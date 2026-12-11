@@ -36,6 +36,8 @@ python tools/auren_discovery.py discover --query "agent memory" --provider all -
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
+python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --compare-memory-isolated --output /private/path/results-isolated.json
+python tools/auren_ir_stats.py --baseline /private/path/baseline.json --candidate /private/path/candidate.json --metric hit --iterations 10000 --permutations 10000 --seed 0
 python -m unittest discover -s tests -v
 ```
 

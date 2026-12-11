@@ -146,3 +146,30 @@ Sources: Smucker, Allan & Carterette (SIGIR 2009), NIST Buckley & Voorhees
 (SIGIR 2000, 2004), LongMemEval (ICLR 2025), ARES (NAACL 2024), and SQLite FTS5
 official documentation. See the linked sources in the accompanying evaluation
 research notes and PR discussion.
+
+
+## Prior-art register and benchmark boundary (2026-12-11)
+
+### Statistical inference
+- Smucker, Allan & Carterette (SIGIR 2009), *Agreement among statistical significance tests for information retrieval evaluation at varying sample sizes*: test disagreement increases as the number of topics decreases. https://doi.org/10.1145/1571941.1572050
+- Buckley & Voorhees (NIST/SIGIR 2000), *Evaluating Evaluation Measure Stability*: query count and metric stability affect confidence in measured system differences. https://www.nist.gov/publications/evaluating-evaluation-measure-stability
+- Cameron, Gelbach & Miller (2008), *Bootstrap-Based Improvements for Inference with Clustered Errors*: few clusters make conventional cluster inference unreliable; specialized procedures may be required. https://doi.org/10.1162/rest.90.3.414
+- The current implementation therefore labels the estimand, resamples independent source groups, uses exact sign flips for up to 16 groups, and warns below 20 groups. The 20-group warning is a conservative diagnostic, not a theorem or a validity threshold. The sign-flip test relies on sign symmetry under the null; bootstrap intervals with very few groups are coarse and should not be treated as confirmatory.
+
+### Incomplete relevance judgments
+- Buckley & Voorhees (SIGIR 2004), *Retrieval Evaluation with Incomplete Information*: ordinary IR metrics are not robust to substantially incomplete relevance judgments. https://www.nist.gov/publications/retrieval-evaluation-incomplete-information
+- Büttcher et al. (SIGIR 2007), *Reliable Information Retrieval Evaluation with Incomplete and Biased Judgements*: pooling can bias comparisons against systems not represented in the pool. https://doi.org/10.1145/1277741.1277755
+- bpref is a useful incomplete-qrels metric, not a correction for pooling bias. AUREN should add a blinded, stratified judgment sample from previously unjudged results before drawing strong comparative conclusions.
+
+### Korean retrieval
+- Choi & Kim (2026), *A Comparative Study on the Performance of Keyword-Based and Semantic-Based Retrieval in Korean Document Search*: on KLUE-MRC, reported KoE5 and hybrid advantages on different metrics; the result is dataset-specific and not transferable as an AUREN result. https://doi.org/10.23152/JATC.2026.05.02.001
+- *Performance Comparison of Passage Retrieval Models according to Korean Language Tokenization Methods* (ICACI 2023): reported improved Korean BM25 retrieval with morpheme-level tokenization on KorQuAD. https://doi.org/10.1109/ICACI58115.2023.10146145
+- SQLite FTS5 unicode61 is a Unicode token-character tokenizer, not a Korean morphological analyzer. AUREN must benchmark it against a Korean morpheme tokenizer and dense/hybrid candidates on its own held-out corpus. https://www.sqlite.org/fts5.html
+
+### Long-term memory and answer quality
+- LongMemEval (ICLR 2025) covers information extraction, multi-session reasoning, temporal reasoning, knowledge updates, and abstention. https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html
+- LongMemEval-V2 (2026) adds agent-environment experience: static state recall, dynamic state tracking, workflow knowledge, environment gotchas, and premise awareness. It is a design reference for AUREN task memory, not a directly interchangeable user-chat benchmark. https://arxiv.org/abs/2605.12493
+- ARES (NAACL 2024) evaluates context relevance, answer faithfulness, and answer relevance, with human annotations used for prediction-powered inference. AUREN should first implement deterministic evidence-grounded answer checks and a small blinded human review set; an LLM judge is optional, not a dependency. https://aclanthology.org/2024.naacl-long.20/
+
+### Remaining empirical work
+No private AUREN conversation corpus or independently adjudicated qrels were evaluated in this change. No Korean tokenizer, KoE5, dense, or hybrid model was benchmarked here. The changes harden the evaluator and its statistical guardrails; they do not establish that any retrieval method is superior.

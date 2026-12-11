@@ -82,6 +82,30 @@ class MemoryEvalTests(unittest.TestCase):
         saved = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(len(saved["errors"]), 1)
 
+    def test_mixed_success_and_error_separates_quality_from_reliability(self):
+        rows = [
+            {
+                "case_id": "good-query", "category": "valid",
+                "query": "양방향 동기화", "relevant_entity_ids": ["mem_1"],
+            },
+            {
+                "case_id": "bad-query", "category": "invalid",
+                "query": "foo AND", "relevant_entity_ids": ["mem_1"],
+            },
+        ]
+        self.dataset.write_text(
+            "".join(json.dumps(row, ensure_ascii=False) + "\\n" for row in rows),
+            encoding="utf-8",
+        )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertEqual(result["metrics"]["attempted_cases"], 2)
+        self.assertEqual(result["metrics"]["successful_cases"], 1)
+        self.assertEqual(result["metrics"]["retrieval_errors"], 1)
+        self.assertEqual(result["metrics"]["retrieval_error_rate"], 0.5)
+        self.assertEqual(result["metrics"]["hit"], 0.5)
+        self.assertEqual(result["successful_retrieval_metrics"]["cases"], 1)
+        self.assertEqual(result["successful_retrieval_metrics"]["hit"], 1.0)
+
     def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
         row = {
             "case_id": "bad-query", "category": "syntax", "query": "foo AND",

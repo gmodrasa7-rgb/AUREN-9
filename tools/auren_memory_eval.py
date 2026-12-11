@@ -215,7 +215,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                 found = con.execute(
                     "SELECT entity_id FROM research_fts "
                     "WHERE entity_type='memory' AND research_fts MATCH ? "
-                    "ORDER BY rank LIMIT ?",
+                    "ORDER BY rank, entity_id LIMIT ?",
                     (case["query"], k),
                 ).fetchall()
                 retrieved = [row["entity_id"] for row in found]

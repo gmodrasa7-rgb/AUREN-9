@@ -133,8 +133,16 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     finally:
         con.close()
 
+    successful_rows = [row for row in all_rows if row["error"] is None]
+    # End-to-end metrics include failed queries as misses; successful-only metrics
+    # isolate ranking quality from execution reliability.
     metrics = aggregate([row["metrics"] for row in all_rows])
+    metrics["attempted_cases"] = len(all_rows)
+    metrics["successful_cases"] = len(successful_rows)
     metrics["retrieval_errors"] = len(errors)
+    metrics["retrieval_error_rate"] = round(len(errors) / len(all_rows), 6)
+    successful_metrics = aggregate([row["metrics"] for row in successful_rows])
+    successful_metrics["retrieval_errors"] = 0
     metrics["latency_ms_median"] = round(statistics.median(latencies), 3)
     metrics["latency_ms_p95_nearest_rank"] = round(
         sorted(latencies)[max(0, math.ceil(0.95 * len(latencies)) - 1)], 3
@@ -142,15 +150,22 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     metrics["k"] = k
     return {
         "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL",
-        "version": 1,
-        "scope": "FTS5 retrieval only; no answer-generation or autonomous-agent score",
+        "version": 2,
+        "scope": "FTS5 retrieval only; end-to-end metrics count query errors as misses; successful_retrieval_metrics isolates ranking quality; no answer-generation or autonomous-agent score",
         "database_sha256": sha256_file(db_path),
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,
+        "successful_retrieval_metrics": successful_metrics,
         "by_category": {
             name: {
-                **aggregate([row["metrics"] for row in rows]),
+                "metrics": aggregate([row["metrics"] for row in rows]),
+                "successful_retrieval_metrics": aggregate([
+                    row["metrics"] for row in rows if row["error"] is None
+                ]),
                 "retrieval_errors": sum(row["error"] is not None for row in rows),
+                "retrieval_error_rate": round(
+                    sum(row["error"] is not None for row in rows) / len(rows), 6
+                ),
             }
             for name, rows in sorted(
                 ((name, [row for row in all_rows if row["category"] == name])
@@ -181,7 +196,7 @@ def main() -> int:
         "output": str(args.output),
     }, ensure_ascii=False, indent=2))
     # A benchmark run with query failures is an incomplete evaluation, not success.
-    return 2 if result["errors"] else 0
+    return 1 if result["errors"] else 0
 
 
 if __name__ == "__main__":

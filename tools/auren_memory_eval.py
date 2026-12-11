@@ -163,7 +163,7 @@ def aggregate(rows: list[dict]) -> dict:
     return result
 
 
-def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
+def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     if k < 1:
         raise ValueError("k must be >= 1")
     if not db_path.is_file():
@@ -327,6 +327,25 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "errors": errors,
         "cases": all_rows,
     }
+
+
+
+def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
+    """Evaluate one immutable SQLite snapshot, including committed WAL state."""
+    db_path = Path(db_path)
+    if not db_path.is_file():
+        raise FileNotFoundError(f"database not found: {db_path}")
+    with tempfile.TemporaryDirectory(prefix="auren-memory-eval-") as temp_dir:
+        snapshot_path = Path(temp_dir) / "benchmark-snapshot.sqlite"
+        source = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            with sqlite3.connect(snapshot_path) as snapshot:
+                source.backup(snapshot)
+        finally:
+            source.close()
+        # The evaluator hashes and reads this same immutable snapshot. This
+        # includes committed WAL transactions and prevents read/hash races.
+        return _evaluate_snapshot(snapshot_path, dataset_path, k)
 
 
 def main() -> int:

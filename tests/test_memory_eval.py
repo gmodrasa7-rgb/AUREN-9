@@ -150,6 +150,15 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertAlmostEqual(scored["judged_precision_at_k"], 2 / 3)
         self.assertEqual(scored["bpref_at_k"], 0.5)
         self.assertEqual(scored["bpref"], 0.5)
+
+    def test_standard_bpref_uses_full_ranking_beyond_k(self):
+        scored = score_case(
+            {"relevant"}, ["unjudged_1", "unjudged_2"],
+            2, judged={"relevant", "nonrelevant"},
+            bpref_ranking=["unjudged_1", "unjudged_2", "relevant", "nonrelevant"],
+        )
+        self.assertEqual(scored["bpref_at_k"], 0.0)
+        self.assertEqual(scored["bpref"], 1.0)
         self.assertIsNone(scored["precision"])
         self.assertIsNone(scored["recall"])
         self.assertAlmostEqual(scored["known_positive_recall_at_k"], 1.0)
@@ -274,6 +283,20 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         saved = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(len(saved["errors"]), 1)
+
+    def test_aggregate_does_not_blend_incompatible_judgment_modes(self):
+        rows = [
+            {"judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION", "hit": 1,
+             "precision": 1.0, "recall": 1.0},
+            {"judgment_mode": "INCOMPLETE_POOLED_JUDGMENTS", "hit": 0,
+             "precision": None, "recall": None, "judged_precision_at_k": 0.0},
+        ]
+        result = auren_memory_eval.aggregate(rows)
+        self.assertEqual(result["hit"], 0.5)
+        self.assertNotIn("precision", result)
+        self.assertNotIn("recall", result)
+        self.assertEqual(result["judgment_mode_breakdown"]["EXHAUSTIVE_LEGACY_ASSUMPTION"]["precision"], 1.0)
+        self.assertEqual(result["judgment_mode_breakdown"]["INCOMPLETE_POOLED_JUDGMENTS"]["judged_precision_at_k"], 0.0)
 
     def test_mixed_success_and_error_separates_quality_from_reliability(self):
         rows = [

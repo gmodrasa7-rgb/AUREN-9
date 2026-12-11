@@ -187,3 +187,20 @@ Korean retrieval comparison is specified separately in
 [ AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md ](AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md).
 It is preregistered design only; tokenizer and embedding results remain unmeasured
 until the private, held-out AUREN corpus and qrels are available.
+
+
+## Verification history and preserved failures
+
+- Workflow run 48773132296: failed in the first new statistical test fixtures;
+  paired judgment-mode test data was inconsistent. The fixtures were corrected
+  to keep baseline/candidate labels paired.
+- Workflow run 48773375350: failed because the comparison test fixture omitted
+  required scope metadata and because metric validation ran before mode
+  stratification. Both were corrected.
+- Workflow run 48773497398: failed because the older memory-evaluation comparison
+  fixture omitted the newly required scope field. Both result documents now
+  carry matching scope metadata.
+- Workflow run 48773580310 at code commit
+  `34f194d9c2a19ec32b76160e62954f6a19323c11`: success; 78 unit tests passed.
+- The later commits add research/README documentation only. A final workflow for
+  the latest PR head is still required before the patch is considered verified.

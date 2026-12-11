@@ -52,6 +52,20 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(scored["recall"], 1.0)
         self.assertAlmostEqual(scored["reciprocal_rank"], 0.5)
 
+    def test_non_object_jsonl_record_rejected(self):
+        self.dataset.write_text(json.dumps(["not", "an", "object"]) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "must be an object"):
+            load_cases(self.dataset)
+
+    def test_duplicate_relevant_entity_ids_rejected(self):
+        row = {
+            "case_id": "duplicate-relevance", "category": "x", "query": "y",
+            "relevant_entity_ids": ["mem_1", "mem_1"],
+        }
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "must be unique"):
+            load_cases(self.dataset)
+
     def test_duplicate_case_ids_rejected(self):
         row = {
             "case_id": "dup", "category": "x", "query": "y",

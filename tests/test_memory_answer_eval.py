@@ -32,6 +32,7 @@ class MemoryAnswerEvalTests(unittest.TestCase):
             "gold_answer": "PR 93은 아직 병합되지 않았다",
             "answer": "PR 93은 아직 병합되지 않았다.",
             "abstained": False,
+            "source_evidence_ids": ["ev1"],
             "evidence": [{"evidence_id": "ev1", "text": "PR 상태: Open, Draft"}],
             "retrieved_evidence_ids": ["ev1"],
             "gold_evidence_ids": ["ev1"],
@@ -69,7 +70,7 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         unanswerable_abstained = {
             "case_id": "u1", "source_group_id": "conversation-2", "category": "abstention", "question": "알 수 없는 사실?",
             "answerable": False, "answer": "", "abstained": True,
-            "evidence": [], "retrieved_evidence_ids": [],
+            "source_evidence_ids": [], "evidence": [], "retrieved_evidence_ids": [],
             "gold_evidence_ids": [], "cited_evidence_ids": [], "claims": [],
         }
         unanswerable_answered = dict(unanswerable_abstained)
@@ -99,6 +100,39 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.assertEqual(ci["replicates"], 2000)
         self.assertEqual(ci["independent_groups"], 2)
         self.assertEqual(ci["end_to_end_exact_match_95ci"], [0.0, 1.0])
+
+    def test_operation_level_failure_diagnosis(self):
+        encoding = self.answerable_case(
+            case_id="encoding", source_group_id="g1",
+            source_evidence_ids=["ev1", "ev2"],
+            gold_evidence_ids=["ev2"], retrieved_evidence_ids=[],
+            answer="wrong"
+        )
+        retrieval = self.answerable_case(
+            case_id="retrieval", source_group_id="g2",
+            gold_evidence_ids=["ev1"], retrieved_evidence_ids=[],
+            answer="wrong"
+        )
+        generation = self.answerable_case(
+            case_id="generation", source_group_id="g3",
+            answer="wrong"
+        )
+        success = self.answerable_case(
+            case_id="success", source_group_id="g4"
+        )
+        self.write_cases([encoding, retrieval, generation, success])
+        diagnosis = evaluate(self.dataset)["metrics"]["operation_level_failure_diagnosis"]
+        self.assertEqual(diagnosis["encoding_failures"], 1)
+        self.assertEqual(diagnosis["retrieval_failures"], 1)
+        self.assertEqual(diagnosis["generation_failures"], 1)
+        self.assertEqual(diagnosis["end_to_end_successes"], 1)
+        self.assertEqual(diagnosis["diagnosed_answerable_cases"], 4)
+
+    def test_rejects_gold_evidence_not_in_source_history(self):
+        row = self.answerable_case(source_evidence_ids=[])
+        self.write_cases([row])
+        with self.assertRaisesRegex(ValueError, "source evidence inventory"):
+            load_cases(self.dataset)
 
     def test_unsupported_claim_rate_uses_adjudicated_labels(self):
         row = self.answerable_case(claims=[

@@ -33,6 +33,10 @@ class IRStatsValidationTests(unittest.TestCase):
         self.doc["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
         r=compare_result_files(self.base,self.candidate,"hit",judgment_mode="EXHAUSTIVE_LEGACY_ASSUMPTION")
         self.assertEqual(r["cases"],2); self.assertEqual(r["groups"],2)
+    def test_rejects_paired_case_judgment_mode_mismatch(self):
+        self.cand["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
+        with self.assertRaisesRegex(ValueError,"judgment modes differ within paired"):
+            compare_result_files(self.base,self.candidate,"hit")
     def test_rejects_single_group(self):
         with self.assertRaisesRegex(ValueError,"at least 2 independent groups"):
             paired_group_bootstrap({"q1":0,"q2":0},{"q1":1,"q2":1},{"q1":"g","q2":"g"})

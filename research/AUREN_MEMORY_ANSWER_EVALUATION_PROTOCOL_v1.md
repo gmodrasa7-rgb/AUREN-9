@@ -31,6 +31,7 @@ examples. Do not include raw conversations, names, or personal details in public
 
 Required fields:
 - `case_id`: unique stable case identifier.
+- `source_group_id`: required source-conversation/event group; all related questions share this ID.
 - `source_group_id`: required source-conversation/event group; all related questions must share this ID for cluster-aware uncertainty estimates.
 - `category`: predeclared capability category.
 - `question`: original user question.
@@ -40,8 +41,9 @@ Required fields:
 - `gold_answer`: required when answerable; forbidden for unanswerable cases.
 
 Evidence fields:
-- `evidence`: list of `{evidence_id, text}` records. Text is private.
-- `retrieved_evidence_ids`: required evidence IDs actually retrieved. Never omit this field; otherwise evidence coverage could be optimistically overstated.
+- `source_evidence_ids`: complete IDs of evidence facts present in the frozen source history, including facts not encoded into memory.
+- `evidence`: list of `{evidence_id, text}` records actually stored in the memory snapshot. This is the encoding output inventory; text is private.
+- `retrieved_evidence_ids`: required stored evidence IDs actually returned by the native retriever. Never omit this field.
 - `gold_evidence_ids`: adjudicated evidence IDs sufficient for the answer.
 - `cited_evidence_ids`: evidence IDs explicitly cited by the answer.
 
@@ -82,7 +84,8 @@ Example:
 - **Uncertainty:** deterministic 2,000-replicate percentile bootstrap resampling source-conversation groups, not individual questions. Confidence intervals are omitted when fewer than two independent source groups exist; this is a descriptive interval, not proof of significance.
 - **Abstention precision/recall/F1:** positive class is "the case is unanswerable and the system abstained." Also report false abstentions and unsafe answers (answering unanswerable cases).
 - **Citation precision/recall:** overlap between cited evidence IDs and adjudicated gold evidence IDs, averaged per case with evidence labels.
-- **Retrieved evidence coverage:** proportion of gold evidence IDs present in retrieved evidence.
+- **Retrieved evidence coverage:** proportion of gold source-evidence IDs present in retrieved evidence.
+- **Operation-level diagnosis:** first failing stage for each answerable case: encoding (gold fact absent from stored memory), retrieval (stored gold fact not returned), generation (all gold facts retrieved but answer wrong or abstained), or end-to-end success. This adapts EvalMem's encoding/retrieval/generation diagnostic separation; it is a deterministic attribution from evidence IDs, not a causal proof.
 - **Unsupported claim rate:** unsupported claims divided by all claims, using human-adjudicated labels only. It is null when no claim labels exist.
 - **Category breakdown:** never hide regressions in temporal reasoning, updates, or abstention behind an overall mean.
 
@@ -128,6 +131,11 @@ the result can be reproduced against the same adjudication version.
 - LongMemEval (ICLR 2025) defines information extraction, multi-session reasoning,
   temporal reasoning, knowledge updates, and abstention as distinct long-term memory
   capabilities: https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html
+- EvalMem (arXiv:2609.22231, 2026) separates encoding, retrieval, and generation
+  defects to diagnose end-to-end memory errors: https://arxiv.org/abs/2609.22231
+- LongMemEval-V2 (2026) evaluates agent experience memory including static/dynamic state,
+  workflows, environment gotchas, premise awareness, accuracy, and latency:
+  https://arxiv.org/abs/2605.12493
 - ARES (NAACL 2024) separates context relevance, answer faithfulness, and answer relevance,
   and uses human-labelled calibration to mitigate automated judge error:
   https://aclanthology.org/2024.naacl-long.20/

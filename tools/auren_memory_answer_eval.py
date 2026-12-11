@@ -69,25 +69,29 @@ def load_cases(path: Path) -> list[dict]:
                 _nonempty_string(case.get("gold_answer"), "gold_answer", case_id)
             elif case.get("gold_answer") not in (None, ""):
                 raise ValueError(f"{case_id}: unanswerable cases must not include gold_answer")
+            source_ids = _unique_ids(case.get("source_evidence_ids"), "source_evidence_ids", case_id)
             evidence = case.get("evidence", [])
             if not isinstance(evidence, list):
                 raise ValueError(f"{case_id}: evidence must be a list")
             evidence_ids = []
+            evidence_source_map = {}
             for item in evidence:
                 if not isinstance(item, dict):
                     raise ValueError(f"{case_id}: each evidence item must be an object")
-                evidence_ids.append(_nonempty_string(item.get("evidence_id"), "evidence_id", case_id))
+                evidence_id = _nonempty_string(item.get("evidence_id"), "evidence_id", case_id)
+                evidence_ids.append(evidence_id)
                 _nonempty_string(item.get("text"), "evidence.text", case_id)
+                source_fact_ids = _unique_ids(item.get("source_fact_ids"), "source_fact_ids", case_id)
+                if not source_fact_ids or not set(source_fact_ids).issubset(source_ids):
+                    raise ValueError(f"{case_id}: stored evidence source_fact_ids must map to source evidence")
+                evidence_source_map[evidence_id] = source_fact_ids
             if len(evidence_ids) != len(set(evidence_ids)):
                 raise ValueError(f"{case_id}: duplicate evidence_id")
-            source_ids = _unique_ids(case.get("source_evidence_ids"), "source_evidence_ids", case_id)
             gold_ids = _unique_ids(case.get("gold_evidence_ids", []), "gold_evidence_ids", case_id)
             retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids"), "retrieved_evidence_ids", case_id)
             cited_ids = _unique_ids(case.get("cited_evidence_ids", []), "cited_evidence_ids", case_id)
             if not set(gold_ids).issubset(source_ids):
                 raise ValueError(f"{case_id}: gold evidence missing from source evidence inventory")
-            if not set(evidence_ids).issubset(source_ids):
-                raise ValueError(f"{case_id}: stored evidence missing from source evidence inventory")
             if not set(retrieved_ids).issubset(evidence_ids):
                 raise ValueError(f"{case_id}: retrieved evidence missing from evidence inventory")
             if not set(cited_ids).issubset(retrieved_ids):
@@ -111,6 +115,7 @@ def load_cases(path: Path) -> list[dict]:
             if len(claim_ids) != len(set(claim_ids)):
                 raise ValueError(f"{case_id}: duplicate claim_id")
             case["_evidence_ids"] = evidence_ids
+            case["_evidence_source_map"] = evidence_source_map
             cases.append(case)
     if not cases:
         raise ValueError("dataset contains no cases")
@@ -168,12 +173,16 @@ def _evaluate_group(rows: list[dict]) -> dict:
     unsupported, total_claims = 0, 0
     operation_counts = Counter()
     for row in rows:
-        gold, cited = set(row.get("gold_evidence_ids", [])), set(row.get("cited_evidence_ids", []))
+        gold = set(row.get("gold_evidence_ids", []))
+        source_map = row["_evidence_source_map"]
+        cited_records = set(row.get("cited_evidence_ids", []))
+        retrieved_records = set(row.get("retrieved_evidence_ids", []))
+        cited = {fact for record in cited_records for fact in source_map[record]}
+        retrieved = {fact for record in retrieved_records for fact in source_map[record]}
+        stored = {fact for facts in source_map.values() for fact in facts}
         if gold or cited:
             citation_p.append(_ratio(len(gold & cited), len(cited)) or 0.0)
             citation_r.append(_ratio(len(gold & cited), len(gold)) or 0.0)
-        retrieved = set(row.get("retrieved_evidence_ids", []))
-        stored = set(row["_evidence_ids"])
         if row["answerable"]:
             missing_from_store = gold - stored
             missing_from_retrieval = (gold & stored) - retrieved

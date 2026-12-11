@@ -117,3 +117,32 @@ The current SQLite FTS5 table uses the `unicode61` tokenizer. This evaluator del
 ### Shared-table BM25 statistics caveat
 
 The query filters returned rows with `entity_type='memory'`, but the FTS5 `rank`/BM25 statistics are calculated over the complete `research_fts` virtual table. Non-memory rows can therefore change memory result scores and potentially their ordering. The evaluator currently measures this production query path; it does not claim memory-isolated BM25 statistics. Compare the shared production index against a memory-only index and a hybrid reranker on the same frozen corpus, query set, judgments, and cutoffs before changing production retrieval.
+
+
+## Statistical comparison safeguards (2026-12-11)
+
+The paired inference utility now enforces identical benchmark name/version, database
+snapshot hash, qrels hash, cutoff K, case IDs, split-group assignments, and
+per-case judgment modes. Mixed judgment datasets must be analyzed by an explicitly
+selected judgment mode; incompatible modes are never pooled into one test.
+
+The estimand is explicitly the unweighted mean of within-conversation (group)
+mean paired differences. The group is the resampling unit. At least two independent
+groups are required; fewer than 20 groups produces a low-sample warning rather
+than an automatic claim of validity. For up to 16 groups, the two-sided sign-flip
+test enumerates all sign assignments exactly; larger samples use seeded Monte
+Carlo sign flips with the plus-one correction. The test assumes sign symmetry
+of paired group differences under the null. Bootstrap intervals with few groups
+remain unstable and must be interpreted cautiously.
+
+The tool can compare shared-index and memory-isolated per-case metrics directly
+using `--baseline-index` and `--candidate-index`. This is a paired comparison,
+not evidence that either index is superior until a held-out corpus evaluation
+has been run. Incomplete pooled judgments remain subject to pooling bias;
+bpref does not remove that bias. Prefer randomized/stratified adjudication of
+previously unjudged retrieved items when estimating real-system differences.
+
+Sources: Smucker, Allan & Carterette (SIGIR 2009), NIST Buckley & Voorhees
+(SIGIR 2000, 2004), LongMemEval (ICLR 2025), ARES (NAACL 2024), and SQLite FTS5
+official documentation. See the linked sources in the accompanying evaluation
+research notes and PR discussion.

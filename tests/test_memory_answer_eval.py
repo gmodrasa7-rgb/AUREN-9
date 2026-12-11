@@ -106,12 +106,12 @@ class MemoryAnswerEvalTests(unittest.TestCase):
             case_id="encoding", source_group_id="g1",
             source_evidence_ids=["ev1", "ev2"],
             gold_evidence_ids=["ev2"], retrieved_evidence_ids=[],
-            answer="wrong"
+            cited_evidence_ids=[], answer="wrong"
         )
         retrieval = self.answerable_case(
             case_id="retrieval", source_group_id="g2",
             gold_evidence_ids=["ev1"], retrieved_evidence_ids=[],
-            answer="wrong"
+            cited_evidence_ids=[], answer="wrong"
         )
         generation = self.answerable_case(
             case_id="generation", source_group_id="g3",
@@ -149,7 +149,10 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.assertEqual(metrics["operation_level_failure_diagnosis"]["end_to_end_successes"], 1)
 
     def test_rejects_gold_evidence_not_in_source_history(self):
-        row = self.answerable_case(source_evidence_ids=[])
+        row = self.answerable_case(
+            source_evidence_ids=[], evidence=[], retrieved_evidence_ids=[],
+            cited_evidence_ids=[]
+        )
         self.write_cases([row])
         with self.assertRaisesRegex(ValueError, "source evidence inventory"):
             load_cases(self.dataset)

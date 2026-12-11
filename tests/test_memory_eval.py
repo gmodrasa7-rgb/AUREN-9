@@ -127,6 +127,29 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertFalse(result["index_integrity"]["consistent"])
         self.assertEqual(result["index_integrity"]["missing_index_ids"], ["mem_1"])
 
+    def test_stale_memory_fts_content_is_reported(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "DELETE FROM research_fts WHERE entity_type='memory' AND entity_id='mem_1'"
+            )
+            con.execute(
+                "INSERT INTO research_fts(entity_type,entity_id,title,body) "
+                "VALUES('memory','mem_1','과거 동기화 실패','stale indexed body')"
+            )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertFalse(result["index_integrity"]["consistent"])
+        self.assertEqual(result["index_integrity"]["stale_index_ids"], ["mem_1"])
+
+    def test_duplicate_memory_fts_ids_are_reported(self):
+        with sqlite3.connect(self.db) as con:
+            con.execute(
+                "INSERT INTO research_fts(entity_type,entity_id,title,body) "
+                "VALUES('memory','mem_1','과거 동기화 실패','양방향 동기화 충돌 재현 및 복구')"
+            )
+        result = evaluate(self.db, self.dataset, k=5)
+        self.assertFalse(result["index_integrity"]["consistent"])
+        self.assertEqual(result["index_integrity"]["duplicate_index_ids"], ["mem_1"])
+
     def test_duplicate_relevant_entity_ids_rejected(self):
         row = {
             "case_id": "duplicate-relevance", "category": "x", "query": "y",

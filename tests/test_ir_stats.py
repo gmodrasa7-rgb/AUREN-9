@@ -27,10 +27,12 @@ class IRStatsValidationTests(unittest.TestCase):
         self.cand["metrics"]["k"]=10; self.write()
         with self.assertRaisesRegex(ValueError,"cutoff K differs"): compare_result_files(self.base,self.candidate,"hit")
     def test_rejects_mixed_modes_without_stratification(self):
-        self.doc["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
+        self.doc["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"
+        self.cand["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
         with self.assertRaisesRegex(ValueError,"mixed judgment modes"): compare_result_files(self.base,self.candidate,"hit")
     def test_explicit_mode_selects_homogeneous_subset(self):
-        self.doc["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
+        self.doc["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"
+        self.cand["cases"][0]["metrics"]["judgment_mode"]="INCOMPLETE_POOLED_JUDGMENTS"; self.write()
         r=compare_result_files(self.base,self.candidate,"hit",judgment_mode="EXHAUSTIVE_LEGACY_ASSUMPTION")
         self.assertEqual(r["cases"],2); self.assertEqual(r["groups"],2)
     def test_rejects_paired_case_judgment_mode_mismatch(self):

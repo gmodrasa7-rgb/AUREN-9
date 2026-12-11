@@ -38,6 +38,10 @@ python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --compare-memory-isolated --output /private/path/results-isolated.json
 python tools/auren_ir_stats.py --baseline /private/path/baseline.json --candidate /private/path/candidate.json --metric hit --iterations 10000 --permutations 10000 --seed 0
+# Compare a shared-index run with its memory-only index on identical cases:
+python tools/auren_ir_stats.py --baseline /private/path/run.json --candidate /private/path/run.json --metric hit --baseline-index shared --candidate-index memory-isolated
+# For mixed qrels, analyze one judgment mode at a time:
+python tools/auren_ir_stats.py --baseline /private/path/baseline.json --candidate /private/path/candidate.json --metric bpref --judgment-mode INCOMPLETE_POOLED_JUDGMENTS
 python -m unittest discover -s tests -v
 ```
 

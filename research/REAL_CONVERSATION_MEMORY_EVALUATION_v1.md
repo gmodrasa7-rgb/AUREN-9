@@ -11,13 +11,13 @@ It does not grade generated answers or claim full agent autonomy. Answer correct
 One JSON object per line:
 
 ```json
-{"case_id":"memory-001","category":"knowledge_update","query":"최신 확정된 AUREN 데이터 동기화 방식","relevant_entity_ids":["src_chatgpt_...","mem_..."]}
+{"case_id":"memory-001","category":"knowledge_update","query":"최신 확정된 AUREN 데이터 동기화 방식","relevant_entity_ids":["mem_..."]}
 ```
 
 - `case_id`: unique stable identifier.
 - `category`: one of information_extraction, multi_session, temporal_reasoning, knowledge_update, preference, failure_recovery, negative_result, or another explicitly named category.
 - `query`: SQLite FTS5 MATCH expression, in the original language used by the user.
-- `relevant_entity_ids`: exact source/claim/memory IDs that contain evidence required to answer.
+- `relevant_entity_ids`: exact `memory_items.memory_id` values that contain evidence required to answer. Source/claim IDs are not accepted by this evaluator; resolve them to memory IDs in the private annotation ledger.
 - Do not put raw conversation text or personally identifying information in this benchmark file.
 
 ## Run against a private AUREN database
@@ -87,7 +87,7 @@ Do not add raw conversation text, names, contact details, or answer excerpts to 
 
 For FTS5, BM25, and any hybrid candidate, use the same frozen memory snapshot, query strings, judged pool, cutoff values, and hardware/runtime environment. Report per-category Hit@k, Recall@k, MRR, nDCG@k, judged precision, judgment coverage, bpref, query error rate, median/p95 latency, and memory/index size. Report numerator/denominator and case counts. Use paired bootstrap confidence intervals over split groups; do not treat paraphrases from one conversation as independent samples.
 
-A retrieval score is not answer accuracy. Answer correctness, evidence faithfulness, temporal update correctness, and abstention need separate gold labels and separate metrics. The current retrieval evaluator requires at least one relevant memory ID per case; unanswerable/abstention cases must not be silently encoded as empty-relevance retrieval cases.
+A retrieval score is not answer accuracy. Answer correctness, evidence faithfulness, temporal update correctness, and abstention need separate gold labels and separate metrics. The current retrieval evaluator requires at least one relevant memory ID per retrieval case; unanswerable/abstention cases must be evaluated in a separate answerability benchmark, not encoded as empty-relevance retrieval cases.
 
 ### FTS5 integrity boundary
 
@@ -96,3 +96,8 @@ The evaluator checks source-row versus indexed-row identity/content and runs the
 ## Known current retrieval limitation
 
 The current SQLite FTS5 table uses the `unicode61` tokenizer. This evaluator deliberately measures the existing implementation without silently adding a Korean morphological analyzer. Korean particle/spacing/inflection variants must be represented in the labelled cases. A retrieval failure is a measured failure to fix, not something to hide by rewriting the query after seeing results.
+
+
+### Shared-table BM25 statistics caveat
+
+The query filters returned rows with `entity_type='memory'`, but the FTS5 `rank`/BM25 statistics are calculated over the complete `research_fts` virtual table. Non-memory rows can therefore change memory result scores and potentially their ordering. The evaluator currently measures this production query path; it does not claim memory-isolated BM25 statistics. Compare the shared production index against a memory-only index and a hybrid reranker on the same frozen corpus, query set, judgments, and cutoffs before changing production retrieval.

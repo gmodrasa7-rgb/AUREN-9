@@ -136,8 +136,9 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     if not db_path.is_file():
         raise FileNotFoundError(f"database not found: {db_path}")
     cases = load_cases(dataset_path)
-    con = sqlite3.connect(db_path)
+    con = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
+    con.execute("PRAGMA query_only=ON")
     try:
         exists = con.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_fts'"

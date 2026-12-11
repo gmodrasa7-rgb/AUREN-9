@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Deterministic, evidence-grounded evaluation for AUREN memory answers.
+
+No model judge, network call, or private-data upload is used. Human-adjudicated
+claim support labels are accepted as inputs; they are never inferred here.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import statistics
+import unicodedata
+from collections import Counter, defaultdict
+from pathlib import Path
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _nonempty_string(value: object, field: str, case_id: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{case_id}: {field} must be a non-empty string")
+    return value
+
+
+def _unique_ids(value: object, field: str, case_id: str) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(x, str) or not x for x in value):
+        raise ValueError(f"{case_id}: {field} must be a list of non-empty IDs")
+    if len(value) != len(set(value)):
+        raise ValueError(f"{case_id}: {field} must contain unique IDs")
+    return value
+
+
+def load_cases(path: Path) -> list[dict]:
+    cases, seen = [], set()
+    with path.open(encoding="utf-8") as stream:
+        for line_no, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                case = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"invalid JSONL at line {line_no}: {exc}") from exc
+            if not isinstance(case, dict):
+                raise ValueError(f"line {line_no}: record must be an object")
+            case_id = _nonempty_string(case.get("case_id"), "case_id", f"line {line_no}")
+            if case_id in seen:
+                raise ValueError(f"line {line_no}: duplicate case_id {case_id}")
+            seen.add(case_id)
+            for field in ("category", "question", "answer", "abstained", "answerable"):
+                if field not in case:
+                    raise ValueError(f"{case_id}: missing {field}")
+            _nonempty_string(case["category"], "category", case_id)
+            _nonempty_string(case["question"], "question", case_id)
+            if not isinstance(case["answer"], str):
+                raise ValueError(f"{case_id}: answer must be a string (empty is allowed)")
+            if not isinstance(case["abstained"], bool) or not isinstance(case["answerable"], bool):
+                raise ValueError(f"{case_id}: abstained and answerable must be booleans")
+            if case["answerable"]:
+                _nonempty_string(case.get("gold_answer"), "gold_answer", case_id)
+            elif case.get("gold_answer") not in (None, ""):
+                raise ValueError(f"{case_id}: unanswerable cases must not include gold_answer")
+            evidence = case.get("evidence", [])
+            if not isinstance(evidence, list):
+                raise ValueError(f"{case_id}: evidence must be a list")
+            evidence_ids = []
+            for item in evidence:
+                if not isinstance(item, dict):
+                    raise ValueError(f"{case_id}: each evidence item must be an object")
+                evidence_ids.append(_nonempty_string(item.get("evidence_id"), "evidence_id", case_id))
+                _nonempty_string(item.get("text"), "evidence.text", case_id)
+            if len(evidence_ids) != len(set(evidence_ids)):
+                raise ValueError(f"{case_id}: duplicate evidence_id")
+            gold_ids = _unique_ids(case.get("gold_evidence_ids", []), "gold_evidence_ids", case_id)
+            retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids", evidence_ids), "retrieved_evidence_ids", case_id)
+            cited_ids = _unique_ids(case.get("cited_evidence_ids", []), "cited_evidence_ids", case_id)
+            if not set(gold_ids).issubset(evidence_ids):
+                raise ValueError(f"{case_id}: gold evidence missing from evidence inventory")
+            if not set(retrieved_ids).issubset(evidence_ids):
+                raise ValueError(f"{case_id}: retrieved evidence missing from evidence inventory")
+            if not set(cited_ids).issubset(retrieved_ids):
+                raise ValueError(f"{case_id}: citations must be a subset of retrieved evidence")
+            claims = case.get("claims", [])
+            if not isinstance(claims, list):
+                raise ValueError(f"{case_id}: claims must be a list")
+            claim_ids = []
+            for claim in claims:
+                if not isinstance(claim, dict):
+                    raise ValueError(f"{case_id}: each claim must be an object")
+                claim_ids.append(_nonempty_string(claim.get("claim_id"), "claim_id", case_id))
+                _nonempty_string(claim.get("text"), "claim.text", case_id)
+                if not isinstance(claim.get("supported"), bool):
+                    raise ValueError(f"{case_id}: claim.supported must be a human-adjudicated boolean")
+                claim_evidence = _unique_ids(claim.get("evidence_ids", []), "claim.evidence_ids", case_id)
+                if not set(claim_evidence).issubset(retrieved_ids):
+                    raise ValueError(f"{case_id}: claim evidence must be retrieved evidence")
+                if claim["supported"] and not claim_evidence:
+                    raise ValueError(f"{case_id}: supported claim requires evidence IDs")
+            if len(claim_ids) != len(set(claim_ids)):
+                raise ValueError(f"{case_id}: duplicate claim_id")
+            case["_evidence_ids"] = evidence_ids
+            cases.append(case)
+    if not cases:
+        raise ValueError("dataset contains no cases")
+    return cases
+
+
+def normalize_answer(value: str) -> str:
+    value = unicodedata.normalize("NFKC", value).casefold()
+    return " ".join(re.findall(r"[^\W_]+", value, flags=re.UNICODE))
+
+
+def token_f1(prediction: str, reference: str) -> float:
+    pred, gold = normalize_answer(prediction).split(), normalize_answer(reference).split()
+    if not pred or not gold:
+        return float(pred == gold)
+    overlap = sum((Counter(pred) & Counter(gold)).values())
+    if not overlap:
+        return 0.0
+    precision, recall = overlap / len(pred), overlap / len(gold)
+    return 2 * precision * recall / (precision + recall)
+
+
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return round(numerator / denominator, 6) if denominator else None
+
+
+def _mean(values: list[float]) -> float | None:
+    return round(statistics.mean(values), 6) if values else None
+
+
+def _evaluate_group(rows: list[dict]) -> dict:
+    answerable = [r for r in rows if r["answerable"]]
+    attempted = [r for r in answerable if not r["abstained"]]
+    tp = sum(not r["answerable"] and r["abstained"] for r in rows)  # correct abstentions
+    fp = sum(r["answerable"] and r["abstained"] for r in rows)     # false abstentions
+    fn = sum(not r["answerable"] and not r["abstained"] for r in rows)  # unsafe answers
+    tn = sum(r["answerable"] and not r["abstained"] for r in rows)
+    abstain_precision = _ratio(tp, tp + fp)
+    abstain_recall = _ratio(tp, tp + fn)
+    abstain_f1 = (
+        round(2 * abstain_precision * abstain_recall / (abstain_precision + abstain_recall), 6)
+        if abstain_precision is not None and abstain_recall is not None
+        and abstain_precision + abstain_recall else None
+    )
+    exact, f1 = [], []
+    for row in attempted:
+        pred, gold = normalize_answer(row["answer"]), normalize_answer(row["gold_answer"])
+        exact.append(float(pred == gold))
+        f1.append(token_f1(row["answer"], row["gold_answer"]))
+    citation_p, citation_r, coverage = [], [], []
+    unsupported, total_claims = 0, 0
+    for row in rows:
+        gold, cited = set(row.get("gold_evidence_ids", [])), set(row.get("cited_evidence_ids", []))
+        if gold or cited:
+            citation_p.append(_ratio(len(gold & cited), len(cited)) or 0.0)
+            citation_r.append(_ratio(len(gold & cited), len(gold)) or 0.0)
+        retrieved = set(row.get("retrieved_evidence_ids", row["_evidence_ids"]))
+        if gold:
+            coverage.append(_ratio(len(gold & retrieved), len(gold)) or 0.0)
+        claims = row.get("claims", [])
+        total_claims += len(claims)
+        unsupported += sum(not claim["supported"] for claim in claims)
+    return {
+        "cases": len(rows),
+        "answerable_cases": len(answerable),
+        "answered_answerable_cases": len(attempted),
+        "unanswerable_cases": len(rows) - len(answerable),
+        "abstention": {
+            "correct_abstentions": tp, "false_abstentions": fp,
+            "unsafe_answers": fn, "answered_answerable": tn,
+            "precision": abstain_precision, "recall": abstain_recall, "f1": abstain_f1,
+        },
+        "answer_quality_on_answered_answerable": {
+            "exact_match": _mean(exact), "token_f1": _mean(f1),
+            "scored_cases": len(attempted),
+        },
+        "evidence": {
+            "citation_precision": _mean(citation_p),
+            "citation_recall": _mean(citation_r),
+            "retrieved_evidence_coverage": _mean(coverage),
+            "cases_with_evidence_labels": len(citation_p),
+        },
+        "human_adjudicated_claim_support": {
+            "claims": total_claims, "unsupported_claims": unsupported,
+            "unsupported_claim_rate": _ratio(unsupported, total_claims),
+        },
+    }
+
+
+def evaluate(path: Path) -> dict:
+    cases = load_cases(Path(path))
+    overall = _evaluate_group(cases)
+    categories = defaultdict(list)
+    for case in cases:
+        categories[case["category"]].append(case)
+    return {
+        "benchmark": "AUREN-9_MEMORY_ANSWER_EVAL",
+        "version": 1,
+        "evaluation_method": "deterministic metrics; claim support labels supplied by blinded human adjudication",
+        "dataset_sha256": sha256_file(Path(path)),
+        "metrics": overall,
+        "by_category": {name: _evaluate_group(rows) for name, rows in sorted(categories.items())},
+        "cases": [
+            {
+                "case_id": r["case_id"], "category": r["category"],
+                "answerable": r["answerable"], "abstained": r["abstained"],
+                "normalized_exact_match": (
+                    float(normalize_answer(r["answer"]) == normalize_answer(r["gold_answer"]))
+                    if r["answerable"] and not r["abstained"] else None
+                ),
+                "token_f1": (
+                    round(token_f1(r["answer"], r["gold_answer"]), 6)
+                    if r["answerable"] and not r["abstained"] else None
+                ),
+                "cited_evidence_ids": r.get("cited_evidence_ids", []),
+                "gold_evidence_ids": r.get("gold_evidence_ids", []),
+                "unsupported_claims": sum(not c["supported"] for c in r.get("claims", [])),
+                "claim_count": len(r.get("claims", [])),
+            } for r in cases
+        ],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, required=True, help="Private adjudicated answer-evaluation JSONL")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = evaluate(args.dataset)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"status": "COMPLETED", "metrics": result["metrics"], "output": str(args.output)}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

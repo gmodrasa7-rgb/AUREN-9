@@ -78,9 +78,9 @@ def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
 
 
 def aggregate(rows: list[dict]) -> dict:
-    if not rows:
-        return {"cases": 0}
     fields = ("hit", "precision", "recall", "reciprocal_rank", "ndcg")
+    if not rows:
+        return {"cases": 0, **{field: 0.0 for field in fields}}
     result = {"cases": len(rows)}
     for field in fields:
         result[field] = round(statistics.mean(row[field] for row in rows), 6)
@@ -158,7 +158,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "successful_retrieval_metrics": successful_metrics,
         "by_category": {
             name: {
-                "metrics": aggregate([row["metrics"] for row in rows]),
+                **aggregate([row["metrics"] for row in rows]),
                 "successful_retrieval_metrics": aggregate([
                     row["metrics"] for row in rows if row["error"] is None
                 ]),

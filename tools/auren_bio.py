@@ -66,7 +66,7 @@ def add_edge(db_path, source_node_id, target_node_id, relation_type, polarity="N
     return edge_id
 
 
-def apply_plasticity(db_path, edge_id, evidence_refs, delta, rationale, polarity=None):
+def apply_plasticity(db_path, edge_id, evidence_refs, delta, rationale):
     """Update a synapse only from evidence attached to its canonical claim.
 
     The claim must already be CONFIRMED. Evidence IDs must all belong to that
@@ -119,12 +119,11 @@ def apply_plasticity(db_path, edge_id, evidence_refs, delta, rationale, polarity
             raise ValueError("delta must be numeric and within [-0.25, 0.25]")
         new_weight = max(0.0, min(1.0, old_weight + float(delta)))
         event_type = "POTENTIATION" if delta > 0 else "DEPRESSION" if delta < 0 else "HOLD"
-        new_polarity = polarity or edge["polarity"]
         con.execute(
-            """UPDATE synaptic_edges SET weight=?,polarity=?,status='ACTIVE',
+            """UPDATE synaptic_edges SET weight=?,status='ACTIVE',
                evidence_refs_json=?,last_verified_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE edge_id=?""",
-            (new_weight, new_polarity, json.dumps(refs, ensure_ascii=False), edge_id),
+            (new_weight, json.dumps(refs, ensure_ascii=False), edge_id),
         )
         con.execute(
             """INSERT INTO plasticity_events(event_id,edge_id,event_type,previous_weight,new_weight,

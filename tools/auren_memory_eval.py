@@ -367,7 +367,7 @@ def _evaluate_snapshot(
                 error = None
             except sqlite3.DatabaseError as exc:
                 retrieved = []
-                bpref_ranking = []
+                bpref_ranking = None
                 bpref_depth = 0
                 error = str(exc)
                 errors.append({

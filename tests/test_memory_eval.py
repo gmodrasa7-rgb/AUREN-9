@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools.auren_memory_eval import check_fts5_integrity, evaluate, load_cases, score_case
 from tools import auren_memory_eval
+from tools.auren_ir_stats import paired_group_bootstrap, compare_result_files
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -165,6 +166,54 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertIsNone(scored["recall"])
         self.assertAlmostEqual(scored["known_positive_recall_at_k"], 0.0)
 
+    def test_paired_group_bootstrap_is_deterministic_and_clusters_cases(self):
+        baseline = {"q1": 0.0, "q2": 0.0, "q3": 0.0}
+        candidate = {"q1": 1.0, "q2": 1.0, "q3": 0.0}
+        groups = {"q1": "conversation-a", "q2": "conversation-a", "q3": "conversation-b"}
+        first = paired_group_bootstrap(
+            baseline, candidate, groups, iterations=500, permutations=500, seed=17
+        )
+        second = paired_group_bootstrap(
+            baseline, candidate, groups, iterations=500, permutations=500, seed=17
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(first["cases"], 3)
+        self.assertEqual(first["groups"], 2)
+        self.assertAlmostEqual(first["mean_group_paired_difference"], 0.5)
+        self.assertEqual(first["resampling_unit"], "split_group_id")
+
+    def test_paired_group_bootstrap_rejects_unpaired_case_sets(self):
+        with self.assertRaisesRegex(ValueError, "identical non-empty case IDs"):
+            paired_group_bootstrap(
+                {"q1": 0.0}, {"q2": 1.0}, {"q1": "group-a"}
+            )
+
+    def test_result_comparison_requires_same_snapshot_qrels_and_grouping(self):
+        base = {
+            "database_sha256": "db-hash", "dataset_sha256": "qrels-hash",
+            "cases": [{
+                "case_id": "q1", "split_group_id": "conversation-a",
+                "metrics": {"hit": 0.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"},
+            }],
+        }
+        candidate = {
+            "database_sha256": "db-hash", "dataset_sha256": "qrels-hash",
+            "cases": [{
+                "case_id": "q1", "split_group_id": "conversation-a",
+                "metrics": {"hit": 1.0, "judgment_mode": "EXHAUSTIVE_LEGACY_ASSUMPTION"},
+            }],
+        }
+        base_path = self.tmp / "base.json"
+        candidate_path = self.tmp / "candidate.json"
+        base_path.write_text(json.dumps(base), encoding="utf-8")
+        candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+        result = compare_result_files(
+            base_path, candidate_path, "hit", iterations=100, permutations=100, seed=1
+        )
+        self.assertEqual(result["cases"], 1)
+        self.assertEqual(result["groups"], 1)
+        self.assertAlmostEqual(result["mean_group_paired_difference"], 1.0)
+
     def test_incomplete_qrels_precision_bounds_expose_unjudged_uncertainty(self):
         scored = score_case(
             {"relevant"}, ["relevant", "unjudged", "nonrelevant"], 3,
@@ -196,7 +245,7 @@ class MemoryEvalTests(unittest.TestCase):
             "category": "bm25_isolation",
             "query": "alpha OR beta",
             "relevant_entity_ids": ["mem_1"],
-        }) + "\\n", encoding="utf-8")
+        }) + "\n", encoding="utf-8")
         result = evaluate(self.db, self.dataset, k=2, compare_memory_isolated=True)
         case = result["cases"][0]
         self.assertNotEqual(

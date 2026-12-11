@@ -91,6 +91,13 @@ class MemoryAnswerEvalTests(unittest.TestCase):
         self.assertEqual(support["unsupported_claims"], 1)
         self.assertEqual(support["unsupported_claim_rate"], 0.5)
 
+    def test_requires_explicit_retrieved_evidence_ids(self):
+        row = self.answerable_case()
+        row.pop("retrieved_evidence_ids")
+        self.write_cases([row])
+        with self.assertRaisesRegex(ValueError, "retrieved_evidence_ids"):
+            load_cases(self.dataset)
+
     def test_rejects_citation_not_in_retrieved_evidence(self):
         row = self.answerable_case(cited_evidence_ids=["ev_not_retrieved"])
         self.write_cases([row])

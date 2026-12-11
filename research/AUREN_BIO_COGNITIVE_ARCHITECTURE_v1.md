@@ -51,6 +51,11 @@ Migration 006 is additive. The legacy `schema.sql` and tables remain unchanged. 
 ```bash
 python tools/auren_bio.py --db data/auren.sqlite init
 python tools/auren_bio.py --db data/auren.sqlite add-node --type NEURON --label "example neuron"
+# Add an edge linked to an existing CONFIRMED claim:
+python tools/auren_bio.py --db data/auren.sqlite add-edge --source NODE_A --target NODE_B --relation "SUPPORTS" --polarity SUPPORTIVE --claim CLAIM_ID
+# Plasticity accepts existing evidence IDs; it does not accept caller-supplied confidence:
+python tools/auren_bio.py --db data/auren.sqlite plasticity --edge EDGE_ID --evidence EVIDENCE_ID_1 --evidence EVIDENCE_ID_2 --delta 0.05 --rationale "IVS-0R reviewed evidence"
+python tools/auren_bio.py --db data/auren.sqlite resource-state --id cpu-main --type CPU --capacity 8 --allocated 2 --unit cores
 ```
 
 ## 7. Validation

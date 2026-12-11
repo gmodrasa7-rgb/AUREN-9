@@ -31,7 +31,6 @@ examples. Do not include raw conversations, names, or personal details in public
 
 Required fields:
 - `case_id`: unique stable case identifier.
-- `source_group_id`: required source-conversation/event group; all related questions share this ID.
 - `source_group_id`: required source-conversation/event group; all related questions must share this ID for cluster-aware uncertainty estimates.
 - `category`: predeclared capability category.
 - `question`: original user question.
@@ -42,7 +41,7 @@ Required fields:
 
 Evidence fields:
 - `source_evidence_ids`: complete IDs of evidence facts present in the frozen source history, including facts not encoded into memory.
-- `evidence`: list of `{evidence_id, text}` records actually stored in the memory snapshot. This is the encoding output inventory; text is private.
+- `evidence`: list of `{evidence_id, text, source_fact_ids}` records actually stored in the memory snapshot. Each memory record maps to one or more source-fact IDs; this is the encoding output inventory. Text is private.
 - `retrieved_evidence_ids`: required stored evidence IDs actually returned by the native retriever. Never omit this field.
 - `gold_evidence_ids`: non-empty, adjudicated source-fact IDs sufficient for each answerable case; empty for unanswerable cases.
 - `cited_evidence_ids`: evidence IDs explicitly cited by the answer.
@@ -89,7 +88,7 @@ Example:
 - **Normalization:** NFKC + casefold + Unicode alphanumeric token normalization. Exact match is strict and can under-credit semantically correct paraphrases; token F1 is lexical, not semantic.
 - **Uncertainty:** deterministic 2,000-replicate percentile bootstrap resampling source-conversation groups, not individual questions. Confidence intervals are omitted when fewer than two independent source groups exist; this is a descriptive interval, not proof of significance.
 - **Abstention precision/recall/F1:** positive class is "the case is unanswerable and the system abstained." Also report false abstentions and unsafe answers (answering unanswerable cases).
-- **Citation precision/recall:** overlap between cited evidence IDs and adjudicated gold evidence IDs, averaged per case with evidence labels.
+- **Citation precision/recall:** cited memory-record IDs are mapped through their `source_fact_ids`; overlap is then computed against adjudicated gold source-fact IDs and averaged per case.
 - **Retrieved evidence coverage:** proportion of gold source-evidence IDs present in retrieved evidence.
 - **Operation-level diagnosis:** first failing stage for each answerable case: encoding (gold fact absent from stored memory), retrieval (stored gold fact not returned), generation (all gold facts retrieved but answer wrong or abstained), or end-to-end success. This adapts EvalMem's encoding/retrieval/generation diagnostic separation; it is a deterministic attribution from evidence IDs, not a causal proof.
 - **Unsupported claim rate:** unsupported claims divided by all claims, using human-adjudicated labels only. It is null when no claim labels exist.
@@ -110,8 +109,9 @@ python tools/auren_memory_answer_eval.py \
 ```
 
 The output records the input dataset SHA-256, per-case/category metrics, answer coverage,
-and source-group bootstrap intervals. It does not record private evidence text. Preserve the dataset and annotation ledger privately so
-the result can be reproduced against the same adjudication version.
+and source-group bootstrap intervals. It does not record private evidence text. Preserve
+the dataset and annotation ledger privately so the result can be reproduced against the
+same adjudication version.
 
 ## Annotation and anti-leakage protocol
 

@@ -102,6 +102,7 @@ def score_case(
     relevant: set[str], retrieved: list[str], k: int,
     judged: set[str] | None = None,
     bpref_ranking: list[str] | None = None,
+    bpref_ranking_depth: int | None = None,
 ) -> dict:
     top = retrieved[:k]
     if judged is None:
@@ -172,9 +173,14 @@ def score_case(
         "unjudged_retrieved_at_k": len(top) - len(judged_top),
         "judgment_coverage_at_k": len(judged_top) / len(top) if top else 0.0,
         "judged_precision_at_k": judged_relevant / len(judged_top) if judged_top else 0.0,
+        "precision_at_k_lower_bound": judged_relevant / k,
+        "precision_at_k_upper_bound": (judged_relevant + len(top) - len(judged_top)) / k,
         "bpref_at_k": bpref([item for item in top if item in judged]),
         "bpref": bpref(judged_ranking),
-        "bpref_ranking_depth": len(full_ranking),
+        "bpref_ranking_depth": (
+            len(full_ranking) if bpref_ranking_depth is None else bpref_ranking_depth
+        ),
+        "bpref_judged_ranking_depth": len(judged_ranking),
         "bpref_is_full_ranking": bpref_ranking is not None,
     }
 
@@ -183,7 +189,9 @@ def aggregate(rows: list[dict]) -> dict:
         "hit", "precision", "recall", "reciprocal_rank", "ndcg",
         "known_positive_recall_at_k", "judged_mrr_at_k", "judged_ndcg_at_k",
         "judged_retrieved_at_k", "unjudged_retrieved_at_k",
-        "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
+        "judgment_coverage_at_k", "judged_precision_at_k",
+        "precision_at_k_lower_bound", "precision_at_k_upper_bound",
+        "bpref_at_k", "bpref",
     )
     modes = sorted({row.get("judgment_mode", "UNKNOWN") for row in rows})
 
@@ -218,10 +226,12 @@ def aggregate(rows: list[dict]) -> dict:
     # exhaustive legacy qrels and incomplete pooled qrels.
     if len(modes) > 1:
         for field in (
-            "precision", "recall", "reciprocal_rank", "ndcg",
+            "hit", "precision", "recall", "reciprocal_rank", "ndcg",
             "known_positive_recall_at_k", "judged_mrr_at_k", "judged_ndcg_at_k",
             "judged_retrieved_at_k", "unjudged_retrieved_at_k",
-            "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k", "bpref",
+            "judgment_coverage_at_k", "judged_precision_at_k",
+            "precision_at_k_lower_bound", "precision_at_k_upper_bound",
+            "bpref_at_k", "bpref",
         ):
             result.pop(field, None)
     result["judgment_mode_breakdown"] = {
@@ -230,7 +240,10 @@ def aggregate(rows: list[dict]) -> dict:
     }
     return result
 
-def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
+def _evaluate_snapshot(
+    db_path: Path, dataset_path: Path, k: int = 10,
+    compare_memory_isolated: bool = False,
+) -> dict:
     if k < 1:
         raise ValueError("k must be >= 1")
     if not db_path.is_file():
@@ -303,54 +316,119 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                 missing_index_ids or orphan_index_ids or duplicate_index_ids or stale_index_ids
             ) and fts5_internal_check["consistent"],
         }
+        isolated = None
+        if compare_memory_isolated:
+            isolated = sqlite3.connect(":memory:")
+            isolated.execute(
+                "CREATE VIRTUAL TABLE memory_only_fts USING "
+                "fts5(entity_id UNINDEXED, title, body, tokenize='unicode61')"
+            )
+            isolated.executemany(
+                "INSERT INTO memory_only_fts(entity_id,title,body) VALUES(?,?,?)",
+                [
+                    (memory_id, title or "", body or "")
+                    for memory_id, (title, body) in sorted(memory_content.items())
+                ],
+            )
         all_rows = []
         categories = defaultdict(list)
         errors = []
+        isolated_errors = []
         latencies = []
         for case in cases:
             started = time.perf_counter()
+            judged_ids = (
+                set(case["judged_entity_ids"])
+                if "judged_entity_ids" in case else None
+            )
             try:
                 query_sql = (
                     "SELECT entity_id FROM research_fts "
                     "WHERE entity_type='memory' AND research_fts MATCH ? "
                     "ORDER BY rank, entity_id"
                 )
-                # Full judged ranking is needed for standard bpref. Keep the
-                # ordinary retrieval output bounded to top-k.
-                if "judged_entity_ids" in case:
-                    full_found = con.execute(query_sql, (case["query"],)).fetchall()
-                    bpref_ranking = [row["entity_id"] for row in full_found]
-                    retrieved = bpref_ranking[:k]
-                else:
-                    found = con.execute(query_sql + " LIMIT ?", (case["query"], k)).fetchall()
-                    retrieved = [row["entity_id"] for row in found]
-                    bpref_ranking = retrieved
-                error = None
-            except sqlite3.OperationalError as exc:
                 retrieved = []
                 bpref_ranking = []
+                bpref_depth = 0
+                limit_sql = "" if judged_ids is not None else " LIMIT ?"
+                params = (case["query"],) if judged_ids is not None else (case["query"], k)
+                for result_row in con.execute(query_sql + limit_sql, params):
+                    entity_id = result_row["entity_id"]
+                    bpref_depth += 1
+                    if len(retrieved) < k:
+                        retrieved.append(entity_id)
+                    if judged_ids is not None and entity_id in judged_ids:
+                        bpref_ranking.append(entity_id)
+                error = None
+            except sqlite3.DatabaseError as exc:
+                retrieved = []
+                bpref_ranking = []
+                bpref_depth = 0
                 error = str(exc)
-                errors.append({"case_id": case["case_id"], "error": error})
+                errors.append({
+                    "case_id": case["case_id"],
+                    "error_type": type(exc).__name__,
+                    "error": error,
+                })
             latencies.append((time.perf_counter() - started) * 1000)
+            metrics_for_case = score_case(
+                set(case["relevant_entity_ids"]), retrieved, k, judged_ids,
+                bpref_ranking=bpref_ranking if judged_ids is not None else None,
+                bpref_ranking_depth=bpref_depth,
+            )
             row = {
                 "case_id": case["case_id"],
                 "category": case["category"],
-                "metrics": score_case(
-                    set(case["relevant_entity_ids"]), retrieved, k,
-                    set(case["judged_entity_ids"]) if "judged_entity_ids" in case else None,
-                    bpref_ranking=bpref_ranking,
-                ),
+                "metrics": metrics_for_case,
                 "judgment_status": (
-                    "EXPLICIT_JUDGMENTS" if "judged_entity_ids" in case
+                    "EXPLICIT_JUDGMENTS" if judged_ids is not None
                     else "UNSPECIFIED_LEGACY_BINARY"
                 ),
                 "retrieved_entity_ids": retrieved,
                 "error": error,
             }
+            if isolated is not None and error is None:
+                try:
+                    isolated_retrieved = []
+                    isolated_bpref = []
+                    isolated_depth = 0
+                    isolated_limit = "" if judged_ids is not None else " LIMIT ?"
+                    isolated_params = (
+                        (case["query"],) if judged_ids is not None
+                        else (case["query"], k)
+                    )
+                    isolated_sql = (
+                        "SELECT entity_id FROM memory_only_fts "
+                        "WHERE memory_only_fts MATCH ? ORDER BY rank, entity_id"
+                    )
+                    for isolated_row in isolated.execute(isolated_sql + isolated_limit, isolated_params):
+                        entity_id = isolated_row["entity_id"] if isinstance(isolated_row, sqlite3.Row) else isolated_row[0]
+                        isolated_depth += 1
+                        if len(isolated_retrieved) < k:
+                            isolated_retrieved.append(entity_id)
+                        if judged_ids is not None and entity_id in judged_ids:
+                            isolated_bpref.append(entity_id)
+                    isolated_metrics = score_case(
+                        set(case["relevant_entity_ids"]), isolated_retrieved, k, judged_ids,
+                        bpref_ranking=isolated_bpref if judged_ids is not None else None,
+                        bpref_ranking_depth=isolated_depth,
+                    )
+                    row["memory_isolated_retrieved_entity_ids"] = isolated_retrieved
+                    row["memory_isolated_metrics"] = isolated_metrics
+                    row["top_k_order_changed"] = retrieved != isolated_retrieved
+                except sqlite3.DatabaseError as exc:
+                    row["memory_isolated_error"] = str(exc)
+                    isolated_errors.append({
+                        "case_id": case["case_id"],
+                        "error_type": type(exc).__name__,
+                        "error": str(exc),
+                    })
             all_rows.append(row)
             categories[case["category"]].append(row["metrics"])
     finally:
         con.close()
+        if isolated is not None:
+            isolated.close()
 
     successful_rows = [row for row in all_rows if row["error"] is None]
     # End-to-end metrics include failed queries as misses; successful-only metrics
@@ -375,6 +453,18 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,
         "successful_retrieval_metrics": successful_metrics,
+        "memory_isolated_comparison": {
+            "enabled": compare_memory_isolated,
+            "tokenizer": "unicode61",
+            "corpus": "memory_items only; ephemeral in-memory FTS5 index",
+            "cases_compared": sum("memory_isolated_metrics" in row for row in all_rows),
+            "top_k_order_changed_cases": sum(row.get("top_k_order_changed", False) for row in all_rows),
+            "errors": isolated_errors,
+            "metrics": aggregate([
+                row["memory_isolated_metrics"] for row in all_rows
+                if "memory_isolated_metrics" in row
+            ]) if compare_memory_isolated else None,
+        },
         "index_integrity": index_integrity,
         "judgment_summary": {
             "explicitly_judged_cases": sum(
@@ -407,7 +497,10 @@ def _evaluate_snapshot(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
 
 
 
-def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
+def evaluate(
+    db_path: Path, dataset_path: Path, k: int = 10,
+    compare_memory_isolated: bool = False,
+) -> dict:
     """Evaluate one immutable SQLite snapshot, including committed WAL state."""
     db_path = Path(db_path)
     if not db_path.is_file():
@@ -422,7 +515,10 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
             source.close()
         # The evaluator hashes and reads this same immutable snapshot. This
         # includes committed WAL transactions and prevents read/hash races.
-        return _evaluate_snapshot(snapshot_path, dataset_path, k)
+        return _evaluate_snapshot(
+            snapshot_path, dataset_path, k,
+            compare_memory_isolated=compare_memory_isolated,
+        )
 
 
 def main() -> int:
@@ -432,8 +528,15 @@ def main() -> int:
                         help="Private JSONL with case_id, category, query, relevant_entity_ids; optional judged_entity_ids")
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--compare-memory-isolated", action="store_true",
+        help="compare shared-index retrieval with an ephemeral memory-only FTS5 index",
+    )
     args = parser.parse_args()
-    result = evaluate(args.db, args.dataset, args.k)
+    result = evaluate(
+        args.db, args.dataset, args.k,
+        compare_memory_isolated=args.compare_memory_isolated,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({

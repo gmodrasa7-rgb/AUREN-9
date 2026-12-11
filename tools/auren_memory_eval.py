@@ -54,6 +54,14 @@ def load_cases(path: Path) -> list[dict]:
                 raise ValueError(f"line {line_number}: at least one relevant entity ID is required")
             if len(set(case["relevant_entity_ids"])) != len(case["relevant_entity_ids"]):
                 raise ValueError(f"line {line_number}: relevant_entity_ids must be unique")
+            if "judged_entity_ids" in case:
+                judged = case["judged_entity_ids"]
+                if not isinstance(judged, list) or not all(isinstance(x, str) and x for x in judged):
+                    raise ValueError(f"line {line_number}: judged_entity_ids must be a list of non-empty IDs")
+                if len(set(judged)) != len(judged):
+                    raise ValueError(f"line {line_number}: judged_entity_ids must be unique")
+                if not set(case["relevant_entity_ids"]).issubset(set(judged)):
+                    raise ValueError(f"line {line_number}: judged_entity_ids must include every relevant ID")
             seen.add(case["case_id"])
             cases.append(case)
     if not cases:
@@ -61,7 +69,10 @@ def load_cases(path: Path) -> list[dict]:
     return cases
 
 
-def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
+def score_case(
+    relevant: set[str], retrieved: list[str], k: int,
+    judged: set[str] | None = None,
+) -> dict:
     top = retrieved[:k]
     hits = [1 if item in relevant else 0 for item in top]
     hit_count = sum(hits)
@@ -69,7 +80,7 @@ def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
     dcg = sum(hit / math.log2(i + 2) for i, hit in enumerate(hits))
     ideal_count = min(len(relevant), k)
     idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_count))
-    return {
+    result = {
         "hit": int(hit_count > 0),
         "precision": hit_count / k,
         "recall": hit_count / len(relevant),
@@ -79,6 +90,26 @@ def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
         "relevant": len(relevant),
         "relevant_retrieved": hit_count,
     }
+    if judged is not None:
+        judged_top = [item for item in top if item in judged]
+        judged_relevant = sum(item in relevant for item in judged_top)
+        judged_nonrelevant = judged - relevant
+        denominator = min(len(relevant), len(judged_nonrelevant))
+        nonrelevant_seen = 0
+        bpref_total = 0.0
+        for item in top:
+            if item in relevant:
+                bpref_total += max(0.0, 1.0 - nonrelevant_seen / denominator) if denominator else 1.0
+            elif item in judged_nonrelevant:
+                nonrelevant_seen += 1
+        result.update({
+            "judged_retrieved_at_k": len(judged_top),
+            "unjudged_retrieved_at_k": len(top) - len(judged_top),
+            "judgment_coverage_at_k": len(judged_top) / len(top) if top else 0.0,
+            "judged_precision_at_k": judged_relevant / len(judged_top) if judged_top else 0.0,
+            "bpref_at_k": bpref_total / len(relevant),
+        })
+    return result
 
 
 def aggregate(rows: list[dict]) -> dict:
@@ -116,7 +147,9 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         unknown_qrel_ids = sorted({
             entity_id
             for case in cases
-            for entity_id in case["relevant_entity_ids"]
+            for entity_id in (
+                case["relevant_entity_ids"] + case.get("judged_entity_ids", [])
+            )
             if entity_id not in known_memory_ids
         })
         if unknown_qrel_ids:
@@ -168,7 +201,14 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
             row = {
                 "case_id": case["case_id"],
                 "category": case["category"],
-                "metrics": score_case(set(case["relevant_entity_ids"]), retrieved, k),
+                "metrics": score_case(
+                    set(case["relevant_entity_ids"]), retrieved, k,
+                    set(case["judged_entity_ids"]) if "judged_entity_ids" in case else None,
+                ),
+                "judgment_status": (
+                    "EXPLICIT_JUDGMENTS" if "judged_entity_ids" in case
+                    else "UNSPECIFIED_LEGACY_BINARY"
+                ),
                 "retrieved_entity_ids": retrieved,
                 "error": error,
             }
@@ -195,7 +235,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
     return {
         "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL",
         "version": 2,
-        "scope": "FTS5 retrieval only; end-to-end metrics count query errors as misses; successful_retrieval_metrics isolates ranking quality; no answer-generation or autonomous-agent score",
+        "scope": "FTS5 memory-only retrieval; end-to-end metrics count query errors as misses; successful_retrieval_metrics isolates ranking quality; optional judged_entity_ids enables judged-only metrics; no answer-generation or autonomous-agent score",
         "database_sha256": sha256_file(db_path),
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,

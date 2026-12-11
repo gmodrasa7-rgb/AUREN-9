@@ -58,4 +58,4 @@ Preserve raw sources and historical decisions. Do not publish secrets, sensitive
 See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
 
 
-See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [AGENTS.md](AGENTS.md) for the repository execution contract.
+See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md](research/AUREN_KOREAN_MEMORY_RETRIEVAL_BENCHMARK_PROTOCOL_v1.md) for the preregistered Korean tokenizer/dense/hybrid comparison protocol. See [AGENTS.md](AGENTS.md) for the repository execution contract.

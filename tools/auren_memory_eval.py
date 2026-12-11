@@ -174,6 +174,8 @@ def score_case(
         "judged_precision_at_k": judged_relevant / len(judged_top) if judged_top else 0.0,
         "bpref_at_k": bpref([item for item in top if item in judged]),
         "bpref": bpref(judged_ranking),
+        "bpref_ranking_depth": len(full_ranking),
+        "bpref_is_full_ranking": bpref_ranking is not None,
     }
 
 def aggregate(rows: list[dict]) -> dict:

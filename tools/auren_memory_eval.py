@@ -119,6 +119,14 @@ def aggregate(rows: list[dict]) -> dict:
     result = {"cases": len(rows)}
     for field in fields:
         result[field] = round(statistics.mean(row[field] for row in rows), 6)
+    judged_rows = [row for row in rows if "bpref_at_k" in row]
+    result["explicitly_judged_cases"] = len(judged_rows)
+    if judged_rows:
+        for field in (
+            "judged_retrieved_at_k", "unjudged_retrieved_at_k",
+            "judgment_coverage_at_k", "judged_precision_at_k", "bpref_at_k",
+        ):
+            result[field] = round(statistics.mean(row[field] for row in judged_rows), 6)
     return result
 
 
@@ -241,6 +249,14 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "metrics": metrics,
         "successful_retrieval_metrics": successful_metrics,
         "index_integrity": index_integrity,
+        "judgment_summary": {
+            "explicitly_judged_cases": sum(
+                row["judgment_status"] == "EXPLICIT_JUDGMENTS" for row in all_rows
+            ),
+            "legacy_binary_cases": sum(
+                row["judgment_status"] == "UNSPECIFIED_LEGACY_BINARY" for row in all_rows
+            ),
+        },
         "by_category": {
             name: {
                 **aggregate([row["metrics"] for row in rows]),

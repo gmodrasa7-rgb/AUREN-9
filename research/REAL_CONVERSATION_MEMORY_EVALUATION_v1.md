@@ -204,3 +204,21 @@ until the private, held-out AUREN corpus and qrels are available.
   `34f194d9c2a19ec32b76160e62954f6a19323c11`: success; 78 unit tests passed.
 - The later commits add research/README documentation only. A final workflow for
   the latest PR head is still required before the patch is considered verified.
+
+
+## Index cost measurements
+
+The evaluator now reports shared and memory-isolated FTS5 query latency (median
+and nearest-rank p95), memory-isolated index build time, and FTS5 shadow-table
+storage bytes where SQLite DBSTAT is available. DBSTAT is compile-time optional
+(`SQLITE_ENABLE_DBSTAT_VTAB`); an unavailable measurement is emitted as null,
+not guessed. The in-memory isolated index and the shared index are measured on
+the same frozen snapshot and query set. These are harness measurements; no
+private AUREN corpus has yet produced an empirical performance comparison.
+
+SQLite DBSTAT reference: https://sqlite.org/dbstat.html
+
+Latest code verification: workflow run 48773837679 succeeded on
+`3412b714b37f45ab78b29abcafd91fa4d5155b53`; 78 unit tests passed and Python
+tool compilation passed. Later documentation-only commits require the final
+head workflow to complete separately.

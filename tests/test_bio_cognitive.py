@@ -28,8 +28,10 @@ class BioCognitiveTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_unverified_or_non_independent_evidence_holds_weight(self):
-        result = auren_bio.apply_plasticity(self.db, self.edge, ["paper-a", "paper-a"], "CONFIRMED", 2, 0.2, "duplicate refs")
-        self.assertEqual(result["status"], "HOLD")
+        unverified = auren_bio.apply_plasticity(self.db, self.edge, ["paper-a", "paper-b"], "UNVERIFIED", 2, 0.2, "unverified sources")
+        duplicate = auren_bio.apply_plasticity(self.db, self.edge, ["paper-a", "paper-a"], "CONFIRMED", 2, 0.2, "duplicate refs")
+        self.assertEqual(unverified["status"], "HOLD")
+        self.assertEqual(duplicate["status"], "HOLD")
         self.assertEqual(auren_bio.get_edge(self.db, self.edge)["weight"], 0.4)
 
     def test_independent_confirmed_evidence_updates_and_records_event(self):

@@ -44,6 +44,55 @@ The evaluator reads only the database and dataset. It does not transmit either t
 - ARES (NAACL 2024): context relevance, answer faithfulness, answer relevance; combines automated evaluation with human-labelled calibration. https://aclanthology.org/2024.naacl-long.20/
 - RAGAS (EACL 2024): reference-free evaluation across retrieval and generation dimensions. https://aclanthology.org/2024.eacl-demo.16/
 
+## IVS-0R v2: annotation, split, and anti-leakage controls
+
+### Qrels record contract
+
+The retrieval evaluator accepts one JSON object per line with these required fields:
+
+- `case_id`: unique, stable case identifier.
+- `category`: one predeclared capability category.
+- `query`: the exact user-language FTS5 query; preserve the original query and record any normalization as a separate field in the private annotation ledger.
+- `relevant_entity_ids`: exhaustive known relevant memory IDs for this question.
+- `judged_entity_ids`: optional explicit judgment pool. If present, it must include every relevant ID. Retrieved IDs outside this set are unjudged, not automatically non-relevant.
+
+Example (synthetic IDs only):
+
+```json
+{"case_id":"case-0001","category":"failure_recovery","query":"양방향 동기화 실패 복구","relevant_entity_ids":["mem_synthetic_001"],"judged_entity_ids":["mem_synthetic_001","mem_synthetic_002","mem_synthetic_003"]}
+```
+
+Do not add raw conversation text, names, contact details, or answer excerpts to public GitHub. The JSONL file and annotation ledger remain private. Publish only aggregate metrics and cryptographic digests.
+
+### Independent annotation
+
+1. Freeze a database snapshot and record its SHA-256 before generating queries or judgments.
+2. Select questions from historical conversations without looking at retrieval results. Keep the original language, wording, and temporal reference.
+3. Two annotators independently identify the minimum sufficient memory IDs and supporting evidence spans. Annotators must not see system identity, rank, or score.
+4. Pool candidate IDs from multiple retrieval systems and hard-negative sampling; randomize candidate order before annotation. A candidate is not non-relevant merely because one system did not retrieve it.
+5. Resolve disagreements through a separately recorded adjudication. Preserve both original judgments and the adjudicated label; never overwrite disagreement history.
+6. If only one annotator is available, mark the dataset exploratory and do not claim inter-annotator reliability or independent ground truth.
+7. Every positive judgment must point to an exact memory ID and a supporting source/evidence reference. Unsupported labels are rejected or marked unresolved.
+
+### Split and leakage prevention
+
+- Assign all questions derived from the same source conversation, event, or paraphrase family to one `split_group_id`.
+- Keep every query variant and all near-duplicate formulations in the same split.
+- Freeze train/dev/test group assignments before tuning. A practical initial split is 60/20/20 by group, but report actual group and case counts; never split individual query rows at random.
+- Use dev only for tokenizer, query-expansion, ranking, and parameter choices. Open test labels once for final comparison.
+- Keep the memory corpus snapshot identical across retrievers. A change to the corpus, memory IDs, or labels creates a new benchmark version.
+- Store a private manifest with `case_id`, `split_group_id`, split, source-conversation digest, annotator IDs/roles, adjudication status, and evidence references. The public repository receives only the schema and aggregate report.
+
+### Required comparison protocol
+
+For FTS5, BM25, and any hybrid candidate, use the same frozen memory snapshot, query strings, judged pool, cutoff values, and hardware/runtime environment. Report per-category Hit@k, Recall@k, MRR, nDCG@k, judged precision, judgment coverage, bpref, query error rate, median/p95 latency, and memory/index size. Report numerator/denominator and case counts. Use paired bootstrap confidence intervals over split groups; do not treat paraphrases from one conversation as independent samples.
+
+A retrieval score is not answer accuracy. Answer correctness, evidence faithfulness, temporal update correctness, and abstention need separate gold labels and separate metrics. The current retrieval evaluator requires at least one relevant memory ID per case; unanswerable/abstention cases must not be silently encoded as empty-relevance retrieval cases.
+
+### FTS5 integrity boundary
+
+The evaluator checks source-row versus indexed-row identity/content and runs the FTS5 `integrity-check` command on a disposable SQLite backup. The original database remains read-only. This checks the internal FTS index separately from the evaluator's source/index row comparison. It does not prove that the memory content itself is true or relevant.
+
 ## Known current retrieval limitation
 
 The current SQLite FTS5 table uses the `unicode61` tokenizer. This evaluator deliberately measures the existing implementation without silently adding a Korean morphological analyzer. Korean particle/spacing/inflection variants must be represented in the labelled cases. A retrieval failure is a measured failure to fix, not something to hide by rewriting the query after seeing results.

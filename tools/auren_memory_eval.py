@@ -12,6 +12,7 @@ import json
 import math
 import sqlite3
 import statistics
+import tempfile
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -23,6 +24,30 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def check_fts5_integrity(db_path: Path) -> dict:
+    """Run FTS5's write-command integrity check on a disposable DB snapshot.
+
+    The source database is opened read-only and never receives the integrity
+    command. The SQLite backup API creates a consistent snapshot, including
+    committed WAL content, before the check runs against the temporary copy.
+    """
+    with tempfile.TemporaryDirectory(prefix="auren-fts5-check-") as temp_dir:
+        snapshot_path = Path(temp_dir) / "fts-check.sqlite"
+        with sqlite3.connect(
+            f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
+        ) as source, sqlite3.connect(snapshot_path) as snapshot:
+            source.backup(snapshot)
+        try:
+            with sqlite3.connect(snapshot_path) as check_db:
+                check_db.execute(
+                    "INSERT INTO research_fts(research_fts) VALUES('integrity-check')"
+                )
+                check_db.commit()
+            return {"checked": True, "consistent": True, "error": None}
+        except sqlite3.DatabaseError as exc:
+            return {"checked": True, "consistent": False, "error": str(exc)}
 
 
 def load_cases(path: Path) -> list[dict]:
@@ -194,6 +219,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                 for indexed_content in indexed_by_id[entity_id]
             )
         )
+        fts5_internal_check = check_fts5_integrity(db_path)
         index_integrity = {
             "memory_count": len(known_memory_ids),
             "indexed_memory_count": len(indexed_memory_ids),
@@ -201,9 +227,10 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
             "orphan_index_ids": orphan_index_ids,
             "duplicate_index_ids": duplicate_index_ids,
             "stale_index_ids": stale_index_ids,
+            "fts5_internal_check": fts5_internal_check,
             "consistent": not (
                 missing_index_ids or orphan_index_ids or duplicate_index_ids or stale_index_ids
-            ),
+            ) and fts5_internal_check["consistent"],
         }
         all_rows = []
         categories = defaultdict(list)

@@ -80,7 +80,7 @@ def load_cases(path: Path) -> list[dict]:
             if len(evidence_ids) != len(set(evidence_ids)):
                 raise ValueError(f"{case_id}: duplicate evidence_id")
             gold_ids = _unique_ids(case.get("gold_evidence_ids", []), "gold_evidence_ids", case_id)
-            retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids", evidence_ids), "retrieved_evidence_ids", case_id)
+            retrieved_ids = _unique_ids(case.get("retrieved_evidence_ids"), "retrieved_evidence_ids", case_id)
             cited_ids = _unique_ids(case.get("cited_evidence_ids", []), "cited_evidence_ids", case_id)
             if not set(gold_ids).issubset(evidence_ids):
                 raise ValueError(f"{case_id}: gold evidence missing from evidence inventory")

@@ -180,7 +180,8 @@ def main() -> int:
         "by_category": result["by_category"],
         "output": str(args.output),
     }, ensure_ascii=False, indent=2))
-    return 0
+    # A benchmark run with query failures is an incomplete evaluation, not success.
+    return 2 if result["errors"] else 0
 
 
 if __name__ == "__main__":

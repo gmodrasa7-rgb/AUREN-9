@@ -31,6 +31,7 @@ examples. Do not include raw conversations, names, or personal details in public
 
 Required fields:
 - `case_id`: unique stable case identifier.
+- `source_group_id`: required source-conversation/event group; all related questions must share this ID for cluster-aware uncertainty estimates.
 - `category`: predeclared capability category.
 - `question`: original user question.
 - `answerable`: whether the frozen evidence supports a defensible answer.
@@ -75,8 +76,10 @@ Example:
 
 ## Metrics and interpretation
 
-- **Normalized exact match:** NFKC + casefold + Unicode alphanumeric token normalization. This is strict and can under-credit semantically correct paraphrases.
-- **Token F1:** multiset token overlap. It is lexical, not semantic; report alongside exact match and category-level human review.
+- **End-to-end exact match / token F1:** computed over every answerable case; an abstention on an answerable case scores zero. This prevents abstention from artificially inflating answer accuracy.
+- **Answer coverage:** fraction of answerable cases on which the system answered. Always report alongside answer quality to expose selective-answering trade-offs.
+- **Normalization:** NFKC + casefold + Unicode alphanumeric token normalization. Exact match is strict and can under-credit semantically correct paraphrases; token F1 is lexical, not semantic.
+- **Uncertainty:** deterministic 2,000-replicate percentile bootstrap resampling source-conversation groups, not individual questions. Confidence intervals are omitted when fewer than two independent source groups exist; this is a descriptive interval, not proof of significance.
 - **Abstention precision/recall/F1:** positive class is "the case is unanswerable and the system abstained." Also report false abstentions and unsafe answers (answering unanswerable cases).
 - **Citation precision/recall:** overlap between cited evidence IDs and adjudicated gold evidence IDs, averaged per case with evidence labels.
 - **Retrieved evidence coverage:** proportion of gold evidence IDs present in retrieved evidence.
@@ -97,8 +100,8 @@ python tools/auren_memory_answer_eval.py \
   --output /private/path/answer-results.json
 ```
 
-The output records the input dataset SHA-256 and per-case/category metrics. It does not
-record private evidence text. Preserve the dataset and annotation ledger privately so
+The output records the input dataset SHA-256, per-case/category metrics, answer coverage,
+and source-group bootstrap intervals. It does not record private evidence text. Preserve the dataset and annotation ledger privately so
 the result can be reproduced against the same adjudication version.
 
 ## Annotation and anti-leakage protocol

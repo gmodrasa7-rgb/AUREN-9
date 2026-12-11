@@ -156,7 +156,7 @@ class MemoryAnswerEvalTests(unittest.TestCase):
 
     def test_unsupported_claim_rate_uses_adjudicated_labels(self):
         row = self.answerable_case(claims=[
-            {"claim_id": "c1", "text": "근거 있음", "supported": True, "evidence_ids": ["ev1"]},
+            {"claim_id": "c1", "text": "근거 있음", "supported": True, "evidence_ids": ["mem1"]},
             {"claim_id": "c2", "text": "근거 없음", "supported": False, "evidence_ids": []},
         ])
         self.write_cases([row])

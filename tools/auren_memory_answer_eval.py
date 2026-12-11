@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
+import random
 import re
 import statistics
 import unicodedata
@@ -55,10 +55,11 @@ def load_cases(path: Path) -> list[dict]:
             if case_id in seen:
                 raise ValueError(f"line {line_no}: duplicate case_id {case_id}")
             seen.add(case_id)
-            for field in ("category", "question", "answer", "abstained", "answerable"):
+            for field in ("category", "question", "answer", "abstained", "answerable", "source_group_id"):
                 if field not in case:
                     raise ValueError(f"{case_id}: missing {field}")
             _nonempty_string(case["category"], "category", case_id)
+            _nonempty_string(case["source_group_id"], "source_group_id", case_id)
             _nonempty_string(case["question"], "question", case_id)
             if not isinstance(case["answer"], str):
                 raise ValueError(f"{case_id}: answer must be a string (empty is allowed)")
@@ -152,10 +153,14 @@ def _evaluate_group(rows: list[dict]) -> dict:
         and abstain_precision + abstain_recall else None
     )
     exact, f1 = [], []
-    for row in attempted:
-        pred, gold = normalize_answer(row["answer"]), normalize_answer(row["gold_answer"])
-        exact.append(float(pred == gold))
-        f1.append(token_f1(row["answer"], row["gold_answer"]))
+    for row in answerable:
+        if row["abstained"]:
+            exact.append(0.0)
+            f1.append(0.0)
+        else:
+            pred, gold = normalize_answer(row["answer"]), normalize_answer(row["gold_answer"])
+            exact.append(float(pred == gold))
+            f1.append(token_f1(row["answer"], row["gold_answer"]))
     citation_p, citation_r, coverage = [], [], []
     unsupported, total_claims = 0, 0
     for row in rows:
@@ -179,9 +184,12 @@ def _evaluate_group(rows: list[dict]) -> dict:
             "unsafe_answers": fn, "answered_answerable": tn,
             "precision": abstain_precision, "recall": abstain_recall, "f1": abstain_f1,
         },
-        "answer_quality_on_answered_answerable": {
-            "exact_match": _mean(exact), "token_f1": _mean(f1),
-            "scored_cases": len(attempted),
+        "answer_quality_on_all_answerable": {
+            "end_to_end_exact_match": _mean(exact),
+            "end_to_end_token_f1": _mean(f1),
+            "answer_coverage": _ratio(len(attempted), len(answerable)),
+            "answerable_cases": len(answerable),
+            "answered_answerable_cases": len(attempted),
         },
         "evidence": {
             "citation_precision": _mean(citation_p),
@@ -193,6 +201,57 @@ def _evaluate_group(rows: list[dict]) -> dict:
             "claims": total_claims, "unsupported_claims": unsupported,
             "unsupported_claim_rate": _ratio(unsupported, total_claims),
         },
+    }
+
+
+def _cluster_bootstrap_answer_quality(cases: list[dict], replicates: int = 2000) -> dict:
+    """Percentile CIs resampling source conversations, not correlated questions."""
+    groups = defaultdict(list)
+    for case in cases:
+        groups[case["source_group_id"]].append(case)
+    group_ids = sorted(groups)
+    if len(group_ids) < 2:
+        return {
+            "method": "source_group_cluster_bootstrap_percentile_95",
+            "replicates": 0,
+            "independent_groups": len(group_ids),
+            "end_to_end_exact_match_95ci": None,
+            "end_to_end_token_f1_95ci": None,
+            "reason": "at least two independent source groups are required",
+        }
+    rng = random.Random(20261211)
+    exact_samples, f1_samples = [], []
+    for _ in range(replicates):
+        sampled_ids = [rng.choice(group_ids) for _ in group_ids]
+        sampled = [case for group_id in sampled_ids for case in groups[group_id]]
+        answerable = [case for case in sampled if case["answerable"]]
+        if not answerable:
+            continue
+        exact_total, f1_total = 0.0, 0.0
+        for case in answerable:
+            if not case["abstained"]:
+                exact_total += float(
+                    normalize_answer(case["answer"]) == normalize_answer(case["gold_answer"])
+                )
+                f1_total += token_f1(case["answer"], case["gold_answer"])
+        exact_samples.append(exact_total / len(answerable))
+        f1_samples.append(f1_total / len(answerable))
+
+    def interval(values: list[float]) -> list[float] | None:
+        if not values:
+            return None
+        values.sort()
+        low = values[int(0.025 * (len(values) - 1))]
+        high = values[int(0.975 * (len(values) - 1))]
+        return [round(low, 6), round(high, 6)]
+
+    return {
+        "method": "source_group_cluster_bootstrap_percentile_95",
+        "replicates": len(exact_samples),
+        "independent_groups": len(group_ids),
+        "end_to_end_exact_match_95ci": interval(exact_samples),
+        "end_to_end_token_f1_95ci": interval(f1_samples),
+        "seed": 20261211,
     }
 
 
@@ -208,18 +267,21 @@ def evaluate(path: Path) -> dict:
         "evaluation_method": "deterministic metrics; claim support labels supplied by blinded human adjudication",
         "dataset_sha256": sha256_file(Path(path)),
         "metrics": overall,
+        "uncertainty": _cluster_bootstrap_answer_quality(cases),
         "by_category": {name: _evaluate_group(rows) for name, rows in sorted(categories.items())},
         "cases": [
             {
                 "case_id": r["case_id"], "category": r["category"],
                 "answerable": r["answerable"], "abstained": r["abstained"],
-                "normalized_exact_match": (
+                "end_to_end_exact_match": (
                     float(normalize_answer(r["answer"]) == normalize_answer(r["gold_answer"]))
-                    if r["answerable"] and not r["abstained"] else None
+                    if r["answerable"] and not r["abstained"] else
+                    (0.0 if r["answerable"] else None)
                 ),
-                "token_f1": (
+                "end_to_end_token_f1": (
                     round(token_f1(r["answer"], r["gold_answer"]), 6)
-                    if r["answerable"] and not r["abstained"] else None
+                    if r["answerable"] and not r["abstained"] else
+                    (0.0 if r["answerable"] else None)
                 ),
                 "cited_evidence_ids": r.get("cited_evidence_ids", []),
                 "gold_evidence_ids": r.get("gold_evidence_ids", []),

@@ -184,3 +184,58 @@ The current repository CI can validate case structure, deterministic trace-evalu
 | F18 Nondeterminism/reliability failure | exec-021 |
 
 This is a coverage crosswalk, not evidence that each historic failure has been source-adjudicated. Cases are synthetic. Any uncovered subfailure discovered during transcript adjudication becomes a new case only after checking for duplication.
+
+
+## 12. Purpose-alignment gate (2026-12-12)
+
+### 12.1 Objective hierarchy
+This work exists to support the user's durable top-level objective: a continuously improving research-and-execution system that preserves research continuity while producing practical benefit in the user's real constraints. The assistant-error benchmark, AUREN, IVS-0R, GitHub, CI, and reports are means, never ends.
+
+### 12.2 Mandatory task contract
+Before starting a substantial task, record:
+- **Objective link:** which top-level outcome this task advances;
+- **User-visible outcome:** the concrete change expected outside the planning document;
+- **Evidence:** the source or baseline that establishes the problem;
+- **Completion test:** an observable condition that proves the outcome occurred;
+- **Cost and risk:** time, money, privacy, dependency, and maintenance burden;
+- **Stop/redirect rule:** the condition under which the task is stopped, reduced, or redirected.
+
+If any of objective link, user-visible outcome, or completion test is absent, classify the task as **NOT JUSTIFIED** and do not expand it. A small reversible investigation may be used to resolve uncertainty, but it must have a bounded question and stopping condition.
+
+### 12.3 Anti-drift rules
+- More files, commits, PRs, tests, citations, benchmark cases, or longer reports are not outcomes by themselves.
+- A passing repository test proves only the tested repository property. It does not prove live assistant improvement, user benefit, or operational deployment.
+- Repeatedly refining the evaluator without collecting real traces or demonstrating a decision-changing result is evaluator self-expansion; pause it and redirect effort to the missing evidence or a directly useful task.
+- Do not create a new artifact when an existing canonical artifact can be corrected or extended.
+- Do not preserve a project, hypothesis, or prior conclusion for continuity or rapport. Negative results and justified termination are valid outcomes.
+- Prefer the smallest action that can establish or improve the target outcome. Do not incur cost or disclose private data without explicit authorization.
+
+### 12.4 Outcome scorecard
+At task close, report these separately:
+1. **Objective contribution:** demonstrated / plausible but unverified / none;
+2. **External state:** changed / unchanged / unknown;
+3. **Verification:** independently read back / self-checked only / not checked;
+4. **User benefit:** measured / evidenced qualitatively / not established;
+5. **Resource efficiency:** result relative to time, cost, and maintenance burden;
+6. **Residual uncertainty:** missing sources, untested conditions, and alternative explanations.
+
+A task is not called successful solely because its implementation or tests pass. For a task intended to improve assistant behavior, success requires a controlled before/after evaluation on relevant real or representative traces, with fixed conditions and case-level evidence. For a task intended to support the user's life or research, success requires an observable user-relevant outcome, not merely an internal artifact.
+
+### 12.5 Stop, merge, and redirect decisions
+- **CONTINUE:** evidence shows meaningful progress toward the objective and remaining work is proportionate.
+- **PAUSE:** a critical dependency, baseline, authorization, or independent verification is missing.
+- **REDIRECT:** a different task has a stronger expected contribution under the same constraints.
+- **STOP:** repeated trials show no useful effect, the premise is falsified, or maintenance/risk exceeds demonstrated benefit.
+
+Every continuation decision must name the next evidence-producing action. Repeating the same status summary without obtaining new evidence is not progress.
+
+### 12.6 Immediate application to this benchmark
+Current verified repository facts: 24 synthetic regression cases are present in the integration branch; the repository test suite passed in the recorded CI run. These establish fixture and repository-level validation only. They do not establish a complete historical ChatGPT error count, a live ChatGPT baseline, a reduction in assistant error recurrence, or improvement in the user's real-world outcomes.
+
+Therefore:
+- Keep the benchmark as a bounded diagnostic instrument, not the central project objective.
+- Do not add more synthetic cases unless a distinct failure class is supported by a source trace or a clearly stated prospective risk.
+- Prioritize recovering and adjudicating the user's own export locally, then run a fixed baseline and compare after operational changes.
+- In parallel, prioritize concrete research-continuity and practical-support tasks when they offer greater near-term user benefit.
+- Reassess this benchmark's value after the first real-corpus audit and controlled evaluation. If it does not change a decision or reduce a measured failure, reduce or retire it.
+

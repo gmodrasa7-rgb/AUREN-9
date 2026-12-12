@@ -5,39 +5,40 @@
   "questions": {
     "1": {
       "status": "PASS",
-      "note": "This task adds a deterministic stop/redirect gate to reduce purpose drift and protect research continuity.",
+      "note": "Purpose-drift gate is enforced at durable task lifecycle transitions, not only as a standalone CLI.",
       "evidence_refs": [
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/AGENTS.md",
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/tools/purpose_drift_gate.py"
       ],
       "contribution": {
         "top_level_objective": "Sustain useful research and practical progress without allowing governance work to become its own end.",
-        "causal_path": "Require a task-level purpose/evidence record and block scope expansion or unsupported improvement claims when mandatory evidence is missing.",
+        "causal_path": "Require a task-bound purpose/evidence record at investigation, design, implementation, commit and persistence transitions; store each verdict in append-only receipts.",
         "expected_outcome": "Major tasks expose purpose mismatch and unresolved evidence before scope expands."
       }
     },
     "2": {
       "status": "PASS",
-      "note": "Existing AUREN execution evaluation and governance records were recovered and extended rather than creating a parallel evaluator.",
+      "note": "Recovered and integrated the existing task lifecycle, IVS-0R audit tests, purpose gate and execution evaluation spec.",
       "evidence_refs": [
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/research/CHATGPT_WORK_EXECUTION_EVAL_v1.md",
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/tools/auren_execution_eval.py"
       ],
       "recovery": {
         "recovered_refs": [
-          "https://github.com/gmodrasa7-rgb/AUREN-9/pull/111",
-          "https://github.com/gmodrasa7-rgb/AUREN-9/pull/82",
-          "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/AGENTS.md"
+          "https://github.com/gmodrasa7-rgb/AUREN-9/blob/a32e2bb86ab5aaf70135d601c484e318e4cd515c/tools/auren_tasks.py",
+          "https://github.com/gmodrasa7-rgb/AUREN-9/blob/a32e2bb86ab5aaf70135d601c484e318e4cd515c/tools/purpose_drift_gate.py",
+          "https://github.com/gmodrasa7-rgb/AUREN-9/blob/a32e2bb86ab5aaf70135d601c484e318e4cd515c/tests/test_ivs0r_audit.py",
+          "https://github.com/gmodrasa7-rgb/AUREN-9/pull/111"
         ],
         "reconciliation_note": "Reused PR 111 integration path, prior trace auditor, existing six-question spec and agent contract."
       }
     },
     "3": {
       "status": "PASS",
-      "note": "Research, design, code execution, external read-back and independent CI verification are represented as distinct stages.",
+      "note": "Code, task-state integration, regression tests, CI and external read-back are separately evidenced.",
       "evidence_refs": [
-        "https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48984689982",
-        "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/tools/purpose_drift_gate.py"
+        "https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/48985334277",
+        "https://github.com/gmodrasa7-rgb/AUREN-9/blob/a32e2bb86ab5aaf70135d601c484e318e4cd515c/tests/test_execution_tasks.py"
       ],
       "stage_states": {
         "research": "DONE",
@@ -49,27 +50,27 @@
     },
     "4": {
       "status": "OPEN",
-      "note": "The gate implementation passed repository tests, but its effect on real task drift or user outcomes has not been measured.",
-      "evidence_gap": "No adjudicated real-task baseline and post-change sample exists; CI tests establish code behavior, not reduced real-world recurrence."
+      "note": "CI confirms deterministic gate behavior; real user-task outcome improvement remains unmeasured.",
+      "evidence_gap": "No frozen, independently adjudicated real-task baseline/post-change sample; 91 passing repository tests are code verification, not proof of reduced real-world drift."
     },
     "5": {
       "status": "OPEN",
-      "note": "Evidence references are not authenticated by the gate and the hosted ChatGPT runtime is not wired to execute the repository tool automatically.",
-      "evidence_gap": "Need an independently adjudicated real task corpus and a supported runtime integration or repeated operational evidence."
+      "note": "The task CLI enforces lifecycle transitions, but arbitrary external actions can bypass it and evidence references are not authenticated.",
+      "evidence_gap": "Universal tool-boundary mediation, stale-scope receipt invalidation, independent source digest verification, and real-task monitoring are not yet implemented."
     },
     "6": {
       "status": "PASS",
-      "note": "A prose-only checklist and a full autonomous runtime integration were compared with a small deterministic CLI gate.",
+      "note": "Reused the existing durable task lifecycle and append-only receipts instead of adding another orchestration service.",
       "evidence_refs": [
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/tools/purpose_drift_gate.py",
         "https://github.com/gmodrasa7-rgb/AUREN-9/blob/e5860e3f3aafdedb3575185512152dd951d92e0e/.github/workflows/tests.yml"
       ],
       "alternatives_considered": [
-        "Keep the six questions as prose only",
-        "Build a hosted autonomous runtime enforcement service",
-        "Use a local deterministic JSON gate and repository CI"
+        "Standalone purpose gate only",
+        "New hosted agent orchestration service",
+        "Enforce gate inside existing auren_tasks lifecycle"
       ],
-      "selected_reason": "The CLI gate is the lowest-maintenance option that makes decision rules executable and regression-testable without paid services or private-data transfer."
+      "selected_reason": "Existing task state machine already provides durable transitions and append-only evidence receipts; embedding the gate there adds enforcement with less infrastructure."
     }
   }
 }

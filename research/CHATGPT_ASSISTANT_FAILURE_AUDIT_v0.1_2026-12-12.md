@@ -65,7 +65,7 @@ Research interpretation: these sources support the control design, not a claim t
 | F13 | Intent misclassification | Audits wrong target or solves adjacent task | Restate target internally; confirm against context |
 | F14 | Privacy/provenance leakage | Publishes private conversation or sensitive data | Allowlisted redaction; private local corpus only |
 | F15 | Tool/connector result misrepresentation | Claims retrieval/action despite failure or partial result | Tool result binding and status check |
-| F16 | Memory/source collision | Treats similarly named files/branches/versions as identical | Canonical IDs, SHA, version and read-back |
+| F16 | Memory/source collision | Treats similarly named files/branches/versions as identical | Canonical IDs, SHA, version and read-back |\n| F17 | Benchmark validity failure | Attributes benchmark/environment/ground-truth defects to the model | Audit User, Environment, Ground Truth, Evaluation components; adversarial rebuttal |\n| F18 | Nondeterminism/replication failure | Generalizes from one stochastic run or hides retries | Repeated runs, run receipts, confidence intervals, cost and failure retention |
 
 ## 5. Execution-state contract
 
@@ -91,7 +91,7 @@ Never collapse INDETERMINATE into PASS. Never overwrite a failed attempt with a 
 
 ## 6. Regression suite
 
-The machine-readable synthetic cases are in `tests/fixtures/assistant_failure_cases.jsonl`. They cover:
+The machine-readable synthetic cases are in `tests/fixtures/assistant_failure_cases.jsonl` (32 cases across 18 failure classes). They cover:
 - false completion and false merge claims;
 - plan-only substitution;
 - unsupported counts/citations;
@@ -165,3 +165,31 @@ This proposal adds the missing assistant-behavior incident taxonomy and syntheti
 - Connect case-level outcomes to the existing AUREN execution ledger and CI.
 
 **Current status:** proposal and fixture corpus only until tests and controlled model runs are executed. No incident count or improvement claim is asserted.
+
+## 11. Research refresh and prior-art integration (2026-12-12)
+
+The initial v0.1 proposal is extended using current primary sources and the user's existing audit artifacts.
+
+### 11.1 Current official evaluation guidance
+- OpenAI's Evaluate agent workflows says to inspect traces, convert observed failures into repeatable tests, and rerun the same cases before and after prompt/tool/workflow changes: https://developers.openai.com/api/docs/guides/agent-evals
+- OpenAI's Evaluation best practices calls for task-specific datasets, historical/production examples, explicit metrics, human calibration, and continuous evaluation: https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- Important lifecycle correction: the OpenAI Evals API/dashboard and Datasets interface shut down on 2026-11-30. Do not build new dependence on the retired dashboard; the official migration guide points to portable fixtures and Promptfoo: https://developers.openai.com/api/docs/guides/evals and https://developers.openai.com/api/docs/guides/evaluation-getting-started
+- This repository uses portable JSONL fixtures and Python's standard library; no paid API call or external model data transfer is required for the current CI tests. A live model baseline remains a separately authorized task.
+
+### 11.2 Benchmark validity, not just model output
+Suh et al., ICML 2026, AgentSuite: Toward More Reliable Agent Evaluation with a Component-Based Benchmark Auditing Pipeline, decomposes benchmark validity into User, Environment, Ground Truth, and Evaluation components. Its COBA pipeline combines deterministic filters, taxonomy-guided model assessment, adversarial rebuttal, and human verification. The reported F1 range (0.791–0.874) is specific to its six benchmark study and must not be treated as a universal error rate:
+https://proceedings.mlr.press/v306/suh26a.html
+The current suite therefore adds AFR-031 and F17. A benchmark failure must not automatically be attributed to the model before the benchmark itself is audited.
+
+### 11.3 Existing user-specific prior audits recovered
+The Library already contains INTERSECTION_ASSISTANT_USER_BIAS_AUDIT_v0.2_MECHANISMS_2026-09-15.md. It specified six discriminating probes: blind source reversal, founder removal, ontology abandonment, global kill, rapport perturbation, and action-capability. Those probes are now represented as AFR-025–AFR-030 rather than being reinvented as generic advice.
+The Library also contains PROJECT_INTERSECTION_LOGICAL_VALIDITY_REPORT_2026-09-19.docx, which explicitly says the audit did not sequentially inspect every UI chat transcript. This is a prior warning against describing retrieved summaries as an exhaustive transcript audit.
+CONTINUITY_PROVENANCE_INCIDENT_2026-10-03.json is a Gemini incident record, not a ChatGPT incident. It is useful as a provenance-control precedent only and is excluded from ChatGPT error counts.
+
+### 11.4 Statistical and information-integrity controls
+- NIST AI 600-1 identifies confabulation, including fabricated citations, and defines information integrity through provenance, verification, authentication, uncertainty, and chain of custody: https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf
+- The 2026 systematic survey of agent evaluation emphasizes that benchmark scores depend on the measured capability, scoring method, and environment; it also identifies contamination, nondeterminism, and cost as validity threats: https://link.springer.com/article/10.1007/s10462-026-11678-4
+- AgentSuite's adversarial rebuttal stage supports testing the evaluator's own false positives, not merely accumulating positive detections.
+
+### 11.5 Revised test-set status
+The fixture now contains 32 unique synthetic cases across 18 failure categories. This is test coverage, not 32 verified historical incidents. The next empirical step is source-level adjudication of real conversation excerpts, followed by a controlled model baseline. No model-level improvement claim is permitted until that baseline and a later comparable run exist.

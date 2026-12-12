@@ -147,7 +147,9 @@ def extract_conversation(conv, source_file):
                "created_at": iso_time(conv.get("create_time")), "updated_at": iso_time(conv.get("update_time")),
                "source_file": source_file, "graph": graph, "node_count": len(records),
                "message_count": sum(r["has_message"] for r in records),
-               "user_visible_output_count": sum(r.get("user_visible", False) for r in records),
+               "user_message_count": sum(r.get("event_type") == "user_message" for r in records),
+               "user_visible_message_count": sum(r.get("user_visible", False) for r in records),
+               "assistant_visible_output_count": sum(r.get("event_type") == "assistant_response" for r in records),
                "tool_event_count": sum(r.get("event_type") in {"tool_call", "tool_result"} for r in records),
                "tool_call_count": sum(r.get("event_type") == "tool_call" for r in records),
                "tool_result_count": sum(r.get("event_type") == "tool_result" for r in records)}
@@ -185,7 +187,8 @@ def build_audit(input_path, output_dir):
     inv = {"format_version": "1.0", "source_name": src.name, "source_kind": kind,
            "source_sha256": digest(src.read_bytes()) if src.is_file() else None,
            "source_files": [], "conversation_count": 0, "node_count": 0,
-           "message_count": 0, "user_visible_output_count": 0, "tool_event_count": 0,
+           "message_count": 0, "user_message_count": 0, "user_visible_message_count": 0,
+           "assistant_visible_output_count": 0, "tool_event_count": 0,
            "tool_call_count": 0, "tool_result_count": 0,
            "conversations": [], "errors": [],
            "privacy": "LOCAL_PRIVATE_OUTPUT; offline; no raw source payload copied"}
@@ -207,7 +210,8 @@ def build_audit(input_path, output_dir):
                                           "error": "duplicate conversation_id"})
                 seen_ids.add(summary["conversation_id"])
                 inv["conversation_count"] += 1
-                for key in ("node_count", "message_count", "user_visible_output_count",
+                for key in ("node_count", "message_count", "user_message_count",
+                            "user_visible_message_count", "assistant_visible_output_count",
                             "tool_event_count", "tool_call_count", "tool_result_count"):
                     inv[key] += summary[key]
                 inv["conversations"].append(summary)
@@ -223,7 +227,8 @@ def main():
     args = p.parse_args()
     inv = build_audit(args.input, args.output_dir)
     print(json.dumps({"status": "AUDIT_INVENTORY_CREATED", **{k: inv[k] for k in
-        ("conversation_count", "node_count", "message_count", "user_visible_output_count",
+        ("conversation_count", "node_count", "message_count", "user_message_count",
+         "user_visible_message_count", "assistant_visible_output_count",
          "tool_event_count", "tool_call_count", "tool_result_count", "source_sha256")}, "errors": len(inv["errors"]),
         "output_dir": str(args.output_dir)}, ensure_ascii=False, indent=2))
     if inv["errors"]: raise SystemExit(2)

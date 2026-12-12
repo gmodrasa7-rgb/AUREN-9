@@ -55,8 +55,8 @@
     },
     "5": {
       "status": "OPEN",
-      "note": "The task CLI enforces lifecycle transitions, but arbitrary external actions can bypass it and evidence references are not authenticated.",
-      "evidence_gap": "Universal tool-boundary mediation, stale-scope receipt invalidation, independent source digest verification, and real-task monitoring are not yet implemented."
+      "note": "Stale/cross-scope purpose receipts are now rejected by SHA-256 binding; universal tool-boundary enforcement and source authentication remain open.",
+      "evidence_gap": "Arbitrary actions can bypass the task CLI; evidence references remain unauthenticated; real-world purpose-drift reduction is unmeasured."
     },
     "6": {
       "status": "PASS",

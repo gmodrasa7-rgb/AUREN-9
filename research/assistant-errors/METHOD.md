@@ -17,6 +17,7 @@ A claim about an action is not evidence that the action occurred.
 ## Confidence labels
 
 - CONFIRMED: direct evidence establishes the assistant behavior and the relevant contradiction/failure.
+- CONFIRMED_BEHAVIOR_ONLY: the behavior itself is directly observable, but broader historical frequency, downstream impact, or causal attribution is not yet established.
 - PROVISIONAL: reliable summary exists but original transcript or external artifact is missing.
 - UNRESOLVED: evidence is conflicting or insufficient.
 - REFUTED: the alleged error is contradicted by stronger evidence.

@@ -17,8 +17,8 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
-- Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
-- Repository-level agent execution contract in `AGENTS.md`.
+- Private conversation-memory retrieval evaluator (tools/auren_memory_eval.py) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- Repository-level agent execution contract in AGENTS.md.
 
 ## Not implemented
 - Hosted or synchronized database.
@@ -30,12 +30,13 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 
 ## Google Drive persistence (phone-compatible)
 
-- v1 mounted-filesystem workflow: [Colab notebook](notebooks/AUREN_Colab_Drive_Bridge.ipynb) and [protocol](docs/GOOGLE_DRIVE_COLAB_CONNECTION_v1.md).
-- v2 independent Drive API verification: [Colab notebook](notebooks/AUREN_Colab_Drive_API_Bridge.ipynb) and [protocol](docs/GOOGLE_DRIVE_API_BRIDGE_v2.md).
+- v1 mounted-filesystem workflow: Colab notebook and protocol (notebooks/AUREN_Colab_Drive_Bridge.ipynb; docs/GOOGLE_DRIVE_COLAB_CONNECTION_v1.md).
+- v2 independent Drive API verification: Colab notebook and protocol (notebooks/AUREN_Colab_Drive_API_Bridge.ipynb; docs/GOOGLE_DRIVE_API_BRIDGE_v2.md).
 - v2 uses resumable Drive API uploads, downloads the uploaded file IDs through the API, compares SHA-256, and verifies the downloaded SQLite snapshot before writing the commit marker.
 - v1 and v2 use separate Drive folders. Keep v1 generations until a v2 restore has been tested. The database remains private in the user's Drive; GitHub stores source code and public research only.
 - Both workflows are manual Colab sessions, not always-on agents or automatic ChatGPT memory synchronization.
-- For user-requested ChatGPT data exports, [selective offline import](docs/CHATGPT_EXPORT_IMPORT_v1.md) is available; it requires an explicit conversation-ID allowlist and `--apply`.
+- Selective offline import is documented in docs/CHATGPT_EXPORT_IMPORT_v1.md and requires an explicit conversation-ID allowlist and --apply.
+- Branch-complete private audit inventory: docs/CHATGPT_EXPORT_AUDIT_v1.md; run tools/audit_chatgpt_export.py locally before any selective import.
 
 ## Quick start
 ```bash
@@ -49,17 +50,16 @@ python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /pri
 python -m unittest discover -s tests -v
 ```
 
-For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with `python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID`; it returns FAIL for structural inconsistencies and INDETERMINATE when the ledger is internally consistent but external execution, verifier identity, or remote persistence cannot be independently authenticated. See [docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md](docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md) and [research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md](research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md).
+For task transitions, first record the required evidence for each stage. The CLI rejects skipped states, missing evidence, non-zero test exits, malformed commit SHAs, and failed persistence read-backs. Run the independent ledger audit with python tools/ivs0r_audit.py --db data/auren.sqlite --task TASK_ID; it returns FAIL for structural inconsistencies and INDETERMINATE when the ledger is internally consistent but external execution, verifier identity, or remote persistence cannot be independently authenticated. See docs/EXECUTION_AND_EVIDENCE_CONTRACT_v1.md and research/IVS-0R_INDEPENDENT_VERIFICATION_v1.md.
 
 Requires Python 3.10+ and SQLite with FTS5. No third-party Python packages are required.
 
 ## Evidence states
-`OBSERVED`, `CONFIRMED`, `INFERRED`, `HYPOTHESIS`, `UNVERIFIED`, `REFUTED`, `SUPERSEDED`.
+OBSERVED, CONFIRMED, INFERRED, HYPOTHESIS, UNVERIFIED, REFUTED, SUPERSEDED.
 
 ## Safety and change policy
 Preserve raw sources and historical decisions. Do not publish secrets, sensitive personal data, or copyrighted full text without a lawful basis. External publication, destructive changes, paid services, and cross-repository merges require explicit authorization.
 
-See [database/README.md](database/README.md), [research/DISCOVERY.md](research/DISCOVERY.md), and [research/ADJUDICATION.md](research/ADJUDICATION.md).
+See database/README.md, research/DISCOVERY.md, and research/ADJUDICATION.md.
 
-
-See [research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md](research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md) for private dataset construction and evaluation methodology. See [AGENTS.md](AGENTS.md) for the repository execution contract.
+See research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md for private dataset construction and evaluation methodology. See AGENTS.md for the repository execution contract.

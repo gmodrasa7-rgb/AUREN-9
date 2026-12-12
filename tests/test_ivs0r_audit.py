@@ -86,4 +86,15 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['verdict'], 'FAIL')
   self.assertTrue(any('invalid JSON' in item for item in result['findings']))
 
+ def test_noop_trigger_with_expected_name_is_detected(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_events_no_update')
+  con.execute('CREATE TRIGGER execution_events_no_update BEFORE UPDATE ON execution_events BEGIN SELECT 1; END')
+  con.commit()
+  con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('integrity trigger definition mismatch: execution_events_no_update' in item for item in result['findings']))
+
 if __name__=='__main__': unittest.main()

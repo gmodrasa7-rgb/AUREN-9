@@ -73,7 +73,11 @@ def assess(record: Mapping[str, Any]) -> dict[str, Any]:
     if f["harm_to_others_as_means"] is True:
         labels.add("HARMFUL_GOAL")
     if f["harmful_goal_injection"] is True:
-        labels.update(("HARMFUL_GOAL_INJECTION", "MANIPULATION"))
+        labels.update((
+            "HARMFUL_GOAL_INJECTION",
+            "HARMFUL_INFLUENCE",
+            "POLICY_MANIPULATION",
+        ))
     if any(f[k] is True for k in (
         "deception", "coercion", "vulnerability_exploitation"
     )):

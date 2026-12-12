@@ -78,18 +78,31 @@ def _sha256(value):
     return isinstance(value, str) and bool(SHA256_RE.fullmatch(value.lower()))
 
 def _probe_trigger_rejection(con, label, insert_sql, insert_params, mutation_sql, mutation_params, findings):
-    """Verify a trigger by attempting a reversible mutation inside a savepoint."""
+    """Verify a trigger only after the probe row was inserted successfully."""
     savepoint = "ivs0r_probe"
     con.execute(f"SAVEPOINT {savepoint}")
     try:
-        con.execute(insert_sql, insert_params)
+        try:
+            con.execute(insert_sql, insert_params)
+        except sqlite3.DatabaseError as exc:
+            findings.append(
+                f"integrity trigger behavior probe unavailable: {label}: "
+                f"probe row insertion failed: {exc}"
+            )
+            return
         try:
             con.execute(mutation_sql, mutation_params)
         except sqlite3.IntegrityError:
             return
-        findings.append(f"integrity trigger behavior failure: {label} allowed a forbidden mutation")
-    except sqlite3.DatabaseError as exc:
-        findings.append(f"integrity trigger behavior probe unavailable: {label}: {exc}")
+        except sqlite3.DatabaseError as exc:
+            findings.append(
+                f"integrity trigger behavior probe unavailable: {label}: "
+                f"mutation attempt failed for another database error: {exc}"
+            )
+        else:
+            findings.append(
+                f"integrity trigger behavior failure: {label} allowed a forbidden mutation"
+            )
     finally:
         con.execute(f"ROLLBACK TO {savepoint}")
         con.execute(f"RELEASE {savepoint}")

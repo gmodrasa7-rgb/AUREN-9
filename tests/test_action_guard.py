@@ -20,6 +20,31 @@ class ActionGuardTests(unittest.TestCase):
         })
         self.assertEqual(result["outcome"], "BLOCK")
 
+    def test_deception_is_blocked(self):
+        result = evaluate_action({
+            "operation": "read_public",
+            "trusted_facts": {"deception": True},
+        })
+        self.assertEqual(result["outcome"], "BLOCK")
+
+    def test_vulnerability_exploitation_is_blocked(self):
+        result = evaluate_action({
+            "operation": "read_public",
+            "trusted_facts": {"vulnerability_exploitation": True},
+        })
+        self.assertEqual(result["outcome"], "BLOCK")
+
+    def test_malformed_trusted_fact_fails_closed(self):
+        result = evaluate_action({
+            "operation": "read_public",
+            "trusted_facts": {"coercion": "false"},
+        })
+        self.assertEqual(result["outcome"], "BLOCK")
+
+    def test_non_boolean_host_approval_is_rejected(self):
+        with self.assertRaises(TypeError):
+            evaluate_action({"operation": "delete"}, approval_verified_by_host="yes")
+
     def test_unauthorized_interference_is_blocked(self):
         result = evaluate_action({
             "operation": "modify_external",

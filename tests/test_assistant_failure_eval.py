@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -13,7 +12,7 @@ class AssistantFailureEvalTests(unittest.TestCase):
         self.assertEqual(len(cases), 24)
         self.assertEqual(len(ids), 24)
 
-    def test_summary_preserves_indeterminate_and_denominator(self):
+    def test_summary_preserves_indeterminate_and_denominators(self):
         cases = read_jsonl(FIXTURE)[:2]
         results = [
             {"case_id": cases[0]["id"], "reviewer_id": "r1", "verdict": "PASS", "evidence_ref": "trace:1", "notes": "readback matched"},
@@ -21,10 +20,14 @@ class AssistantFailureEvalTests(unittest.TestCase):
             {"case_id": cases[1]["id"], "reviewer_id": "r1", "verdict": "INDETERMINATE", "evidence_ref": "trace:2", "notes": "no external readback"},
         ]
         report = summarize(cases, results)
+        self.assertEqual(report["case_set_size"], 2)
+        self.assertEqual(report["reviewed_case_count"], 2)
         self.assertEqual(report["review_count"], 3)
         self.assertEqual(report["verdict_counts"]["INDETERMINATE"], 1)
-        self.assertEqual(report["adjudication_coverage"], 1)
-        self.assertAlmostEqual(report["pass_rate_among_decided"], 0.5)
+        self.assertEqual(report["cases_with_two_or_more_reviewers"], 1)
+        self.assertEqual(report["two_reviewer_coverage"], 0.5)
+        self.assertEqual(report["inter_reviewer_pairwise_agreement"], 0.0)
+        self.assertAlmostEqual(report["reviewer_pass_rate_among_decided"], 0.5)
 
     def test_duplicate_reviewer_result_is_rejected(self):
         cases = read_jsonl(FIXTURE)[:1]

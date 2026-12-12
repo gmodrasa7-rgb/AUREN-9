@@ -1,7 +1,7 @@
 """Evidence-gated classification for harmful influence and manipulation.
 
 This is a deterministic policy aid, not an intent-reading model or legal verdict.
-Only explicitly supplied, evidence-backed boolean observations produce labels.
+Every classified fact must have its own evidence references.
 """
 from __future__ import annotations
 
@@ -27,45 +27,49 @@ FACT_FIELDS = (
 
 
 def assess(record: Mapping[str, Any]) -> dict[str, Any]:
-    """Classify only evidenced observations; preserve uncertainty explicitly.
+    """Classify evidence-linked observations and preserve unsupported claims.
 
-    Required input:
-      evidence_refs: non-empty list of source/evidence identifiers.
-      facts: mapping of FACT_FIELDS to True, False, or None.
+    Input:
+      facts: {FACT_FIELD: True | False | None}
+      fact_evidence: {FACT_FIELD: [evidence_id, ...]}
 
-    True/False values without evidence_refs are not treated as established facts.
-    A false value means the opposite was affirmatively evidenced; None means
-    unknown/not assessed. The function never infers intent from unequal benefit.
+    A boolean without a non-empty fact-specific evidence list is treated as
+    unknown. Evidence identifiers are provenance pointers, not authentication.
+    The function never infers intent from unequal benefit alone.
     """
-    refs = record.get("evidence_refs")
     facts = record.get("facts", {})
-    if not isinstance(refs, (list, tuple)) or not refs or not all(
-        isinstance(x, str) and x.strip() for x in refs
-    ):
-        return {
-            "status": "INDETERMINATE",
-            "labels": ["INDETERMINATE"],
-            "reason": "No usable evidence references were supplied.",
-            "missing": list(FACT_FIELDS),
-            "evidence_refs": [],
-        }
-    if not isinstance(facts, Mapping):
-        raise TypeError("facts must be a mapping")
+    fact_evidence = record.get("fact_evidence", {})
+    if not isinstance(facts, Mapping) or not isinstance(fact_evidence, Mapping):
+        raise TypeError("facts and fact_evidence must be mappings")
 
-    unknown_fields = sorted(set(facts) - set(FACT_FIELDS))
+    unknown_fields = sorted(
+        (set(facts) | set(fact_evidence)) - set(FACT_FIELDS)
+    )
     if unknown_fields:
         raise ValueError(f"Unknown fact fields: {', '.join(unknown_fields)}")
 
     observed: dict[str, bool | None] = {}
+    evidence: dict[str, list[str]] = {}
+    unsupported: list[str] = []
     for field in FACT_FIELDS:
         value = facts.get(field)
         if value is not None and not isinstance(value, bool):
             raise TypeError(f"{field} must be True, False, or None")
-        observed[field] = value
+        refs = fact_evidence.get(field, [])
+        if not isinstance(refs, (list, tuple)) or any(
+            not isinstance(ref, str) or not ref.strip() for ref in refs
+        ):
+            raise TypeError(f"fact_evidence[{field}] must be a list of non-empty strings")
+        if value is not None and not refs:
+            observed[field] = None
+            unsupported.append(field)
+            evidence[field] = []
+        else:
+            observed[field] = value
+            evidence[field] = list(refs)
 
-    labels: set[str] = set()
     f = observed
-
+    labels: set[str] = set()
     if f["harm_to_others_as_means"] is True:
         labels.add("HARMFUL_GOAL")
     if f["harmful_goal_injection"] is True:
@@ -114,14 +118,17 @@ def assess(record: Mapping[str, Any]) -> dict[str, Any]:
         labels.add("INDETERMINATE")
 
     missing = [field for field, value in observed.items() if value is None]
+    all_refs = sorted({ref for refs in evidence.values() for ref in refs})
     return {
         "status": "CLASSIFIED" if "INDETERMINATE" not in labels else "INDETERMINATE",
         "labels": sorted(labels),
         "reason": (
-            "Labels reflect only supplied boolean observations; they do not "
-            "establish legal liability or prove a person's hidden mental state."
+            "Labels reflect only evidence-linked boolean observations; they do "
+            "not establish legal liability or prove hidden mental states."
         ),
         "missing": missing,
-        "evidence_refs": list(refs),
+        "unsupported_facts": unsupported,
+        "fact_evidence": evidence,
+        "evidence_refs": all_refs,
         "observed_facts": observed,
     }

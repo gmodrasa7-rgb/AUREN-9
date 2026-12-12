@@ -4,14 +4,55 @@ from tools.purpose_drift_gate import evaluate_record
 
 
 def valid_record():
-    return {
-        "task_id": "task-001",
-        "improvement_claim": False,
-        "questions": {
-            str(i): {"status": "PASS", "note": f"checked question {i}", "evidence_refs": [f"evidence-{i}"]}
-            for i in range(1, 7)
+    questions = {
+        "1": {
+            "status": "PASS", "note": "direct contribution established",
+            "evidence_refs": ["objective-record"],
+            "contribution": {
+                "top_level_objective": "sustain research continuity",
+                "causal_path": "reduce repeated task failures",
+                "expected_outcome": "fewer unverified task completions",
+            },
+        },
+        "2": {
+            "status": "PASS", "note": "canonical prior work reconciled",
+            "evidence_refs": ["prior-work-index"],
+            "recovery": {
+                "recovered_refs": ["canonical-spec", "prior-failure-log"],
+                "reconciliation_note": "existing records reused; no duplicate project created",
+            },
+        },
+        "3": {
+            "status": "PASS", "note": "workflow stages explicitly separated",
+            "evidence_refs": ["task-stage-log"],
+            "stage_states": {
+                "research": "DONE", "design": "DONE", "execution": "IN_PROGRESS",
+                "external_readback": "NOT_STARTED", "independent_verification": "NOT_STARTED",
+            },
+        },
+        "4": {
+            "status": "PASS", "note": "measured against a fixed baseline",
+            "evidence_refs": ["measurement-receipt"],
+            "measurement": {
+                "baseline": "12 failures / 30 tasks",
+                "metric": "failure rate",
+                "denominator": 30,
+                "post_change": "6 failures / 30 tasks",
+                "environment": "fixed test harness v1",
+            },
+        },
+        "5": {
+            "status": "PASS", "note": "known unknowns and failed checks reviewed",
+            "evidence_refs": ["unknowns-register"],
+        },
+        "6": {
+            "status": "PASS", "note": "simpler alternatives compared",
+            "evidence_refs": ["alternatives-review"],
+            "alternatives_considered": ["manual checklist", "single JSON gate"],
+            "selected_reason": "single gate is testable and lower maintenance",
         },
     }
+    return {"task_id": "task-001", "improvement_claim": False, "questions": questions}
 
 
 class PurposeDriftGateTests(unittest.TestCase):
@@ -85,16 +126,34 @@ class PurposeDriftGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PASS requires"):
             evaluate_record(record)
 
+    def test_q4_pass_without_denominator_is_rejected(self):
+        record = valid_record()
+        del record["questions"]["4"]["measurement"]["denominator"]
+        with self.assertRaisesRegex(ValueError, "denominator"):
+            evaluate_record(record)
+
+    def test_q3_pass_without_all_stage_states_is_rejected(self):
+        record = valid_record()
+        del record["questions"]["3"]["stage_states"]["independent_verification"]
+        with self.assertRaisesRegex(ValueError, "five distinct stage_states"):
+            evaluate_record(record)
+
+    def test_q6_pass_without_alternatives_is_rejected(self):
+        record = valid_record()
+        record["questions"]["6"]["alternatives_considered"] = []
+        with self.assertRaisesRegex(ValueError, "alternatives_considered"):
+            evaluate_record(record)
+
     def test_open_without_gap_is_rejected(self):
         record = valid_record()
         record["questions"]["4"] = {"status": "OPEN", "note": "not checked"}
-        with self.assertRaisesRegex(ValueError, "OPEN requires"):
+        with self.assertRaisesRegex(ValueError, "evidence_gap"):
             evaluate_record(record)
 
     def test_fail_without_action_is_rejected(self):
         record = valid_record()
         record["questions"]["3"] = {"status": "FAIL", "note": "stage conflation"}
-        with self.assertRaisesRegex(ValueError, "FAIL requires"):
+        with self.assertRaisesRegex(ValueError, "corrective_action"):
             evaluate_record(record)
 
     def test_missing_question_is_rejected(self):

@@ -15,6 +15,28 @@ This file is the repository-level execution contract. Apply it to every task and
 
 For material research or implementation decisions, record at least one competing hypothesis and a falsification test. Preserve the test result, including negative results.
 
+## Purpose-drift gate (mandatory)
+
+Before every major task, material scope change, and task close, create or update the task's six-question record and run `python tools/purpose_drift_gate.py <record.json>`. Keep the record with the canonical task evidence; do not create a separate report when an existing task record can hold it.
+
+The six questions are:
+1. What concrete top-level objective does this task advance, through what causal path, and what user-relevant outcome should change?
+2. Have relevant canonical artifacts, prior decisions, failures, and unfinished work been recovered and reconciled before creating anything new?
+3. Are research, design, execution, external read-back, and independent verification recorded as distinct states?
+4. What baseline, metric, denominator, and post-change observation demonstrate improvement? If measurement is not possible, record the observable proxy and keep improvement unverified.
+5. Which failures, missing observations, contradictory evidence, and untested conditions remain open?
+6. Was a lower-cost, lower-maintenance, or more direct method considered, and is a clearly superior simpler method available?
+
+Each answer must be PASS with evidence references, OPEN with a named evidence gap, or FAIL with a corrective action. The executable gate enforces record completeness and decision consequences; it does not authenticate or assess the relevance of cited evidence.
+
+- FAIL on questions 1–3 blocks scope expansion.
+- OPEN on questions 1–3 pauses scope expansion until the required evidence is recovered.
+- OPEN on question 4 prohibits claims of demonstrated improvement.
+- OPEN on question 5 must remain visible in the final report; it is not proof that the unknown is harmless.
+- FAIL on question 5 blocks the task when an unknown or failure was improperly declared resolved.
+- FAIL on question 6 redirects work to the simpler or more effective alternative.
+- Never treat document, commit, PR, or test counts as user-relevant improvement.
+
 ## Communication constraints
 
 - Do not repeat the user's request as an introduction.
@@ -56,4 +78,5 @@ Track, where applicable:
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
 
 ## IVS-0R response and research continuity
+
 For substantive user requests, also follow [IVS-0R Response and Research Continuity v1.1](research/IVS-0R_RESPONSE_AND_RESEARCH_CONTINUITY_v1_1.md). Recover the actual objective and available prior context before answering; preserve the user's terminology; distinguish observed/source-reported/calculated/inferred/hypothesis/unknown; use competing hypotheses and discriminating falsification tests when uncertainty matters; answer the actual question before adjacent explanation; and do not substitute generic templates, meta-documentation, or a roadmap for executable work. Deeper analysis is warranted when it can change a decision, expose a failure, or improve an outcome—not merely to increase response length. Keep harness and governance work subordinate to the underlying research objective.

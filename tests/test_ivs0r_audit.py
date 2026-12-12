@@ -97,4 +97,15 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['verdict'], 'FAIL')
   self.assertTrue(any('integrity trigger definition mismatch: execution_events_no_update' in item for item in result['findings']))
 
+
+ def test_noop_trigger_cannot_spoof_definition_with_sql_comments(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_events_no_update')
+  con.execute("CREATE TRIGGER execution_events_no_update BEFORE UPDATE ON execution_events BEGIN SELECT 1; END /* before update on execution_events; execution_events is append-only */")
+  con.commit()
+  con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('integrity trigger definition mismatch: execution_events_no_update' in item for item in result['findings']))
 if __name__=='__main__': unittest.main()

@@ -55,7 +55,7 @@ class MemoryEvalTests(unittest.TestCase):
             "case_id": "dup-relevant", "category": "x", "query": "y",
             "relevant_entity_ids": ["mem_1", "mem_1"],
         }
-        self.dataset.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        self.dataset.write_text(json.dumps(row) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "duplicate relevant_entity_ids"):
             load_cases(self.dataset)
 

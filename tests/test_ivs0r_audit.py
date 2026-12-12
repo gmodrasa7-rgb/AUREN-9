@@ -25,7 +25,7 @@ class IVS0RAuditTests(unittest.TestCase):
  def test_complete_ledger_is_structurally_valid_but_not_self_certified(self):
   self.complete()
   result=audit_task(self.db,self.task)
-  self.assertEqual(result['structural_status'],'PASS')
+  self.assertEqual(result['structural_status'],'PASS', json.dumps(result, ensure_ascii=False))
   self.assertEqual(result['verdict'],'INDETERMINATE')
   self.assertEqual(result['findings'],[])
  def test_blocked_task_resume_record_is_audited(self):
@@ -134,7 +134,7 @@ class IVS0RAuditTests(unittest.TestCase):
   before = Path(self.db).read_bytes()
   result = audit_task(self.db, self.task)
   after = Path(self.db).read_bytes()
-  self.assertEqual(result['verdict'], 'INDETERMINATE')
+  self.assertEqual(result['verdict'], 'INDETERMINATE', json.dumps(result, ensure_ascii=False))
   self.assertEqual(before, after)
  def test_probe_insert_failure_is_not_misreported_as_trigger_success(self):
   con = sqlite3.connect(':memory:')
@@ -157,7 +157,7 @@ class IVS0RAuditTests(unittest.TestCase):
    'INSERT INTO probe_rows(id,value) VALUES(?,?)', (1,'seed'),
    'UPDATE probe_rows SET value=? WHERE id=?', ('changed',1), findings)
   self.assertEqual(findings, [])
-  self.assertEqual(con.execute('SELECT value FROM probe_rows WHERE id=1').fetchone()[0], 'seed')
+  self.assertIsNone(con.execute('SELECT value FROM probe_rows WHERE id=1').fetchone())
   con.close()
  def test_behavior_probe_detects_noop_event_delete_trigger(self):
   self.complete()

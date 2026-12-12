@@ -362,7 +362,7 @@ The current Q4 gate establishes that a structured numeric comparison indicates i
 
 1. Attempt to bypass the lifecycle by writing directly to the SQLite database or invoking side-effect tools outside the task runner; document reachable bypasses.
 2. Test benign tasks and adversarial/ambiguous tasks to measure false blocks and missed blocks, not only successful rejection fixtures.
-3. Replay task records with stale purpose receipts and changed scope; verify stale evidence cannot authorize the new scope.
+3. Attempt to reuse a prior-stage purpose receipt after changing the target transition or stage evidence; verify the scope digest rejects it.
 4. Verify the evidence digest against an independently fetched source artifact, not only the digest stored beside it.
 5. Compare real-task drift and unsupported-success rates before and after enforcement using the same adjudication protocol.
 

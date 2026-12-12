@@ -23,6 +23,7 @@ class HarmAssessmentTests(unittest.TestCase):
         self.assertIn("HARMFUL_GOAL", result["labels"])
         self.assertIn("MANIPULATION", result["labels"])
         self.assertIn("HARMFUL_GOAL_INJECTION", result["labels"])
+        self.assertEqual(result["status"], "PARTIAL")
 
     def test_deception_is_manipulation_without_proven_harm(self):
         result = assess(record({"deception": True, "harm_occurred": False}))

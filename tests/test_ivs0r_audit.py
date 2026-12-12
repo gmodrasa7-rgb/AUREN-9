@@ -46,6 +46,18 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['verdict'],'FAIL')
   self.assertTrue(any('no matching ledger event' in x for x in result['findings']))
 
+ def test_receipt_event_digest_binding_detects_tamper(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_events_no_update')
+  row=con.execute("SELECT sequence,payload_json FROM execution_events WHERE task_id=? AND action='RECEIPT_RECORDED' LIMIT 1",(self.task,)).fetchone()
+  payload=json.loads(row[1]); payload['payload_sha256']='f'*64
+  con.execute("UPDATE execution_events SET payload_json=? WHERE task_id=? AND sequence=?",(json.dumps(payload),self.task,row[0]))
+  con.commit(); con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('recorded receipt digest does not match' in x for x in result['findings']))
+
  def test_malformed_receipt_json_returns_fail_instead_of_crashing(self):
   self.complete()
   con=sqlite3.connect(self.db)

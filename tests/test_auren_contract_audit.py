@@ -43,6 +43,27 @@ class ContractAuditTests(unittest.TestCase):
         findings = audit_text(AGENTS, WORKFLOW.replace("python -m unittest discover -s tests -v", "pytest"))
         self.assertTrue(any("unittest discover" in item for item in findings))
 
+    def test_rejects_non_contents_write_scope(self):
+        workflow = WORKFLOW.replace("  contents: read", "  contents: read\n  issues: write")
+        findings = audit_text(AGENTS, workflow)
+        self.assertTrue(any("permissions scope grants write access" in item for item in findings))
+
+    def test_rejects_job_level_write_scope(self):
+        workflow = WORKFLOW.replace(
+            "    steps:",
+            "    permissions:\n      pull-requests: write\n    steps:",
+        )
+        findings = audit_text(AGENTS, workflow)
+        self.assertTrue(any("permissions scope grants write access" in item for item in findings))
+
+    def test_rejects_write_all_shorthand(self):
+        workflow = WORKFLOW.replace(
+            "permissions:\n  contents: read",
+            "permissions: write-all",
+        )
+        findings = audit_text(AGENTS, workflow)
+        self.assertTrue(any("grants write access" in item for item in findings))
+
     def test_repository_audit_fails_closed_when_file_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = audit_repository(Path(tmp))

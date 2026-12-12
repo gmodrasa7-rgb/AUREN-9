@@ -70,11 +70,13 @@ class ExecutionTaskTests(unittest.TestCase):
  def test_investigation_rejects_q1_open_and_q6_fail(self):
   t=self.create()
   q1={"1":{"status":"OPEN","note":"purpose unclear","evidence_gap":"no causal link"}}
-  e={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t,"INVESTIGATED",e,q1)}
+  base={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True}
+  e=dict(base); e['purpose_gate']=self.purpose_record(t,"INVESTIGATED",base,q1)
   self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e),ok=False)
   t2=self.create()
   q6={"6":{"status":"FAIL","note":"simpler option is superior","corrective_action":"switch to simpler option"}}
-  e2={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t2,"INVESTIGATED",e2,q6)}
+  base2={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True}
+  e2=dict(base2); e2['purpose_gate']=self.purpose_record(t2,"INVESTIGATED",base2,q6)
   self.run_cli('transition','--task',t2,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e2),ok=False)
  def test_investigation_preserves_open_unknowns_and_measurement_limit(self):
   t=self.create()

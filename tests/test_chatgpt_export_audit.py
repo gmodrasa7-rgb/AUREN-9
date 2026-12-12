@@ -163,6 +163,22 @@ class AuditTests(unittest.TestCase):
         findings = find_duplicate_json_keys(data)
         self.assertEqual(findings, [{"json_path":"$[0].mapping","keys":["node"]}])
 
+
+    def test_active_path_with_missing_parent_is_unknown(self):
+        conv = {"conversation_id":"active-missing-parent","current_node":"b","mapping":{
+          "a":{"children":["b"],"message":None},
+          "b":{"parent":"a","children":[],"message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}}}}}
+        summary, rows = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["active_path_status"], "UNKNOWN_MALFORMED_ANCESTRY")
+        self.assertTrue(all(row["active_path_member"] is None for row in rows))
+
+    def test_active_path_with_orphan_parent_is_unknown(self):
+        conv = {"conversation_id":"active-orphan-parent","current_node":"b","mapping":{
+          "b":{"parent":"missing-node","children":[],"message":None}}}
+        summary, rows = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["active_path_status"], "UNKNOWN_ORPHAN_ANCESTRY")
+        self.assertTrue(all(row["is_alternative_branch"] is None for row in rows))
+
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[
           {"id":"u","author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}},

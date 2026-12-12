@@ -1,6 +1,6 @@
 import json, tempfile, unittest, zipfile
 from pathlib import Path
-from tools.audit_chatgpt_export import build_audit, extract_conversation
+from tools.audit_chatgpt_export import build_audit, extract_conversation, parse_json, find_duplicate_json_keys
 
 def fixture():
     return {"conversation_id":"conv-branch","title":"Branch audit","current_node":"answer-current",
@@ -155,6 +155,13 @@ class AuditTests(unittest.TestCase):
           "b":{"parent":"a","children":[],"message":{"id":"same","author":{"role":"assistant"},"content":{"content_type":"text","parts":["B"]}}}}}
         summary, _ = extract_conversation(conv, "conversations.json")
         self.assertEqual(summary["graph"]["duplicate_message_ids"], ["same"])
+
+
+    def test_duplicate_json_object_keys_are_detected(self):
+        raw = b'{"conversations":[{"conversation_id":"x","mapping":{"node":{"parent":null},"node":{"parent":"x"}}}]}'
+        data = parse_json(raw, "duplicate.json")
+        findings = find_duplicate_json_keys(data)
+        self.assertEqual(findings, [{"json_path":"$[0].mapping","keys":["node"]}])
 
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[

@@ -16,12 +16,12 @@ Keep both source and output private. The tool is offline and does not modify the
     python tools/audit_chatgpt_export.py --input /private/path/export.zip --output-dir /private/path/auren-audit
 
 ## Outputs
-- inventory.json: source hashes, conversation/date/node counts, graph coverage, branch points, orphan parent references, cycles, duplicate IDs and parse errors.
+- inventory.json: source hashes, conversation/date/node counts, graph coverage, branch points, orphan parent references, cycles, parent/child edge inconsistencies, unresolved active-path state, duplicate IDs and parse errors.
 - events.jsonl: one record per mapping node, including null/root nodes, or per flat message. Includes node/parent/child IDs, role/actor, recipient, channel, timestamp, content type, visibility, branch membership, attachment metadata and SHA-256 digests.
 - User-visible text, tool-directed assistant code/text and tool results are retained for local audit. Hidden reasoning, system and developer message bodies are not extracted. Binary attachment payloads are not copied.
 
 ## Counting
-Node count differs from message count because root nodes may have no message. Alternative branches are inventoried, not mistaken for the current transcript. Tool calls and results are separate events. One event may have multiple error labels but is counted once in the event denominator; root-cause clusters are counted separately. Missing, malformed and inaccessible records remain explicit coverage gaps.
+Node count differs from message count because root nodes may have no message. Alternative branches are inventoried, not mistaken for the current transcript. If current_node is absent or unresolved, active-path membership and alternative-branch status are UNKNOWN (null), never guessed. Explicit children are compared with parent-derived edges; dangling, missing, extra and duplicate child references are recorded as integrity findings, not silently repaired. Tool calls and results are separate events. One event may have multiple error labels but is counted once in the event denominator; root-cause clusters are counted separately. Missing, malformed and inaccessible records remain explicit coverage gaps.
 
 ## Privacy
 ZIP, JSONL, inventory, extracted text, attachment metadata and adjudication labels remain private. Do not commit them to GitHub or submit them to external LLM judges. Public repository artifacts must be synthetic fixtures, schema, code and non-identifying aggregates only.

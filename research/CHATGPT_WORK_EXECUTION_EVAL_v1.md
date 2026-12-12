@@ -327,3 +327,43 @@ If the state cannot be restored with sufficient fidelity, label the causal claim
 
 ### Implementation status
 These are specification requirements only. The current deterministic trace auditor does not yet execute counterfactual replays, measure checkpoint fidelity, calculate inter-rater reliability, or calibrate model judges. These capabilities remain NOT IMPLEMENTED until executable code, test fixtures, and exact-head CI demonstrate them.
+
+## 13. Runtime enforcement and purpose-drift integration (2026-12-12)
+
+### Evidence from current engineering guidance
+
+- OpenAI Agents SDK separates automatic input/output/tool guardrails from human approval pauses for consequential tool calls. Controls should be placed at the action boundary, not left only in natural-language instructions. https://developers.openai.com/api/docs/guides/agents/guardrails-approvals
+- OpenAI's agent-evaluation guidance recommends tracing model/tool/handoff/guardrail events, converting observed failures into repeatable cases, and rerunning the same cases after changes. https://developers.openai.com/api/docs/guides/agent-evals
+- OpenAI's observability guidance describes structured traces across model calls, tool calls, handoffs, guardrails, and custom spans. https://developers.openai.com/api/docs/guides/agents/integrations-observability
+- NIST's evaluation-probe project maps agent claims to trusted reference documents and separately evaluates faithfulness, completeness, and sufficiency. It treats audit trails as machine-readable evidence, not merely narrative explanations. https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai
+- The 2026 Agentic Execution Assurance manuscript formalizes that assurance is bounded by what the runtime can observe and enforce; unobserved events cannot be certified from logs alone. https://saridakisstamatischristos.github.io/publications/agentic-execution-assurance/agentic-execution-assurance.pdf
+- AGATE (arXiv:2609.30830) demonstrates a provenance/authorization gate at instrumented tool boundaries and reports utility costs from conservative denials in its limited test set. Treat as a research prototype, not production proof. https://arxiv.org/abs/2609.30830
+
+### Applied design in AUREN-9
+
+The purpose-drift gate is now connected to the existing durable task lifecycle rather than operating only as a standalone CLI:
+
+- PROPOSED to INVESTIGATED requires a task-bound six-question record.
+- Re-evaluation is required at DESIGNED, IMPLEMENTED, COMMITTED, and PERSISTED transitions, covering material scope expansion and task closure.
+- The full gate result is stored inside the corresponding append-only evidence receipt and event ledger.
+- Q1-Q3 unresolved/failed states, Q5 improper closure, and Q6 redirection rules stop or redirect progression according to the gate decision.
+- Q4 PASS now requires finite numeric baseline and post-change values, positive sample denominators, a declared unit and direction, and an actual directional improvement. A flat or worsening result cannot be labelled PASS.
+- Regression fixtures cover missing purpose records, unresolved purpose, simpler alternatives, scope-change checks, task-close checks, and preserved unknowns.
+
+### Remaining assurance boundary
+
+The lifecycle gate constrains transitions made through tools/auren_tasks.py; it does not intercept every arbitrary process, external tool call, or action made outside that CLI. Full runtime enforcement requires every consequential tool call to pass through a mediated execution boundary with least-privilege grants, parameter binding, approval gates, idempotency controls, and independent effect read-back.
+
+Evidence references in a purpose record remain pointers, not authenticated evidence. The gate validates structure and decision logic; it does not fetch private sources or prove that a cited artifact supports a claim. Independent source read-back and content-digest verification remain required before evidence can be treated as authenticated.
+
+The current Q4 gate establishes that a structured numeric comparison indicates improvement. It does not establish that the underlying dataset is representative or that the measured effect generalizes to real user outcomes. Those require a frozen, human-adjudicated real-task corpus, baseline/post-change trials, false-positive/false-negative reporting, and uncertainty intervals.
+
+### Falsification and utility tests still required
+
+1. Attempt to bypass the lifecycle by writing directly to the SQLite database or invoking side-effect tools outside the task runner; document reachable bypasses.
+2. Test benign tasks and adversarial/ambiguous tasks to measure false blocks and missed blocks, not only successful rejection fixtures.
+3. Replay task records with stale purpose receipts and changed scope; verify stale evidence cannot authorize the new scope.
+4. Verify the evidence digest against an independently fetched source artifact, not only the digest stored beside it.
+5. Compare real-task drift and unsupported-success rates before and after enforcement using the same adjudication protocol.
+
+Status: lifecycle-bound enforcement implemented and CI-tested; universal tool-boundary enforcement, authenticated evidence references, and real-world outcome improvement remain NOT ESTABLISHED.

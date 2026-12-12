@@ -14,9 +14,23 @@ class ExecutionTaskTests(unittest.TestCase):
   return json.loads(p.stdout)
  def create(self):
   return self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
+ def purpose_record(self,task,overrides=None):
+  questions={
+   "1":{"status":"PASS","note":"task advances stated objective","evidence_refs":["objective-source"],"contribution":{"top_level_objective":"sustain useful research","causal_path":"prevent ungrounded task expansion","expected_outcome":"task remains tied to user outcome"}},
+   "2":{"status":"PASS","note":"prior work recovered","evidence_refs":["prior-work"],"recovery":{"recovered_refs":["canonical-record","failure-log"],"reconciliation_note":"existing work reused"}},
+   "3":{"status":"PASS","note":"stages distinguished","evidence_refs":["stage-log"],"stage_states":{"research":"DONE","design":"NOT_STARTED","execution":"NOT_STARTED","external_readback":"NOT_STARTED","independent_verification":"NOT_STARTED"}},
+   "4":{"status":"OPEN","note":"outcome baseline not yet measured","evidence_refs":[],"evidence_gap":"no task outcome baseline/post-change sample"},
+   "5":{"status":"OPEN","note":"unresolved items retained","evidence_refs":[],"evidence_gap":"unknowns require later observation"},
+   "6":{"status":"PASS","note":"simple alternatives considered","evidence_refs":["alternatives"],"alternatives_considered":["manual checklist","local gate"],"selected_reason":"smallest executable control"}
+  }
+  if overrides: questions.update(overrides)
+  return {"task_id":task,"improvement_claim":False,"questions":questions}
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
-  if evidence is not None: args += ['--evidence-json',json.dumps(evidence)]
+  if evidence is not None:
+   if state == 'INVESTIGATED' and 'purpose_gate' not in evidence:
+    evidence=dict(evidence); evidence['purpose_gate']=self.purpose_record(task)
+   args += ['--evidence-json',json.dumps(evidence)]
   return self.run_cli(*args)
  def test_idempotent_create_returns_same_task_and_conflict_rejects_changed_payload(self):
   one=self.create(); again=self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')

@@ -307,7 +307,7 @@ def source_files(path):
         if not files: raise ValueError("No conversations*.json files in directory")
         if len(files) > MAX_JSON_ENTRIES:
             raise ValueError(f"Too many conversation JSON files (limit {MAX_JSON_ENTRIES})")
-        total = 0
+        total = actual_total = 0
         result = []
         for item in files:
             if item.stat().st_size > MAX_JSON_ENTRY_BYTES:
@@ -317,7 +317,7 @@ def source_files(path):
                 raise ValueError(f"Total JSON input exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
             with item.open("rb") as stream:
                 raw = _read_limited(stream, MAX_JSON_ENTRY_BYTES, item.name)
-            actual_total = sum(len(existing) for _, existing in result) + len(raw)
+            actual_total += len(raw)
             if actual_total > MAX_TOTAL_JSON_BYTES:
                 raise ValueError(f"Actual directory JSON exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
             result.append((item.name, raw))

@@ -9,6 +9,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from purpose_drift_gate import evaluate_record
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -123,6 +124,17 @@ def gate(con, task_id, target, supplied):
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
     if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
         raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target == "INVESTIGATED":
+        purpose_record = receipt.get("purpose_gate")
+        if not isinstance(purpose_record, dict):
+            raise ValueError("purpose-gate: INVESTIGATED requires an embedded six-question purpose_gate record")
+        if purpose_record.get("task_id") != task_id:
+            raise ValueError("purpose-gate: record task_id must match the execution task")
+        purpose_result = evaluate_record(purpose_record)
+        if not purpose_result["scope_expansion_allowed"]:
+            raise ValueError("purpose-gate: task cannot enter INVESTIGATED; decision=" + purpose_result["decision"])
+        receipt = dict(receipt)
+        receipt["purpose_gate_result"] = purpose_result
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):

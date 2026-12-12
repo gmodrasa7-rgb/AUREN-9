@@ -148,6 +148,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(integrity["malformed_children_fields"], [{"node_id":"a","children_type":"str"}])
         self.assertEqual(integrity["invalid_parent_types"], [{"node_id":"b","parent_type":"int"}])
         self.assertEqual(integrity["missing_parent_fields"], [{"node_id":"c"}])
+        self.assertEqual(integrity["missing_children_fields"], [{"node_id":"b"}])
 
     def test_duplicate_message_ids_are_reported(self):
         conv = {"conversation_id":"duplicate-message-id","current_node":"b","mapping":{

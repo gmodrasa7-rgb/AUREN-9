@@ -18,6 +18,7 @@ For material research or implementation decisions, record at least one competing
 ## Purpose-drift gate (mandatory)
 
 Before every major task, material scope change, and task close, create or update the task's six-question record and run `python tools/purpose_drift_gate.py <record.json>`. Keep the record with the canonical task evidence; do not create a separate report when an existing task record can hold it.
+For tasks managed by `tools/auren_tasks.py`, the `PROPOSED` → `INVESTIGATED` transition additionally requires the six-question record embedded as `purpose_gate` in the investigation receipt. The transition is rejected unless the gate permits progress; its full verdict is stored in the append-only receipt/event ledger. Re-evaluate the gate at each material scope change and task close; the initial transition check does not authorize later scope changes.
 
 The six questions are:
 1. What concrete top-level objective does this task advance, through what causal path, and what user-relevant outcome should change?

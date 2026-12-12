@@ -165,6 +165,32 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(findings, [{"json_path":"$[0].mapping","keys":["node"]}])
 
 
+    def test_duplicate_keys_in_root_wrapper_are_reported(self):
+        raw = b'{"conversations":[],"conversations":[]}'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "conversations.json"
+            source.write_bytes(raw)
+            inv = build_audit(source, root / "audit")
+        self.assertEqual(inv["errors"], [{
+            "source_file": "conversations.json",
+            "json_path": "$",
+            "keys": ["conversations"],
+            "error": "duplicate JSON object member names; parser retains last value"
+        }])
+
+
+    def test_non_string_child_ids_are_reported(self):
+        conv = {"conversation_id":"numeric-child","current_node":"a","mapping":{
+          "a":{"parent":None,"children":[7],"message":None}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        integrity = summary["graph"]["edge_integrity"]
+        self.assertFalse(integrity["consistent"])
+        self.assertEqual(integrity["invalid_child_types"], [
+            {"node_id":"a","child_index":0,"child_type":"int"}
+        ])
+
+
     def test_active_path_with_missing_parent_is_unknown(self):
         conv = {"conversation_id":"active-missing-parent","current_node":"b","mapping":{
           "a":{"children":["b"],"message":None},

@@ -30,6 +30,8 @@ class AuditTests(unittest.TestCase):
         summary, rows = extract_conversation(fixture(), "conversations.json")
         by = {x["node_id"]:x for x in rows}
         self.assertEqual(summary["node_count"], 7)
+        self.assertEqual(summary["tool_call_count"], 1)
+        self.assertEqual(summary["tool_result_count"], 1)
         self.assertEqual(summary["graph"]["branch_points"], 1)
         self.assertEqual(summary["graph"]["parent_cycles"], [])
         self.assertTrue(by["answer-current"]["active_path_member"])
@@ -40,8 +42,10 @@ class AuditTests(unittest.TestCase):
         _, rows = extract_conversation(fixture(), "conversations.json")
         by = {x["node_id"]:x for x in rows}
         self.assertEqual(by["tool-call"]["recipient"], "python")
+        self.assertEqual(by["tool-call"]["event_type"], "tool_call")
         self.assertEqual(by["tool-call"]["text"], "print(1)")
         self.assertEqual(by["tool-result"]["actor_type"], "tool")
+        self.assertEqual(by["tool-result"]["event_type"], "tool_result")
         self.assertEqual(by["tool-result"]["text"], "1")
 
     def test_hidden_reasoning_not_extracted(self):

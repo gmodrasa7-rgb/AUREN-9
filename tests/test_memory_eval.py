@@ -50,6 +50,15 @@ class MemoryEvalTests(unittest.TestCase):
         self.assertEqual(scored["recall"], 1.0)
         self.assertAlmostEqual(scored["reciprocal_rank"], 0.5)
 
+    def test_duplicate_relevant_entity_ids_rejected(self):
+        row = {
+            "case_id": "dup-relevant", "category": "x", "query": "y",
+            "relevant_entity_ids": ["mem_1", "mem_1"],
+        }
+        self.dataset.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate relevant_entity_ids"):
+            load_cases(self.dataset)
+
     def test_duplicate_case_ids_rejected(self):
         row = {
             "case_id": "dup", "category": "x", "query": "y",
@@ -60,6 +69,10 @@ class MemoryEvalTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "duplicate case_id"):
             load_cases(self.dataset)
+
+    def test_duplicate_retrieval_ids_are_not_scored(self):
+        with self.assertRaisesRegex(ValueError, "duplicate entity IDs"):
+            score_case({"mem_1"}, ["mem_1", "mem_1"], 5)
 
     def test_invalid_fts_query_is_preserved_as_error_not_silent_pass(self):
         row = {

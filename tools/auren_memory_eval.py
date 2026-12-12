@@ -123,6 +123,8 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                     (case["query"], k),
                 ).fetchall()
                 retrieved = [row["entity_id"] for row in found]
+                if len(retrieved) != len(set(retrieved)):
+                    raise ValueError("retrieved contains duplicate entity IDs; refusing to score ambiguous results")
                 error = None
             except (sqlite3.OperationalError, ValueError) as exc:
                 retrieved = []

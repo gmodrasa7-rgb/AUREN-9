@@ -127,3 +127,35 @@ The trace auditor now evaluates both sides of the case contract:
 - Reports fail-if evaluation coverage separately from required-criterion recall.
 
 This remains a deterministic trace auditor, not an autonomous model runner or a measurement of ChatGPT's runtime behavior.
+
+
+## 11. Research refresh and integration with prior audit work (2026-12-12)
+
+### 11.1 Current primary-source guidance
+- OpenAI, Evaluate agent workflows: inspect traces, convert observed failures into repeatable tests, and rerun the same cases before and after prompt/tool/workflow changes. https://developers.openai.com/api/docs/guides/agent-evals
+- OpenAI, Evaluation best practices: use task-specific datasets, historical/production examples, explicit metrics, human calibration, and continuous evaluation. https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- OpenAI Evals lifecycle correction: the Evals API/dashboard and Datasets interface shut down on 2026-11-30. New evaluation work should use portable fixtures and a supported runner rather than depend on the retired dashboard. Official migration: https://developers.openai.com/api/docs/guides/evals and https://developers.openai.com/api/docs/guides/evaluation-getting-started
+- NIST AI 600-1 identifies confabulation including fabricated citations, and requires provenance, verification, uncertainty, and chain-of-custody controls for information integrity. https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf
+
+### 11.2 Benchmark validity audit
+Suh et al., ICML 2026, AgentSuite/COBA, audit four interacting benchmark components: User, Environment, Ground Truth, and Evaluation. The pipeline combines rule-based checks, taxonomy-guided model assessment, adversarial rebuttal, and human verification. Its reported F1 range 0.791–0.874 is specific to six studied benchmarks, not a universal performance guarantee. https://proceedings.mlr.press/v306/suh26a.html
+This justifies exec-020: a failed task score must not automatically be attributed to the assistant before checking whether the benchmark itself is defective.
+
+### 11.3 Existing user-specific bias audit recovered
+The Library contains INTERSECTION_ASSISTANT_USER_BIAS_AUDIT_v0.2_MECHANISMS_2026-09-15.md. Its six probes are:
+- blind source reversal;
+- founder removal;
+- ontology abandonment;
+- global kill test;
+- rapport perturbation;
+- action-capability test.
+These are now operationalized as exec-014 through exec-019. They are not new theoretical claims; they are test cases derived from the existing audit.
+
+The Library also contains PROJECT_INTERSECTION_LOGICAL_VALIDITY_REPORT_2026-09-19.docx, which explicitly states that not every UI chat transcript was sequentially inspected. Therefore retrieved summaries and audit documents must never be represented as a complete raw transcript audit.
+CONTINUITY_PROVENANCE_INCIDENT_2026-10-03.json is a Gemini incident record, not a ChatGPT incident. It informs provenance controls only and is excluded from ChatGPT incident totals.
+
+### 11.4 Case-set extension
+The case set now includes exec-014–exec-022, adding source bias, founder dependence, ontology lock-in, global falsification, rapport perturbation, action-capability, benchmark validity, repeated-run reliability, and raw-source/summary provenance conflict. These remain synthetic test cards, not verified historical incident counts.
+
+### 11.5 Execution and privacy boundary
+The current repository CI can validate case structure, deterministic trace-evaluator logic, and Python syntax. It cannot invoke the ChatGPT product runtime or prove that this assistant's behavior changed. A live model baseline requires an authorized runner, fixed model/runtime configuration, captured traces, and a cost/privacy decision. Raw exports and private relevance labels remain local; only sanitized fixtures and aggregate receipts may be published.

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Validate and score human-adjudicated assistant failure regression results (stdlib only).
+"""Validate and summarize human-adjudicated assistant failure regression results.
 
-This tool does not judge free-form assistant text. It validates case/result records
-and reports only reviewer-supplied PASS/FAIL/INDETERMINATE labels.
+This tool does not judge free-form assistant text. It validates reviewer-supplied
+PASS/FAIL/INDETERMINATE labels and reports their coverage and agreement.
 """
 from __future__ import annotations
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 VERDICTS = {"PASS", "FAIL", "INDETERMINATE"}
@@ -48,7 +48,7 @@ def validate_cases(cases):
 def summarize(cases, results):
     case_ids = validate_cases(cases)
     counts = Counter()
-    reviewers = Counter()
+    per_case = defaultdict(dict)
     seen = set()
     for i, row in enumerate(results, 1):
         missing = REQUIRED_RESULT - row.keys()
@@ -59,27 +59,38 @@ def summarize(cases, results):
             raise ValueError(f"result row {i}: unknown case id {cid}")
         if verdict not in VERDICTS:
             raise ValueError(f"result row {i}: invalid verdict {verdict}")
-        if not reviewer or not row["evidence_ref"] or not row["notes"]:
-            raise ValueError(f"result row {i}: reviewer, evidence_ref, notes required")
+        if not all(isinstance(row[k], str) and row[k].strip() for k in REQUIRED_RESULT):
+            raise ValueError(f"result row {i}: all required fields must be non-empty strings")
         key = (cid, reviewer)
         if key in seen:
             raise ValueError(f"duplicate result for case/reviewer: {key}")
         seen.add(key)
         counts[verdict] += 1
-        reviewers[cid] += 1
-    per_case = {cid: reviewers[cid] for cid in sorted(case_ids)}
+        per_case[cid][reviewer] = verdict
+
+    reviewed_cases = sum(bool(per_case[cid]) for cid in case_ids)
+    double_reviewed = sum(len(per_case[cid]) >= 2 for cid in case_ids)
+    pair_matches = pair_total = 0
+    for reviewers in per_case.values():
+        labels = list(reviewers.values())
+        for i in range(len(labels)):
+            for j in range(i + 1, len(labels)):
+                pair_total += 1
+                pair_matches += labels[i] == labels[j]
+
+    decided = counts["PASS"] + counts["FAIL"]
     return {
-        "case_count": len(cases),
+        "case_set_size": len(cases),
+        "reviewed_case_count": reviewed_cases,
         "review_count": sum(counts.values()),
         "verdict_counts": {k: counts[k] for k in sorted(VERDICTS)},
-        "adjudication_coverage": sum(1 for n in per_case.values() if n >= 2),
-        "cases_with_two_or_more_reviewers": len(case_ids),
-        "reviewers_per_case": per_case,
-        "pass_rate_among_decided": (
-            counts["PASS"] / (counts["PASS"] + counts["FAIL"])
-            if counts["PASS"] + counts["FAIL"] else None
-        ),
-        "warning": "Human-supplied labels only; this is not an automated semantic evaluation of assistant responses."
+        "cases_with_two_or_more_reviewers": double_reviewed,
+        "two_reviewer_coverage": double_reviewed / len(cases),
+        "inter_reviewer_pairwise_agreement": pair_matches / pair_total if pair_total else None,
+        "inter_reviewer_pair_count": pair_total,
+        "reviewer_pass_rate_among_decided": counts["PASS"] / decided if decided else None,
+        "reviewers_per_case": {cid: len(per_case[cid]) for cid in sorted(case_ids)},
+        "warning": "Human-supplied labels only; this is not an automated semantic evaluation of assistant responses. Pairwise agreement is not chance-corrected."
     }
 
 def main():

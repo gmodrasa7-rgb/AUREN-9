@@ -11,6 +11,13 @@ HIDDEN_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_e
 HIDDEN_CHANNELS = {"analysis", "justify", "confidence", "delegate_summary", "juicepred"}
 COMMON_ROLES = {"user", "assistant", "system", "developer", "tool"}
 
+# Conservative limits for untrusted exports; override only through reviewed code changes.
+MAX_SOURCE_ARCHIVE_BYTES = 256 * 1024 * 1024
+MAX_JSON_ENTRY_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_JSON_BYTES = 256 * 1024 * 1024
+MAX_JSON_ENTRIES = 500
+MAX_COMPRESSION_RATIO = 200
+
 def digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
@@ -276,27 +283,70 @@ def parse_json_document(raw, label):
 def parse_json(raw, label):
     return parse_json_document(raw, label)[1]
 
+def _read_limited(stream, limit, label):
+    raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"{label}: exceeds maximum allowed size ({limit} bytes)")
+    return raw
+
+
 def source_files(path):
     path = Path(path)
     if path.is_dir():
         files = sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".json"
                        and p.name.lower().startswith("conversation"))
         if not files: raise ValueError("No conversations*.json files in directory")
-        return [(p.name, p.read_bytes()) for p in files], "directory"
+        if len(files) > MAX_JSON_ENTRIES:
+            raise ValueError(f"Too many conversation JSON files (limit {MAX_JSON_ENTRIES})")
+        total = 0
+        result = []
+        for item in files:
+            if item.stat().st_size > MAX_JSON_ENTRY_BYTES:
+                raise ValueError(f"{item.name}: exceeds maximum allowed size ({MAX_JSON_ENTRY_BYTES} bytes)")
+            total += item.stat().st_size
+            if total > MAX_TOTAL_JSON_BYTES:
+                raise ValueError(f"Total JSON input exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
+            with item.open("rb") as stream:
+                result.append((item.name, _read_limited(stream, MAX_JSON_ENTRY_BYTES, item.name)))
+        return result, "directory"
+    if path.stat().st_size > MAX_SOURCE_ARCHIVE_BYTES:
+        raise ValueError(f"Source archive exceeds maximum allowed size ({MAX_SOURCE_ARCHIVE_BYTES} bytes)")
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            names = sorted(n for n in z.namelist() if not n.endswith("/")
-                           and Path(n).name.lower().startswith("conversation") and n.lower().endswith(".json"))
-            if not names: raise ValueError("ZIP contains no conversations*.json files")
-            return [(n, z.read(n)) for n in names], "zip"
-    return [(path.name, path.read_bytes())], "json"
+            infos = sorted((info for info in z.infolist()
+                            if not info.is_dir() and Path(info.filename).name.lower().startswith("conversation")
+                            and info.filename.lower().endswith(".json")), key=lambda x: x.filename)
+            if not infos: raise ValueError("ZIP contains no conversations*.json files")
+            if len(infos) > MAX_JSON_ENTRIES:
+                raise ValueError(f"Too many conversation JSON entries (limit {MAX_JSON_ENTRIES})")
+            total = 0
+            for info in infos:
+                if info.flag_bits & 0x1:
+                    raise ValueError(f"{info.filename}: encrypted ZIP entries are not supported")
+                if info.file_size > MAX_JSON_ENTRY_BYTES:
+                    raise ValueError(f"{info.filename}: exceeds maximum allowed size ({MAX_JSON_ENTRY_BYTES} bytes)")
+                total += info.file_size
+                if total > MAX_TOTAL_JSON_BYTES:
+                    raise ValueError(f"Total uncompressed JSON exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
+                ratio = info.file_size / max(info.compress_size, 1)
+                if info.file_size > 1024 * 1024 and ratio > MAX_COMPRESSION_RATIO:
+                    raise ValueError(f"{info.filename}: suspicious compression ratio ({ratio:.1f}:1)")
+            result = []
+            for info in infos:
+                with z.open(info, "r") as stream:
+                    result.append((info.filename, _read_limited(stream, MAX_JSON_ENTRY_BYTES, info.filename)))
+            return result, "zip"
+    if path.stat().st_size > MAX_JSON_ENTRY_BYTES:
+        raise ValueError(f"{path.name}: exceeds maximum allowed size ({MAX_JSON_ENTRY_BYTES} bytes)")
+    with path.open("rb") as stream:
+        return [(path.name, _read_limited(stream, MAX_JSON_ENTRY_BYTES, path.name))], "json"
 
 def build_audit(input_path, output_dir):
     src, kind = Path(input_path), None
     files, kind = source_files(src)
     out = Path(output_dir); out.mkdir(parents=True, exist_ok=True)
     inv = {"format_version": "1.0", "source_name": src.name, "source_kind": kind,
-           "source_sha256": digest(src.read_bytes()) if src.is_file() else None,
+           "source_sha256": (lambda: hashlib.sha256(src.open("rb").read()).hexdigest())() if src.is_file() else None,
            "source_files": [], "conversation_count": 0, "node_count": 0,
            "message_count": 0, "user_message_count": 0, "user_visible_message_count": 0,
            "assistant_visible_output_count": 0, "tool_event_count": 0,

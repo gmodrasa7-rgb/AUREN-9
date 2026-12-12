@@ -316,7 +316,11 @@ def source_files(path):
             if total > MAX_TOTAL_JSON_BYTES:
                 raise ValueError(f"Total JSON input exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
             with item.open("rb") as stream:
-                result.append((item.name, _read_limited(stream, MAX_JSON_ENTRY_BYTES, item.name)))
+                raw = _read_limited(stream, MAX_JSON_ENTRY_BYTES, item.name)
+            actual_total = sum(len(existing) for _, existing in result) + len(raw)
+            if actual_total > MAX_TOTAL_JSON_BYTES:
+                raise ValueError(f"Actual directory JSON exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
+            result.append((item.name, raw))
         return result, "directory"
     if path.stat().st_size > MAX_SOURCE_ARCHIVE_BYTES:
         raise ValueError(f"Source archive exceeds maximum allowed size ({MAX_SOURCE_ARCHIVE_BYTES} bytes)")

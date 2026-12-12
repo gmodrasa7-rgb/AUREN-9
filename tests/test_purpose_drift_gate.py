@@ -166,13 +166,13 @@ class PurposeDriftGateTests(unittest.TestCase):
     def test_q4_pass_rejects_no_improvement(self):
         record = valid_record()
         record["questions"]["4"]["measurement"]["post_change_value"] = 0.4
-        with self.assertRaisesRegex(ValueError, "must improve against baseline"):
+        with self.assertRaisesRegex(ValueError, "improve against baseline"):
             evaluate_record(record)
 
     def test_q4_pass_rejects_worsening_metric(self):
         record = valid_record()
         record["questions"]["4"]["measurement"]["post_change_value"] = 0.5
-        with self.assertRaisesRegex(ValueError, "must improve against baseline"):
+        with self.assertRaisesRegex(ValueError, "improve against baseline"):
             evaluate_record(record)
     def test_q4_pass_without_denominator_is_rejected(self):
         record = valid_record()

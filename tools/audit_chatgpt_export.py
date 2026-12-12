@@ -53,14 +53,14 @@ def make_record(cid, nid, parent, children, message):
     content = message.get("content") if isinstance(message.get("content"), dict) else {}
     kind = str(content.get("content_type") or "unknown")
     hidden = bool(meta.get("is_visually_hidden_from_conversation", False))
+    channel = message.get("channel") or meta.get("message_type")
+    channel_key = str(channel).strip().lower() if channel is not None else ""
     visible = role == "user" or (role == "assistant" and not hidden
                                   and recipient in (None, "", "all") and kind not in HIDDEN_TYPES
                                   and channel_key not in HIDDEN_CHANNELS)
     text_allowed = (not hidden and kind not in HIDDEN_TYPES and role not in {"system", "developer"}
                     and (visible or role == "tool" or (role not in COMMON_ROLES and role != "unknown")
                          or (role == "assistant" and recipient not in (None, "", "all"))))
-    channel = message.get("channel") or meta.get("message_type")
-    channel_key = str(channel).strip().lower() if channel is not None else ""
     created = message.get("create_time", message.get("created_at"))
     actor = "tool" if role == "tool" or (role not in COMMON_ROLES and role != "unknown") else role
     event_type = ("tool_call" if role == "assistant" and recipient not in (None, "", "all")

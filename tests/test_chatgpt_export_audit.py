@@ -126,7 +126,7 @@ class AuditTests(unittest.TestCase):
     def test_analysis_channel_is_not_user_visible(self):
         conv = {"conversation_id":"hidden-analysis","current_node":"a","mapping":{
           "a":{"parent":None,"children":[],"message":{"id":"a","author":{"role":"assistant"},
-            "channel":"analysis","recipient":"all","content":{"content_type":"text","parts":["private reasoning"]}}},
+            "metadata":{"message_type":"analysis"},"recipient":"all","content":{"content_type":"text","parts":["private reasoning"]}}},
           "b":{"parent":"a","children":[],"message":{"id":"b","author":{"role":"assistant"},
             "channel":"final","recipient":"all","content":{"content_type":"text","parts":["public answer"]}}}}}
         summary, rows = extract_conversation(conv, "conversations.json")

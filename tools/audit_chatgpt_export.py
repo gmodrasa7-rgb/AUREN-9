@@ -193,20 +193,26 @@ def extract_conversation(conv, source_file):
                                        children, node.get("message")))
         current_node = conv.get("current_node")
         active, current_node_status = active_path(mapping, current_node)
+        visit_state = {}
         for start in mapping:
-            seen_order, seen, cursor, cycle_found = [], set(), start, False
-            while cursor in mapping:
-                if cursor in seen:
-                    cycle_found = True
-                    break
-                seen.add(cursor); seen_order.append(cursor)
+            if visit_state.get(start, 0) == 2:
+                continue
+            path, path_index, cursor = [], {}, start
+            while cursor in mapping and visit_state.get(cursor, 0) == 0:
+                visit_state[cursor] = 1
+                path_index[cursor] = len(path)
+                path.append(cursor)
                 node = mapping[cursor]
                 parent = node.get("parent") if isinstance(node, dict) else None
-                if not isinstance(parent, str): break
+                if not isinstance(parent, str):
+                    cursor = None
+                    break
                 cursor = parent
-            if cycle_found:
-                cycle = sorted(seen_order[seen_order.index(cursor):])
-                if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
+            if cursor in path_index:
+                cycle = sorted(path[path_index[cursor]:])
+                cycles.append({"node_ids": cycle})
+            for node_id in path:
+                visit_state[node_id] = 2
         integrity = graph_integrity(mapping)
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
                  "active_path_status": current_node_status,

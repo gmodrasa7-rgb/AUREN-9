@@ -14,7 +14,7 @@ class ExecutionTaskTests(unittest.TestCase):
   return json.loads(p.stdout)
  def create(self):
   return self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
- def purpose_record(self,task,overrides=None):
+ def purpose_record(self,task,target,evidence,overrides=None):
   questions={
    "1":{"status":"PASS","note":"task advances stated objective","evidence_refs":["objective-source"],"contribution":{"top_level_objective":"sustain useful research","causal_path":"prevent ungrounded task expansion","expected_outcome":"task remains tied to user outcome"}},
    "2":{"status":"PASS","note":"prior work recovered","evidence_refs":["prior-work"],"recovery":{"recovered_refs":["canonical-record","failure-log"],"reconciliation_note":"existing work reused"}},
@@ -24,12 +24,13 @@ class ExecutionTaskTests(unittest.TestCase):
    "6":{"status":"PASS","note":"simple alternatives considered","evidence_refs":["alternatives"],"alternatives_considered":["manual checklist","local gate"],"selected_reason":"smallest executable control"}
   }
   if overrides: questions.update(overrides)
-  return {"task_id":task,"improvement_claim":False,"questions":questions}
+  binding=self.run_cli('purpose-binding','--task',task,'--to-state',target,'--evidence-json',json.dumps(evidence))
+  return {"task_id":task,"scope_digest":binding["scope_digest"],"improvement_claim":False,"questions":questions}
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
   if evidence is not None:
    if state in {'INVESTIGATED','DESIGNED','IMPLEMENTED','COMMITTED','PERSISTED'} and 'purpose_gate' not in evidence:
-    evidence=dict(evidence); evidence['purpose_gate']=self.purpose_record(task)
+    evidence=dict(evidence); evidence["purpose_gate"]=self.purpose_record(task,state,evidence)
    args += ['--evidence-json',json.dumps(evidence)]
   return self.run_cli(*args)
  def test_idempotent_create_returns_same_task_and_conflict_rejects_changed_payload(self):
@@ -65,11 +66,11 @@ class ExecutionTaskTests(unittest.TestCase):
  def test_investigation_rejects_q1_open_and_q6_fail(self):
   t=self.create()
   q1={"1":{"status":"OPEN","note":"purpose unclear","evidence_gap":"no causal link"}}
-  e={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t,q1)}
+  e={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t,"INVESTIGATED",e,q1)}
   self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e),ok=False)
   t2=self.create()
   q6={"6":{"status":"FAIL","note":"simpler option is superior","corrective_action":"switch to simpler option"}}
-  e2={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t2,q6)}
+  e2={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t2,"INVESTIGATED",e2,q6)}
   self.run_cli('transition','--task',t2,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e2),ok=False)
  def test_investigation_preserves_open_unknowns_and_measurement_limit(self):
   t=self.create()

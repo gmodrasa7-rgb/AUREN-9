@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Offline, branch-complete inventory of observable ChatGPT export records."""
+from __future__ import annotations
+import argparse, hashlib, json, zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+TEXT_TYPES = {"text", "multimodal_text", "code", "execution_output", "tether_browsing_display"}
+HIDDEN_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context"}
+COMMON_ROLES = {"user", "assistant", "system", "developer", "tool"}
+
+def digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+def canonical_hash(value: Any) -> str:
+    return digest(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode())
+
+def iso_time(value: Any):
+    if not isinstance(value, (int, float)): return None
+    try: return datetime.fromtimestamp(value, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError): return None
+
+def content_text(content, kind):
+    if not isinstance(content, dict) or kind not in TEXT_TYPES: return ""
+    parts = content.get("parts")
+    if isinstance(parts, list):
+        return "\n".join(x if isinstance(x, str) else x.get("text", "")
+                         for x in parts if isinstance(x, str) or isinstance(x, dict) and isinstance(x.get("text"), str))
+    for key in ("text", "summary", "result"):
+        if isinstance(content.get(key), str): return content[key]
+    return ""
+
+def attachments(message):
+    meta = message.get("metadata") if isinstance(message.get("metadata"), dict) else {}
+    raw = message.get("attachments", meta.get("attachments", []))
+    if not isinstance(raw, list): return []
+    return [{"id": x.get("id"), "name": x.get("name"), "size": x.get("size"),
+             "mime_type": x.get("mime_type"), "source": x.get("source"),
+             "metadata_sha256": canonical_hash(x)}
+            for x in raw if isinstance(x, dict)]
+
+def make_record(cid, nid, parent, children, message):
+    base = {"conversation_id": cid, "node_id": nid, "parent_node_id": parent,
+            "child_node_ids": children, "has_message": isinstance(message, dict)}
+    if not isinstance(message, dict):
+        return {**base, "message_sha256": None, "content_sha256": None}
+    author = message.get("author") if isinstance(message.get("author"), dict) else {}
+    meta = message.get("metadata") if isinstance(message.get("metadata"), dict) else {}
+    role, name = str(author.get("role") or "unknown"), author.get("name")
+    recipient = message.get("recipient")
+    content = message.get("content") if isinstance(message.get("content"), dict) else {}
+    kind = str(content.get("content_type") or "unknown")
+    hidden = bool(meta.get("is_visually_hidden_from_conversation", False))
+    visible = role == "user" or (role == "assistant" and not hidden
+                                  and recipient in (None, "", "all") and kind not in HIDDEN_TYPES)
+    text_allowed = not hidden and kind not in HIDDEN_TYPES and role not in {"system", "developer"} and (
+        visible or role == "tool" or (role not in COMMON_ROLES and role != "unknown")
+        or (role == "assistant" and recipient not in (None, "", "all")))
+    channel = message.get("channel", meta.get("message_type"))
+    created = message.get("create_time", message.get("created_at"))
+    actor = "tool" if role == "tool" or (role not in COMMON_ROLES and role != "unknown") else role
+    return {**base, "role": role, "actor_type": actor, "author_name": name,
+            "recipient": recipient, "channel": channel, "timestamp": iso_time(created),
+            "content_type": kind, "is_visually_hidden": hidden, "user_visible": visible,
+            "text": content_text(content, kind) if text_allowed else "",
+            "message_sha256": canonical_hash(message), "content_sha256": canonical_hash(content),
+            "attachments": attachments(message), "turn_exchange_id": meta.get("turn_exchange_id"),
+            "model_slug": meta.get("model_slug") or message.get("model")}
+
+def active_path(mapping, current):
+    if not isinstance(current, str) or current not in mapping: return []
+    path, seen, node_id = [], set(), current
+    while node_id and node_id in mapping and node_id not in seen:
+        seen.add(node_id); path.append(node_id)
+        node = mapping[node_id]
+        node_id = node.get("parent") if isinstance(node, dict) else None
+    return list(reversed(path))
+
+def extract_conversation(conv, source_file):
+    cid = str(conv.get("conversation_id") or conv.get("id") or "").strip()
+    if not cid: raise ValueError("Conversation missing conversation_id/id")
+    mapping = conv.get("mapping")
+    records, active = [], []
+    if isinstance(mapping, dict):
+        derived = {str(k): [] for k in mapping}
+        orphan, cycles = [], []
+        for nid, raw in mapping.items():
+            node = raw if isinstance(raw, dict) else {}
+            parent = node.get("parent")
+            if isinstance(parent, str):
+                if parent in derived: derived[parent].append(str(nid))
+                else: orphan.append({"node_id": str(nid), "parent_node_id": parent})
+        for nid, raw in mapping.items():
+            node = raw if isinstance(raw, dict) else {}
+            explicit = node.get("children")
+            children = [str(x) for x in explicit] if isinstance(explicit, list) else derived[str(nid)]
+            records.append(make_record(cid, str(nid), node.get("parent") if isinstance(node.get("parent"), str) else None,
+                                       children, node.get("message")))
+        active = active_path(mapping, conv.get("current_node"))
+        for start in mapping:
+            seen, cursor = set(), start
+            while cursor in mapping and cursor not in seen:
+                seen.add(cursor)
+                node = mapping[cursor]
+                parent = node.get("parent") if isinstance(node, dict) else None
+                if not isinstance(parent, str): break
+                cursor = parent
+            if cursor in seen:
+                cycle = sorted(seen)
+                if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
+        graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
+                 "branch_points": sum(len(v) > 1 for v in derived.values()),
+                 "orphan_parent_refs": orphan, "parent_cycles": cycles}
+    else:
+        messages = conv.get("messages")
+        if isinstance(messages, list):
+            previous = None
+            for i, msg in enumerate(messages):
+                msg = msg if isinstance(msg, dict) else {}
+                nid = str(msg.get("id") or f"message-index-{i}")
+                records.append(make_record(cid, nid, previous, [], msg)); previous = nid
+            active = [r["node_id"] for r in records]
+            graph = {"mapping_nodes": 0, "flat_messages": len(records),
+                     "active_path_nodes": len(active), "branch_points": 0,
+                     "orphan_parent_refs": [], "parent_cycles": []}
+        else: raise ValueError("No mapping graph or flat messages found")
+    for r in records:
+        r["source_file"] = source_file
+        r["active_path_member"] = r["node_id"] in active
+        r["is_alternative_branch"] = bool(active) and not r["active_path_member"]
+    summary = {"conversation_id": cid, "title": str(conv.get("title") or "(untitled)"),
+               "created_at": iso_time(conv.get("create_time")), "updated_at": iso_time(conv.get("update_time")),
+               "source_file": source_file, "graph": graph, "node_count": len(records),
+               "message_count": sum(r["has_message"] for r in records),
+               "user_visible_output_count": sum(r.get("user_visible", False) for r in records),
+               "tool_event_count": sum(r.get("actor_type") == "tool" for r in records)}
+    return summary, records
+
+def parse_json(raw, label):
+    try: data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc: raise ValueError(f"{label}: invalid JSON: {exc}") from exc
+    if isinstance(data, list): return data
+    if isinstance(data, dict):
+        for key in ("conversations", "items"):
+            if isinstance(data.get(key), list): return data[key]
+        if isinstance(data.get("mapping"), dict) or isinstance(data.get("messages"), list): return [data]
+    raise ValueError(f"{label}: expected conversation list/object")
+
+def source_files(path):
+    path = Path(path)
+    if path.is_dir():
+        files = sorted(p for p in path.iterdir() if p.is_file() and p.suffix.lower() == ".json"
+                       and p.name.lower().startswith("conversation"))
+        if not files: raise ValueError("No conversations*.json files in directory")
+        return [(p.name, p.read_bytes()) for p in files], "directory"
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            names = sorted(n for n in z.namelist() if not n.endswith("/")
+                           and Path(n).name.lower().startswith("conversation") and n.lower().endswith(".json"))
+            if not names: raise ValueError("ZIP contains no conversations*.json files")
+            return [(n, z.read(n)) for n in names], "zip"
+    return [(path.name, path.read_bytes())], "json"
+
+def build_audit(input_path, output_dir):
+    src, kind = Path(input_path), None
+    files, kind = source_files(src)
+    out = Path(output_dir); out.mkdir(parents=True, exist_ok=True)
+    inv = {"format_version": "1.0", "source_name": src.name, "source_kind": kind,
+           "source_sha256": digest(src.read_bytes()) if src.is_file() else None,
+           "source_files": [], "conversation_count": 0, "node_count": 0,
+           "message_count": 0, "user_visible_output_count": 0, "tool_event_count": 0,
+           "conversations": [], "errors": [],
+           "privacy": "LOCAL_PRIVATE_OUTPUT; offline; no raw source payload copied"}
+    seen_ids = set()
+    with (out / "events.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
+        for filename, raw in files:
+            inv["source_files"].append({"name": filename, "sha256": digest(raw), "bytes": len(raw)})
+            try: conversations = parse_json(raw, filename)
+            except ValueError as exc:
+                inv["errors"].append({"source_file": filename, "error": str(exc)}); continue
+            for index, conv in enumerate(conversations):
+                if not isinstance(conv, dict):
+                    inv["errors"].append({"source_file": filename, "index": index, "error": "not an object"}); continue
+                try: summary, records = extract_conversation(conv, filename)
+                except Exception as exc:
+                    inv["errors"].append({"source_file": filename, "index": index, "error": str(exc)}); continue
+                if summary["conversation_id"] in seen_ids:
+                    inv["errors"].append({"source_file": filename, "conversation_id": summary["conversation_id"],
+                                          "error": "duplicate conversation_id"})
+                seen_ids.add(summary["conversation_id"])
+                inv["conversation_count"] += 1
+                for key in ("node_count", "message_count", "user_visible_output_count", "tool_event_count"):
+                    inv[key] += summary[key]
+                inv["conversations"].append(summary)
+                for record in records: stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+    (out / "inventory.json").write_text(json.dumps(inv, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                                        encoding="utf-8")
+    return inv
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--input", required=True, type=Path, help="Export ZIP, conversations JSON, or directory")
+    p.add_argument("--output-dir", required=True, type=Path, help="Private local output directory")
+    args = p.parse_args()
+    inv = build_audit(args.input, args.output_dir)
+    print(json.dumps({"status": "AUDIT_INVENTORY_CREATED", **{k: inv[k] for k in
+        ("conversation_count", "node_count", "message_count", "user_visible_output_count",
+         "tool_event_count", "source_sha256")}, "errors": len(inv["errors"]),
+        "output_dir": str(args.output_dir)}, ensure_ascii=False, indent=2))
+    if inv["errors"]: raise SystemExit(2)
+
+if __name__ == "__main__": main()

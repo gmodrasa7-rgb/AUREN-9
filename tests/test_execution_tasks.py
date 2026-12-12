@@ -28,7 +28,7 @@ class ExecutionTaskTests(unittest.TestCase):
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
   if evidence is not None:
-   if state == 'INVESTIGATED' and 'purpose_gate' not in evidence:
+   if state in {'INVESTIGATED','DESIGNED','IMPLEMENTED','COMMITTED','PERSISTED'} and 'purpose_gate' not in evidence:
     evidence=dict(evidence); evidence['purpose_gate']=self.purpose_record(task)
    args += ['--evidence-json',json.dumps(evidence)]
   return self.run_cli(*args)
@@ -47,6 +47,17 @@ class ExecutionTaskTests(unittest.TestCase):
   self.advance(t,'PERSISTED',{'expected_sha256':'b'*64,'observed_sha256':'b'*64,'readback_reference':'GitHub read-back'})
   result=self.run_cli('show','--task',t)
   self.assertEqual(result['state'],'PERSISTED'); self.assertEqual(len(result['events']),8); self.assertEqual(len(result['receipts']),7)
+ def test_scope_change_and_task_close_require_fresh_purpose_gate(self):
+  t=self.create()
+  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps({'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'}),ok=False)
+  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'})
+  self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/x.py'],'change_summary':'change'})
+  self.advance(t,'TESTED',{'command':'unit tests','exit_code':0,'environment':'Python','output_sha256':'a'*64,'output_reference':'CI'})
+  self.advance(t,'VERIFIED',{'verifier_id':'auditor-2','verifier_role':'independent reviewer','verification_method':'fresh checkout','evidence_refs':['read-back'],'acceptance_results':[{'criterion':'must persist','result':'PASS','evidence_ref':'sha'}]})
+  self.advance(t,'COMMITTED',{'commit_sha':'a'*40,'commit_url':'https://github.com/example/repo/commit/'+'a'*40})
+  self.run_cli('transition','--task',t,'--to-state','PERSISTED','--evidence-json',json.dumps({'expected_sha256':'b'*64,'observed_sha256':'b'*64,'readback_reference':'GitHub read-back'}),ok=False)
+  self.advance(t,'PERSISTED',{'expected_sha256':'b'*64,'observed_sha256':'b'*64,'readback_reference':'GitHub read-back'})
  def test_investigation_requires_purpose_gate(self):
   t=self.create()
   evidence={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True}

@@ -1,30 +1,80 @@
 #!/usr/bin/env python3
 """Fail-closed purpose-drift gate for major AUREN tasks.
 
-This validates the completeness and decision consequences of a human-authored
-six-question record. It does not judge whether cited evidence is truthful.
+Validates a human-authored six-question record and its decision consequences.
+It does not authenticate evidence or judge semantic truth.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
 
 QUESTION_IDS = ("1", "2", "3", "4", "5", "6")
 STATUSES = {"PASS", "OPEN", "FAIL"}
+STAGES = {"research", "design", "execution", "external_readback", "independent_verification"}
+STAGE_STATES = {"NOT_STARTED", "IN_PROGRESS", "DONE", "BLOCKED", "NOT_APPLICABLE"}
 
 
-def _nonempty_string(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+def _nonempty(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return math.isfinite(value)
+    return False
+
+
+def _require_text(mapping: dict[str, Any], key: str, label: str) -> None:
+    if not isinstance(mapping.get(key), str) or not mapping[key].strip():
+        raise ValueError(f"{label}: {key} must be a non-empty string")
+
+
+def _validate_pass_evidence(qid: str, item: dict[str, Any]) -> None:
+    if qid == "1":
+        value = item.get("contribution")
+        if not isinstance(value, dict):
+            raise ValueError("question 1: PASS requires contribution")
+        for key in ("top_level_objective", "causal_path", "expected_outcome"):
+            _require_text(value, key, "question 1 contribution")
+    elif qid == "2":
+        value = item.get("recovery")
+        if not isinstance(value, dict):
+            raise ValueError("question 2: PASS requires recovery")
+        refs = value.get("recovered_refs")
+        if not isinstance(refs, list) or not refs or any(not _nonempty(ref) for ref in refs):
+            raise ValueError("question 2: recovery.recovered_refs must be a non-empty list")
+        _require_text(value, "reconciliation_note", "question 2 recovery")
+    elif qid == "3":
+        value = item.get("stage_states")
+        if not isinstance(value, dict) or set(value) != STAGES:
+            raise ValueError("question 3: PASS requires all five distinct stage_states")
+        if any(state not in STAGE_STATES for state in value.values()):
+            raise ValueError("question 3: invalid stage state")
+    elif qid == "4":
+        value = item.get("measurement")
+        if not isinstance(value, dict):
+            raise ValueError("question 4: PASS requires measurement")
+        for key in ("baseline", "metric", "post_change", "environment"):
+            if not _nonempty(value.get(key)):
+                raise ValueError(f"question 4: measurement.{key} is required")
+        denominator = value.get("denominator")
+        if not isinstance(denominator, int) or isinstance(denominator, bool) or denominator < 1:
+            raise ValueError("question 4: measurement.denominator must be a positive integer")
+    elif qid == "6":
+        alternatives = item.get("alternatives_considered")
+        if not isinstance(alternatives, list) or not alternatives or any(not _nonempty(v) for v in alternatives):
+            raise ValueError("question 6: PASS requires alternatives_considered")
+        _require_text(item, "selected_reason", "question 6")
 
 
 def evaluate_record(record: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(record, dict):
         raise ValueError("record must be an object")
     task_id = record.get("task_id")
-    if not _nonempty_string(task_id):
+    if not isinstance(task_id, str) or not task_id.strip():
         raise ValueError("task_id must be a non-empty string")
     questions = record.get("questions")
     if not isinstance(questions, dict):
@@ -42,24 +92,32 @@ def evaluate_record(record: dict[str, Any]) -> dict[str, Any]:
         status = item.get("status")
         if status not in STATUSES:
             raise ValueError(f"question {qid}: status must be PASS, OPEN, or FAIL")
-        note = item.get("note")
-        if not _nonempty_string(note):
-            raise ValueError(f"question {qid}: note must explain the judgment")
+        _require_text(item, "note", f"question {qid}")
         refs = item.get("evidence_refs", [])
-        if not isinstance(refs, list) or any(not _nonempty_string(ref) for ref in refs):
+        if not isinstance(refs, list) or any(not isinstance(ref, str) or not ref.strip() for ref in refs):
             raise ValueError(f"question {qid}: evidence_refs must be a list of non-empty strings")
-        if status == "PASS" and not refs:
-            raise ValueError(f"question {qid}: PASS requires at least one evidence_ref")
-        if status == "OPEN" and not _nonempty_string(item.get("evidence_gap")):
-            raise ValueError(f"question {qid}: OPEN requires evidence_gap")
-        if status == "FAIL" and not _nonempty_string(item.get("corrective_action")):
-            raise ValueError(f"question {qid}: FAIL requires corrective_action")
+        if status == "PASS":
+            if not refs:
+                raise ValueError(f"question {qid}: PASS requires at least one evidence_ref")
+            _validate_pass_evidence(qid, item)
+        elif status == "OPEN":
+            _require_text(item, "evidence_gap", f"question {qid}")
+        else:
+            _require_text(item, "corrective_action", f"question {qid}")
         normalized[qid] = {
             "status": status,
-            "note": note.strip(),
+            "note": item["note"].strip(),
             "evidence_refs": refs,
             **({"evidence_gap": item["evidence_gap"].strip()} if status == "OPEN" else {}),
             **({"corrective_action": item["corrective_action"].strip()} if status == "FAIL" else {}),
+            **({"contribution": item["contribution"]} if qid == "1" and status == "PASS" else {}),
+            **({"recovery": item["recovery"]} if qid == "2" and status == "PASS" else {}),
+            **({"stage_states": item["stage_states"]} if qid == "3" and status == "PASS" else {}),
+            **({"measurement": item["measurement"]} if qid == "4" and status == "PASS" else {}),
+            **({
+                "alternatives_considered": item["alternatives_considered"],
+                "selected_reason": item["selected_reason"],
+            } if qid == "6" and status == "PASS" else {}),
         }
 
     statuses = {qid: normalized[qid]["status"] for qid in QUESTION_IDS}
@@ -68,10 +126,10 @@ def evaluate_record(record: dict[str, Any]) -> dict[str, Any]:
         blockers.append("Q1_Q3_FAIL_SCOPE_EXPANSION_BLOCKED")
     if statuses["5"] == "FAIL":
         blockers.append("Q5_UNKNOWN_OR_FAILURE_IMPROPERLY_CLOSED")
-    if statuses["6"] == "FAIL":
-        decision = "REDIRECT_TO_SIMPLER_OR_MORE_EFFECTIVE_ALTERNATIVE"
-    elif blockers:
+    if blockers:
         decision = "BLOCK_AND_CORRECT"
+    elif statuses["6"] == "FAIL":
+        decision = "REDIRECT_TO_SIMPLER_OR_MORE_EFFECTIVE_ALTERNATIVE"
     elif any(statuses[qid] == "OPEN" for qid in ("1", "2", "3", "6")):
         decision = "PAUSE_PENDING_REQUIRED_EVIDENCE"
     elif statuses["4"] == "FAIL":

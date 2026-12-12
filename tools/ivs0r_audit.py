@@ -111,6 +111,9 @@ def audit_task(db_path: str, task_id: str) -> dict:
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
     try:
+        # Treat the source file as untrusted input and enforce read-only audit access.
+        con.execute("PRAGMA trusted_schema=OFF")
+        con.execute("PRAGMA query_only=ON")
         trigger_rows = con.execute(
             "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
         ).fetchall()
@@ -142,6 +145,8 @@ def audit_task(db_path: str, task_id: str) -> dict:
         # Exercise triggers on an in-memory snapshot; never write probes to the user's database.
         probe_con = sqlite3.connect(":memory:")
         try:
+            probe_con.execute("PRAGMA foreign_keys=ON")
+            probe_con.execute("PRAGMA trusted_schema=OFF")
             con.backup(probe_con)
             probe_con.row_factory = sqlite3.Row
             probe_event_id = "ivs0r_probe_" + task_id

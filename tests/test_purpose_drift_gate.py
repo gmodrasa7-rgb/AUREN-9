@@ -36,10 +36,13 @@ def valid_record():
             "status": "PASS", "note": "measured against a fixed baseline",
             "evidence_refs": ["measurement-receipt"],
             "measurement": {
-                "baseline": "12 failures / 30 tasks",
                 "metric": "failure rate",
+                "unit": "failures per task",
+                "baseline_value": 0.4,
                 "denominator": 30,
-                "post_change": "6 failures / 30 tasks",
+                "post_change_value": 0.2,
+                "post_change_denominator": 30,
+                "direction": "LOWER_IS_BETTER",
                 "environment": "fixed test harness v1",
             },
         },
@@ -160,6 +163,17 @@ class PurposeDriftGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PASS requires"):
             evaluate_record(record)
 
+    def test_q4_pass_rejects_no_improvement(self):
+        record = valid_record()
+        record["questions"]["4"]["measurement"]["post_change_value"] = 0.4
+        with self.assertRaisesRegex(ValueError, "must improve against baseline"):
+            evaluate_record(record)
+
+    def test_q4_pass_rejects_worsening_metric(self):
+        record = valid_record()
+        record["questions"]["4"]["measurement"]["post_change_value"] = 0.5
+        with self.assertRaisesRegex(ValueError, "must improve against baseline"):
+            evaluate_record(record)
     def test_q4_pass_without_denominator_is_rejected(self):
         record = valid_record()
         del record["questions"]["4"]["measurement"]["denominator"]

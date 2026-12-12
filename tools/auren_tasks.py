@@ -215,7 +215,7 @@ def show_task(a):
     return result
 
 def next_task(a):
-    """Return the next evidence-gated action; never treat a proposal as completed work."""
+    """Return the next evidence-gated action for pending work."""
     next_steps = {
         "PROPOSED": ("INVESTIGATED", "inspect prior work and primary sources", "INVESTIGATION"),
         "INVESTIGATED": ("DESIGNED", "freeze acceptance criteria, competing hypothesis, and falsification test", "DESIGN"),
@@ -231,8 +231,10 @@ def next_task(a):
         if a.task:
             rows = con.execute("SELECT * FROM execution_tasks WHERE task_id=?", (a.task,)).fetchall()
         else:
-            rows = con.execute("SELECT * FROM execution_tasks WHERE state NOT IN ('PERSISTED','FAILED','CANCELLED') ORDER BY updated_at, created_at").fetchall()
-        result = []
+            rows = con.execute(
+                "SELECT * FROM execution_tasks WHERE state NOT IN ('PERSISTED','FAILED','CANCELLED') ORDER BY updated_at, created_at"
+            ).fetchall()
+        tasks = []
         for row in rows:
             item = dict(row)
             item["acceptance"] = json.loads(item.pop("acceptance_json"))
@@ -242,18 +244,15 @@ def next_task(a):
             else:
                 target, action, stage = next_steps[state]
                 item.update(next_state=target, next_action=action, required_receipt_stage=stage)
-                if state == "BLOCKED":
-                    block = con.execute("SELECT resume_state,blocker FROM execution_task_blocks WHERE task_id=?", (item["task_id"],)).fetchone()
-                    item["resume_state"] = block["resume_state"] if block else None
-                    item["blocker"] = block["blocker"] if block else item.get("last_error")
-        return {"count": len(result := result + result), "tasks": result} if False else {"count": len(rows), "tasks": result if not rows else [
-            {**dict(row), "acceptance": json.loads(row["acceptance_json"]),
-             **({"next_state": None, "next_action": "terminal; no automatic continuation", "required_receipt_stage": None}
-                if row["state"] in terminal else
-                {"next_state": next_steps[row["state"]][0], "next_action": next_steps[row["state"]][1],
-                 "required_receipt_stage": next_steps[row["state"]][2]})}
-            for row in rows
-        ]}
+            if state == "BLOCKED":
+                block = con.execute(
+                    "SELECT resume_state,blocker FROM execution_task_blocks WHERE task_id=?",
+                    (item["task_id"],),
+                ).fetchone()
+                item["resume_state"] = block["resume_state"] if block else None
+                item["blocker"] = block["blocker"] if block else item.get("last_error")
+            tasks.append(item)
+    return {"count": len(tasks), "tasks": tasks}
 
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest="cmd", required=True)
@@ -261,7 +260,7 @@ def build_parser():
     q = sub.add_parser("create"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--objective", required=True); q.add_argument("--implementer-id", required=True); q.add_argument("--idempotency-key", required=True); q.add_argument("--repo", default=""); q.add_argument("--base-ref", default=""); q.add_argument("--base-sha", default=""); q.add_argument("--acceptance-json", default="[]")
     q = sub.add_parser("receipt"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--stage", required=True, choices=["INVESTIGATION","DESIGN","IMPLEMENTATION","TEST","VERIFICATION","COMMIT","PERSISTENCE","FAILURE"]); q.add_argument("--payload-json", required=True)
     q = sub.add_parser("transition"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=sorted(STATES)); q.add_argument("--evidence-json", default="{}")
-     q = sub.add_parser("show"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True)
+    q = sub.add_parser("show"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True)
     q = sub.add_parser("next"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", default="")
     return p
 

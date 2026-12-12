@@ -72,6 +72,15 @@ class AuditTests(unittest.TestCase):
         summary, _ = extract_conversation(conv, "conversations.json")
         self.assertEqual(summary["graph"]["parent_cycles"], [{"node_ids":["a","b"]}])
 
+
+    def test_flat_page_info_marks_incomplete_capture(self):
+        conv = {"conversation_id":"partial","messages":[
+          {"id":"m1","author":{"role":"user"},
+           "content":{"content_type":"text","parts":["Hi"]}}],
+          "page_info":{"has_previous_page":True,"has_next_page":False}}
+        summary, _ = extract_conversation(conv, "conversations-001.json")
+        self.assertTrue(summary["graph"]["pagination_incomplete"])
+
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[
           {"id":"u","author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}},

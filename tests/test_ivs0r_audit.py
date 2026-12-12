@@ -159,4 +159,33 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(findings, [])
   self.assertEqual(con.execute('SELECT value FROM probe_rows WHERE id=1').fetchone()[0], 'seed')
   con.close()
+ def test_behavior_probe_detects_noop_event_delete_trigger(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_events_no_delete')
+  con.execute('CREATE TRIGGER execution_events_no_delete BEFORE DELETE ON execution_events BEGIN SELECT 1; END')
+  con.commit(); con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('execution_events_no_delete allowed a forbidden mutation' in x for x in result['findings']))
+
+ def test_behavior_probe_detects_noop_receipt_update_trigger(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_receipts_no_update')
+  con.execute('CREATE TRIGGER execution_receipts_no_update BEFORE UPDATE ON execution_receipts BEGIN SELECT 1; END')
+  con.commit(); con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('execution_receipts_no_update allowed a forbidden mutation' in x for x in result['findings']))
+
+ def test_behavior_probe_detects_noop_receipt_delete_trigger(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_receipts_no_delete')
+  con.execute('CREATE TRIGGER execution_receipts_no_delete BEFORE DELETE ON execution_receipts BEGIN SELECT 1; END')
+  con.commit(); con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('execution_receipts_no_delete allowed a forbidden mutation' in x for x in result['findings']))
 if __name__=='__main__': unittest.main()

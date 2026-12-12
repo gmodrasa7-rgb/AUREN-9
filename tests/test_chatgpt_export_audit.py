@@ -30,6 +30,8 @@ class AuditTests(unittest.TestCase):
         summary, rows = extract_conversation(fixture(), "conversations.json")
         by = {x["node_id"]:x for x in rows}
         self.assertEqual(summary["node_count"], 7)
+        self.assertEqual(summary["user_message_count"], 1)
+        self.assertEqual(summary["assistant_visible_output_count"], 2)
         self.assertEqual(summary["tool_call_count"], 1)
         self.assertEqual(summary["tool_result_count"], 1)
         self.assertEqual(summary["graph"]["branch_points"], 1)

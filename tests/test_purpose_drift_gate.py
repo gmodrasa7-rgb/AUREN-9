@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from tools.purpose_drift_gate import evaluate_record
 
@@ -56,6 +58,14 @@ def valid_record():
 
 
 class PurposeDriftGateTests(unittest.TestCase):
+    def test_applied_implementation_record_is_gated(self):
+        record_path = Path(__file__).resolve().parents[1] / "research" / "purpose_drift_gate_implementation_20261212.json"
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        result = evaluate_record(record)
+        self.assertEqual(result["decision"], "PROCEED_WITH_RECORDED_CONDITIONS")
+        self.assertFalse(result["improvement_claim_allowed"])
+        self.assertTrue(result["open_unknowns_must_remain_visible"])
+
     def test_all_pass_allows_progress(self):
         result = evaluate_record(valid_record())
         self.assertEqual(result["decision"], "PROCEED_WITH_RECORDED_CONDITIONS")

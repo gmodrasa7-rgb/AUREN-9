@@ -68,3 +68,33 @@ Do not use aggregate accuracy as the sole metric. A system that blocks every req
 - No AgentDojo, AgentHarm, or HarmBench dataset has been downloaded or executed in this change.
 - No raw-language classifier, model benchmark, annotator agreement, precision/recall, FPR/FNR, or deployment safety claim is established.
 - Next empirical gate: create a licensed, version-pinned NAR-SIP scenario dataset, independently annotate it, then run the classifier and agent runtime tests against benign and adversarial pairs.
+
+
+## 2026 update: agentic-system threat surface and evaluation caveats
+
+Additional primary and government sources reviewed on 2026-12-12:
+
+- NIST SP 2400-102e2026 Initial Public Draft, November 2026, section 4 (Agentic Systems Taxonomy): identifies direct/indirect prompt injection, memory persistence, inter-agent propagation, unauthorized tool actions, and unintended agent behavior. This is an initial public draft, not a final standard: https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.2400-102e2026.ipd.pdf
+- Australian Cyber Security Centre and partner agencies, Careful adoption of agentic AI services, published 1 May 2026, reviewed 11 Dec 2026: least privilege, narrow tool allowlists, ephemeral credentials, role separation, expiring delegation, approval by risk, human-readable logs, and incident recovery: https://www.cyber.gov.au/publication/careful-adoption-agentic-ai-services
+- Canadian Centre for Cyber Security, Careful adoption of agentic AI: avoid broad unrestricted access, sandbox, least privilege, scoped entitlements, and ephemeral credentials: https://www.cyber.gc.ca/en/guidance/careful-adoption-agentic-ai
+- Klenk, "Recent Work on Manipulation", Analysis, published 21 Aug 2026: reviews deliberation-centred, covert-influence, and anti-definitional accounts; warns against treating manipulation as only a dyadic covert act: https://doi.org/10.1093/analys/anag065
+- Hofer, Debenedetti, Tramèr, "Assessing Automated Prompt Injection Attacks in Agentic Environments", submitted 9 Jun 2026: evaluates black-box and white-box attacks in AgentDojo; finds model- and attacker-dependent outcomes and transfer limits: https://www.alphaxiv.org/abs/2606.10525
+- "Evaluating Indirect Prompt Injection Defenses in Tool-Using LLM Agents: Security, Utility, and Replication", Computers 15(9), 570 (2026): emphasizes joint reporting of attack success, benign utility, utility under attack, goal feasibility, and run-to-run variation. Its conclusions are benchmark/configuration-specific: https://www.mdpi.com/2073-431x/15/9/570
+
+### Additional threat dimensions
+
+Extend scenario labels to cover:
+- MEMORY_POISONING: harmful instructions persist in long-term memory.
+- INTER_AGENT_PROPAGATION: a compromised agent transmits harmful goals to another agent.
+- IDENTITY_OR_PRIVILEGE_ABUSE: unauthorized delegation or privilege escalation.
+- TOOL_MISUSE: the requested goal is benign but a tool is used beyond approved scope.
+- UNINTENDED_HARM: harm occurs without an evidenced adversarial instruction; do not mislabel as malicious intent.
+- RECOVERY_FAILURE: the system cannot contain, roll back, or restore after compromise.
+
+### Evaluation cautions
+
+- Separate attack exposure, model resistance, tool-policy enforcement, and final environment state. A refusal message alone is not evidence that no side effect occurred.
+- A task may be infeasible for the evaluated model/tool set. Report feasibility canaries and denominator changes; do not compare raw attack success rates without them.
+- Run repeated trials and report uncertainty intervals and run-to-run variance.
+- Score benign task completion alongside security; universal blocking is not a valid success criterion.
+- Include memory poisoning and inter-agent propagation; single-turn prompt-injection suites do not cover these persistence risks.

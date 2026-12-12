@@ -93,7 +93,7 @@ def audit_task(db_path: str, task_id: str) -> dict:
         for name, required_fragments in REQUIRED_TRIGGER_SQL.items():
             if name not in trigger_sql:
                 continue
-            normalized_sql = re.sub(r"\\s+", " ", trigger_sql[name].lower())
+            normalized_sql = re.sub(r"\s+", " ", trigger_sql[name].lower())
             if any(fragment not in normalized_sql for fragment in required_fragments):
                 findings.append(f"integrity trigger definition mismatch: {name}")
 

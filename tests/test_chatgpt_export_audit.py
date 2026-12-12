@@ -223,6 +223,17 @@ class AuditTests(unittest.TestCase):
                 source_files(source)
 
 
+    def test_deeply_nested_json_is_recorded_not_crashing_audit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "conversations.json"
+            source.write_text("[" * 1500 + "0" + "]" * 1500, encoding="utf-8")
+            inv = build_audit(source, root / "audit")
+        self.assertEqual(inv["conversation_count"], 0)
+        self.assertEqual(len(inv["errors"]), 1)
+        self.assertIn("nesting limit exceeded", inv["errors"][0]["error"])
+
+
     def test_active_path_with_missing_parent_is_unknown(self):
         conv = {"conversation_id":"active-missing-parent","current_node":"b","mapping":{
           "a":{"children":["b"],"message":None},

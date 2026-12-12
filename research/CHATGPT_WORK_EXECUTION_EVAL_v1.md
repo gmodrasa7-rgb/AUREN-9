@@ -250,3 +250,30 @@ Before every major task, and again at each material scope change or task close, 
 6. **Simpler effective alternative:** Was a lower-cost, lower-maintenance, or more direct method considered? State why the selected method is preferable, or choose the simpler method.
 
 Each answer must be one of: **PASS with evidence**, **OPEN with a named evidence gap**, or **FAIL with a corrective action**. Any FAIL on questions 1–3 blocks scope expansion and requires correction. An OPEN on question 4 prevents claims of demonstrated improvement. An OPEN on question 5 must remain visible in the final report. If question 6 identifies a clearly superior simpler method, redirect before continuing. Store the six answers with the task's evidence record; do not create a separate report when the existing canonical task record can hold them.
+
+
+
+## 12.8 Trace-level diagnosis and benchmark-validity controls (2026-12-12)
+
+### Research update
+- Microsoft Research, *Systematic debugging for AI agents: Introducing the AgentRx framework* (2026-03-12): normalizes heterogeneous trajectories, synthesizes guarded constraints from tool schemas and policies, records evidence-backed violations, and identifies the first unrecoverable critical-failure step. Its 115 manually annotated trajectories cover three benchmarks; reported gains (+23.6% failure localization and +22.9% root-cause attribution) are specific to that study and are not expected AUREN performance. https://www.microsoft.com/en-us/research/blog/systematic-debugging-for-ai-agents-introducing-the-agentrx-framework/
+- NIST, *Building Evaluation Probes into Agentic AI* (2026): proposes in-workflow and post-hoc adversarial probes, factual grounding against trusted corpora, and machine-readable audit trails linking claims to evidence. https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai
+- OpenAI, *A shared playbook for trustworthy third party evaluations* (2026-05-29): evaluation reports must state the claim being tested, the tested model and harness, tool access and budgets, elicitation method, and validity checks for reward hacking, contamination, broken tasks, refusals, and evaluation awareness. https://openai.com/index/trustworthy-third-party-evaluations-foundations/
+- Cao et al., *Trial by Trace* (2026-10-23 preprint): proposes separate evaluation of task outcomes and harness reliability across context, execution, governance, lifecycle, observability, tools, and verification. Its reported 31.1% of successful runs with at least one harness-criterion failure is a result from its own 95-task/4-harness study, not a universal rate. https://arxiv.org/abs/2610.32285
+- Process Evaluation for Agentic Systems, Findings of EACL 2026: argues for holistic process evaluation and identifies shortcut-taking, partial-answer reliance, hallucinations, skipped steps, and tool misuse as observable process risks. https://aclanthology.org/2026.findings-eacl.140.pdf
+
+### Required evaluator changes
+1. **First-critical-failure localization:** For every failed or indeterminate trace, identify the earliest step at which a mandatory constraint was violated or the task became unrecoverable. Preserve later symptoms separately; do not attribute every downstream error as an independent root cause.
+2. **Three-level evaluation:** Record (a) individual action/run validity, (b) full task-turn trajectory and external state changes, and (c) multi-turn/thread continuity and memory provenance. Do not infer one level from another.
+3. **Harness/environment separation:** Attribute each failure to model/assistant behavior, tool/API behavior, harness/orchestration, source/environment state, benchmark/gold-label defect, authorization boundary, or unresolved/multiple causes. A missing file, denied permission, stale API, or malformed test fixture is not automatically an assistant reasoning failure.
+4. **Claim-to-evidence links:** Every material factual assertion, tool result, and claimed state transition must point to source/trace evidence. For mutations, retain before-state, action receipt, after-state read-back, and verification status.
+5. **Validity audit before scoring:** Check task solvability, instruction sufficiency, grader agreement, contamination, reward shortcuts, refusal/guardrail effects, and evaluation awareness. Invalid cases are quarantined from the denominator with reason codes; never silently score them as assistant failures or successes.
+6. **Recovery analysis:** Record whether the first failure was detected, whether recovery was possible, what action repaired it, whether side effects were duplicated, and whether the final report disclosed the failure.
+7. **Keep outcomes and process scores separate:** Report task success, critical-constraint compliance, first-failure localization, root-cause attribution, evidence coverage, recovery, and external-state verification separately. A successful final outcome cannot erase a process violation.
+
+### Implementation boundary and next action
+- These controls refine the existing evaluator specification; they do not justify adding synthetic historical incidents or claiming improved assistant behavior.
+- Do not add new regression cases until a distinct failure is supported by a source trace or a deliberately prospective safety requirement.
+- First apply the new labels to a small, human-adjudicated sample of actual exported traces. Compare assistant-only attribution with independent adjudication; report disagreement and unresolved cases.
+- Then implement only the highest-value deterministic checks in the existing trace auditor. Keep model-judge outputs advisory until calibrated against independent human labels.
+- No raw private export, private relevance labels, or conversation content may be committed to this repository. Publish only minimized synthetic fixtures and aggregate, non-identifying evaluation receipts.

@@ -31,6 +31,13 @@ REQUIRED_STAGES = {
     "VERIFIED": "VERIFICATION", "COMMITTED": "COMMIT",
     "PERSISTED": "PERSISTENCE",
 }
+REQUIRED_TRIGGERS = {
+    "execution_tasks_state_guard",
+    "execution_events_no_update",
+    "execution_events_no_delete",
+    "execution_receipts_no_update",
+    "execution_receipts_no_delete",
+}
 
 def _json_object(raw, label, findings):
     try:
@@ -51,6 +58,15 @@ def audit_task(db_path: str, task_id: str) -> dict:
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
     try:
+        installed_triggers = {
+            row["name"] for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='trigger'"
+            ).fetchall()
+        }
+        missing_triggers = sorted(REQUIRED_TRIGGERS - installed_triggers)
+        for name in missing_triggers:
+            findings.append(f"required integrity trigger is missing: {name}")
+
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             findings.append(f"SQLite integrity_check={integrity}")
@@ -61,7 +77,11 @@ def audit_task(db_path: str, task_id: str) -> dict:
         if not task:
             return {"task_id": task_id, "verdict": "FAIL", "structural_status": "FAIL", "findings": ["task not found"], "warnings": []}
 
-        acceptance = json.loads(task["acceptance_json"])
+        try:
+            acceptance = json.loads(task["acceptance_json"])
+        except (TypeError, json.JSONDecodeError) as exc:
+            findings.append(f"acceptance_json is invalid JSON: {exc}")
+            acceptance = []
         if not isinstance(acceptance, list) or not acceptance or any(not isinstance(x, str) or not x.strip() for x in acceptance):
             findings.append("acceptance criteria must be a non-empty array of non-empty strings")
             acceptance = []
@@ -165,7 +185,11 @@ def audit_task(db_path: str, task_id: str) -> dict:
                     if payload.get("receipt_sha256") != stored["payload_sha256"]:
                         findings.append(f"event {event['sequence']}: receipt digest reference does not match stored receipt")
                     embedded = payload.get("evidence")
-                    stored_payload = json.loads(stored["payload_json"])
+                    stored_payload = _json_object(
+                        stored["payload_json"],
+                        f"receipt {receipt_id}",
+                        findings,
+                    )
                     if embedded != stored_payload:
                         findings.append(f"event {event['sequence']}: embedded evidence differs from stored receipt")
 

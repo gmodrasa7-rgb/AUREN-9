@@ -64,6 +64,39 @@ class ContractAuditTests(unittest.TestCase):
         findings = audit_text(AGENTS, workflow)
         self.assertTrue(any("grants write access" in item for item in findings))
 
+
+    def test_repository_audit_checks_all_workflows_for_write_scopes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workflows = root / ".github" / "workflows"
+            workflows.mkdir(parents=True)
+            (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+            (workflows / "tests.yml").write_text(WORKFLOW, encoding="utf-8")
+            (workflows / "other.yml").write_text(
+                "name: other\\npermissions:\\n  contents: read\\njobs:\\n"
+                "  task:\\n    permissions:\\n      issues: write\\n",
+                encoding="utf-8",
+            )
+            result = audit_repository(root)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("other.yml" in item and "write access" in item for item in result["findings"]))
+
+    def test_repository_audit_checks_all_workflows_for_unpinned_actions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workflows = root / ".github" / "workflows"
+            workflows.mkdir(parents=True)
+            (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
+            (workflows / "tests.yml").write_text(WORKFLOW, encoding="utf-8")
+            (workflows / "other.yaml").write_text(
+                "name: other\\npermissions:\\n  contents: read\\njobs:\\n"
+                "  task:\\n    steps:\\n      - uses: actions/checkout@v4\\n",
+                encoding="utf-8",
+            )
+            result = audit_repository(root)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("other.yaml" in item and "40-character" in item for item in result["findings"]))
+
     def test_repository_audit_fails_closed_when_file_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = audit_repository(Path(tmp))

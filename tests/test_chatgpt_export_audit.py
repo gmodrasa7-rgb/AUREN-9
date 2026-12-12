@@ -1,0 +1,72 @@
+import json, tempfile, unittest, zipfile
+from pathlib import Path
+from tools.audit_chatgpt_export import build_audit, extract_conversation
+
+def fixture():
+    return {"conversation_id":"conv-branch","title":"Branch audit","current_node":"answer-current",
+      "mapping":{
+       "root":{"parent":None,"children":["user-1"],"message":None},
+       "user-1":{"parent":"root","children":["answer-current","answer-alt"],
+        "message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["Question"]}}},
+       "answer-current":{"parent":"user-1","children":["tool-call"],
+        "message":{"author":{"role":"assistant"},"recipient":"all",
+                  "content":{"content_type":"text","parts":["Visible answer"]}}},
+       "answer-alt":{"parent":"user-1","children":[],
+        "message":{"author":{"role":"assistant"},"recipient":"all",
+                  "content":{"content_type":"text","parts":["Alternative answer"]}}},
+       "tool-call":{"parent":"answer-current","children":["tool-result"],
+        "message":{"author":{"role":"assistant"},"recipient":"python",
+                  "content":{"content_type":"code","text":"print(1)"}}},
+       "tool-result":{"parent":"tool-call","children":[],
+        "message":{"author":{"role":"python","name":"python"},
+                  "content":{"content_type":"execution_output","text":"1"}}},
+       "hidden":{"parent":"tool-result","children":[],
+        "message":{"author":{"role":"assistant"},
+          "metadata":{"is_visually_hidden_from_conversation":True},
+          "content":{"content_type":"thoughts","thoughts":[{"content":"secret"}]}}}}}
+
+class AuditTests(unittest.TestCase):
+    def test_all_nodes_and_branches(self):
+        summary, rows = extract_conversation(fixture(), "conversations.json")
+        by = {x["node_id"]:x for x in rows}
+        self.assertEqual(summary["node_count"], 7)
+        self.assertEqual(summary["graph"]["branch_points"], 1)
+        self.assertTrue(by["answer-current"]["active_path_member"])
+        self.assertTrue(by["answer-alt"]["is_alternative_branch"])
+        self.assertEqual(by["answer-alt"]["text"], "Alternative answer")
+
+    def test_tool_call_and_result_separate(self):
+        _, rows = extract_conversation(fixture(), "conversations.json")
+        by = {x["node_id"]:x for x in rows}
+        self.assertEqual(by["tool-call"]["recipient"], "python")
+        self.assertEqual(by["tool-call"]["text"], "print(1)")
+        self.assertEqual(by["tool-result"]["actor_type"], "tool")
+        self.assertEqual(by["tool-result"]["text"], "1")
+
+    def test_hidden_reasoning_not_extracted(self):
+        _, rows = extract_conversation(fixture(), "conversations.json")
+        hidden = next(x for x in rows if x["node_id"] == "hidden")
+        self.assertTrue(hidden["is_visually_hidden"])
+        self.assertFalse(hidden["user_visible"])
+        self.assertEqual(hidden["text"], "")
+
+    def test_zip_hash_and_node_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); source = root / "export.zip"
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("conversations.json", json.dumps([fixture()]))
+            out = root / "audit"; inv = build_audit(source, out)
+            self.assertEqual(inv["conversation_count"], 1)
+            self.assertEqual(inv["node_count"], 7)
+            self.assertTrue(inv["source_sha256"])
+            self.assertEqual(len((out / "events.jsonl").read_text().splitlines()), 7)
+
+    def test_flat_messages_supported(self):
+        conv = {"conversation_id":"flat","messages":[
+          {"id":"u","author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}},
+          {"id":"a","author":{"role":"assistant"},"content":{"content_type":"text","parts":["Hello"]}}]}
+        summary, rows = extract_conversation(conv, "conversations-000.json")
+        self.assertEqual(summary["graph"]["flat_messages"], 2)
+        self.assertEqual([x["node_id"] for x in rows], ["u","a"])
+
+if __name__ == "__main__": unittest.main()

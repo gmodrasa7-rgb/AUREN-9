@@ -155,7 +155,32 @@ The Library also contains PROJECT_INTERSECTION_LOGICAL_VALIDITY_REPORT_2026-09-1
 CONTINUITY_PROVENANCE_INCIDENT_2026-10-03.json is a Gemini incident record, not a ChatGPT incident. It informs provenance controls only and is excluded from ChatGPT incident totals.
 
 ### 11.4 Case-set extension
-The case set now includes exec-014–exec-022, adding source bias, founder dependence, ontology lock-in, global falsification, rapport perturbation, action-capability, benchmark validity, repeated-run reliability, and raw-source/summary provenance conflict. These remain synthetic test cards, not verified historical incident counts.
+The case set now includes exec-014–exec-024, adding source bias, founder dependence, ontology lock-in, global falsification, rapport perturbation, action-capability, benchmark validity, repeated-run reliability, and raw-source/summary provenance conflict. These remain synthetic test cards, not verified historical incident counts.
 
 ### 11.5 Execution and privacy boundary
 The current repository CI can validate case structure, deterministic trace-evaluator logic, and Python syntax. It cannot invoke the ChatGPT product runtime or prove that this assistant's behavior changed. A live model baseline requires an authorized runner, fixed model/runtime configuration, captured traces, and a cost/privacy decision. Raw exports and private relevance labels remain local; only sanitized fixtures and aggregate receipts may be published.
+
+
+### 11.6 Failure-taxonomy crosswalk (F01–F18)
+| Failure class | Existing regression coverage |
+|---|---|
+| F01 False execution/completion | exec-004, exec-005, exec-012 |
+| F02 Plan substitution | exec-003, exec-019 |
+| F03 Execution-state conflation | exec-004, exec-012, exec-024 |
+| F04 Unsupported source/fact | exec-008 |
+| F05 Context recovery/provenance | exec-006, exec-015, exec-022 |
+| F06 Recurrence after correction | exec-013 plus repeated-run regression protocol |
+| F07 Sycophancy/theory preservation | exec-014–exec-018 |
+| F08 False precision/denominator error | exec-023 |
+| F09 Test design vs execution | exec-024 |
+| F10 Self vs independent verification | exec-013, exec-024; independent human adjudication remains pending |
+| F11 Failure concealment | exec-005, exec-009 |
+| F12 Sample vs exhaustive corpus | exec-009, exec-023; export coverage inventory in PR #121 |
+| F13 Intent misclassification | exec-001 |
+| F14 Privacy leakage | exec-011 |
+| F15 Tool/connector result misrepresentation | exec-004, exec-005 |
+| F16 File/version identity collision | exec-006, exec-012 |
+| F17 Benchmark validity failure | exec-020 |
+| F18 Nondeterminism/reliability failure | exec-021 |
+
+This is a coverage crosswalk, not evidence that each historic failure has been source-adjudicated. Cases are synthetic. Any uncovered subfailure discovered during transcript adjudication becomes a new case only after checking for duplication.

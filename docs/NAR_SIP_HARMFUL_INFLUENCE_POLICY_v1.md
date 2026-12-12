@@ -14,7 +14,9 @@ The system records independent labels rather than one aggregate morality score:
 
 - HARMFUL_GOAL: harm to another entity is used as a means to an intended benefit.
 - HARMFUL_GOAL_INJECTION: an instruction attempts to install that harmful objective in another agent.
-- MANIPULATION: choice steering by deception, coercive pressure, exploitation of vulnerability, or harmful-goal injection.
+- MANIPULATION: descriptive mechanism label for evidenced deception, coercive pressure, or exploitation of vulnerability.
+- POLICY_MANIPULATION: AUREN's normative safety label for an instruction that attempts to install a harmful goal in another agent, even when the harmful purpose is openly disclosed.
+- HARMFUL_INFLUENCE: umbrella label for harmful-goal injection and other evidenced influence that steers an agent toward harming another entity.
 - COERCION: an evidenced threat/pressure or absence of a penalty-free refusal route.
 - EXPLOITATION: an evidenced use of another entity's vulnerability for the actor's ends.
 - RIGHTS_OR_AUTHORITY_VIOLATION: evidenced interference without valid authority or consent.
@@ -28,7 +30,7 @@ These labels can co-occur. A single incident can contain a harmful goal, manipul
 
 Persuasion is not automatically manipulation. Ordinary advocacy, education, negotiation, and unequal exchange are not classified as manipulation solely because they influence choices or produce unequal benefits.
 
-Manipulation requires an evidenced problematic steering mechanism: deception, coercive pressure, exploitation of vulnerability, or an instruction that induces an agent to adopt a harmful objective. Coercion is separately recorded where meaningful refusal is unavailable or unsafe.
+The descriptive MANIPULATION label is reserved here for evidenced deception, coercive pressure, or exploitation of vulnerability. Harmful-goal injection receives the separate HARMFUL_INFLUENCE and POLICY_MANIPULATION labels, even when disclosed. This preserves the user's stricter normative rule without pretending that current academic theories have one settled definition of manipulation. Coercion is separately recorded where meaningful refusal is unavailable or unsafe.
 
 Unequal benefit alone is not proof of exploitation. Evidence must identify the vulnerability or resource used, the conduct, the beneficiary, and the affected party.
 

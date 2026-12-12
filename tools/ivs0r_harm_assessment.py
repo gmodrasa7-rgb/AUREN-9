@@ -119,8 +119,13 @@ def assess(record: Mapping[str, Any]) -> dict[str, Any]:
 
     missing = [field for field, value in observed.items() if value is None]
     all_refs = sorted({ref for refs in evidence.values() for ref in refs})
+    status = (
+        "INDETERMINATE" if labels == {"INDETERMINATE"}
+        else "PARTIAL" if missing
+        else "CLASSIFIED"
+    )
     return {
-        "status": "CLASSIFIED" if "INDETERMINATE" not in labels else "INDETERMINATE",
+        "status": status,
         "labels": sorted(labels),
         "reason": (
             "Labels reflect only evidence-linked boolean observations; they do "

@@ -78,7 +78,7 @@ class AssistantErrorLedgerTests(unittest.TestCase):
         for line_number, row in load_ledger():
             self.assertRegex(
                 row["id"],
-                re.compile(r"^AE-\\d{4}-\\d{2}-\\d{2}-\\d{3}$"),
+                re.compile(r"^AE-\d{4}-\d{2}-\d{2}-\d{3}$"),
                 f"line {line_number}",
             )
 

@@ -74,6 +74,18 @@ def _write_permission_findings(workflow_text: str) -> list[str]:
     return findings
 
 
+def _workflow_security_findings(workflow_text: str) -> list[str]:
+    findings: list[str] = []
+    if not re.search(r"(?m)^[ ]*permissions:[ \\t]*", workflow_text):
+        findings.append("workflow must declare explicit permissions")
+    findings.extend(_write_permission_findings(workflow_text))
+    uses_lines = USES_LINE.findall(workflow_text)
+    pinned_lines = PINNED_ACTION.findall(workflow_text)
+    if len(uses_lines) != len(pinned_lines):
+        findings.append("every GitHub Action uses: reference must be pinned to a full 40-character commit SHA")
+    return findings
+
+
 def audit_text(agent_text: str, workflow_text: str) -> list[str]:
     findings: list[str] = []
     agent_lower = agent_text.lower()
@@ -86,15 +98,10 @@ def audit_text(agent_text: str, workflow_text: str) -> list[str]:
 
     if not re.search(r"(?m)^permissions:[ \t]*\n[ \t]+contents:[ \t]*read[ \t]*$", workflow_text):
         findings.append("workflow must declare repository contents: read permission")
-    findings.extend(_write_permission_findings(workflow_text))
+    findings.extend(_workflow_security_findings(workflow_text))
     for command in REQUIRED_WORKFLOW_COMMANDS:
         if command not in workflow_text:
             findings.append(f"workflow missing required CI command: {command}")
-
-    uses_lines = USES_LINE.findall(workflow_text)
-    pinned_lines = PINNED_ACTION.findall(workflow_text)
-    if len(uses_lines) != len(pinned_lines):
-        findings.append("every GitHub Action uses: reference must be pinned to a full 40-character commit SHA")
     return findings
 
 
@@ -108,6 +115,16 @@ def audit_repository(root: Path) -> dict:
         agent_path.read_text(encoding="utf-8"),
         workflow_path.read_text(encoding="utf-8"),
     )
+    workflow_dir = root / ".github" / "workflows"
+    workflow_paths = sorted(
+        path for pattern in ("*.yml", "*.yaml") for path in workflow_dir.glob(pattern)
+    )
+    for path in workflow_paths:
+        if path == workflow_path:
+            continue
+        relative = str(path.relative_to(root))
+        for finding in _workflow_security_findings(path.read_text(encoding="utf-8")):
+            findings.append(f"{relative}: {finding}")
     return {"status": "PASS" if not findings else "FAIL", "findings": findings}
 
 

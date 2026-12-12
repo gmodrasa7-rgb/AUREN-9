@@ -11,7 +11,7 @@ A durable, evidence-linked record of assistant errors across conversations. The 
 
 ## Scope and completeness
 
-This first import contains **6 incident records** recovered from the currently available conversation summaries and this conversation's direct evidence. It is **not a complete export or exhaustive audit of every conversation**.
+This first import contains **15 incident records** recovered from the currently available conversation summaries and this conversation's direct evidence. It is **not a complete export or exhaustive audit of every conversation**. Nine additional cases were added after a second historical-context search; several dates and outcomes still require original transcript recovery.
 
 Evidence classes:
 - `DIRECT_CONVERSATION_RECORD`: a quoted or directly retrievable prior assistant statement is available in the recovered record.
@@ -30,7 +30,16 @@ Never convert a summary into a verbatim quote. Never infer an action succeeded f
 | AE-2026-12-09-001 | 2026-12-09 | Evaluation/benchmark overclaim | SUMMARY_ONLY | OPEN |
 | AE-2026-12-09-002 | 2026-12-09 | Validation scope and auditor defects | SUMMARY_ONLY | OPEN |
 | AE-2026-12-12-001 | 2026-12-12 | Unsupported citation identifiers | DIRECT_CONVERSATION_RECORD | OPEN |
-| AE-2026-12-12-002 | 2026-12-12 | Analysis presented before sufficient source inspection; no implementation | DIRECT_CONVERSATION_RECORD + CURRENT_REPO_READBACK | OPEN |
+| AE-2026-12-12-002 | 2026-12-12 | Analysis before source inspection; no implementation | DIRECT + REPO_READBACK | OPEN |
+| AE-2026-09-18-002 | 2026-09-18 | Canonical project changes claimed complete | SUMMARY_ONLY | OPEN |
+| AE-2026-09-20-001 | 2026-09-20 | E025 target leakage | SUMMARY_ONLY | OPEN |
+| AE-2026-09-20-002 | 2026-09-20 | E041 causal overclaim | SUMMARY_ONLY | OPEN |
+| AE-2026-09-23-001 | 2026-09-23 | Research run and 01B interpretation error | SUMMARY_ONLY | OPEN |
+| AE-2026-10-02-001 | 2026-10-02 | Hourly automation activation claim | SUMMARY_ONLY | OPEN |
+| AE-2026-10-02-002 | 2026-10-02 | GitHub persistence/read-back claim | SUMMARY_ONLY | OPEN |
+| AE-2026-10-04-001 | 2026-10-04 | Prior-art files and commits reported persisted | SUMMARY_ONLY | OPEN |
+| AE-2026-11-17-001 | 2026-11-17 | AUREN-9 initialization claims contradicted | SUMMARY_ONLY | OPEN |
+| AE-2026-11-17-002 | 2026-11-17 | CI success conflated with unimplemented runtime features | SUMMARY_ONLY | OPEN |
 
 ## Taxonomy
 

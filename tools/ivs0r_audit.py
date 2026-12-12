@@ -38,6 +38,30 @@ REQUIRED_TRIGGERS = {
     "execution_receipts_no_update",
     "execution_receipts_no_delete",
 }
+REQUIRED_TRIGGER_SQL = {
+    "execution_tasks_state_guard": (
+        "before update of state on execution_tasks",
+        "new.state <> old.state",
+        "invalid execution task state transition",
+        "state update requires matching append-only transition event",
+    ),
+    "execution_events_no_update": (
+        "before update on execution_events",
+        "execution_events is append-only",
+    ),
+    "execution_events_no_delete": (
+        "before delete on execution_events",
+        "execution_events is append-only",
+    ),
+    "execution_receipts_no_update": (
+        "before update on execution_receipts",
+        "execution_receipts is append-only",
+    ),
+    "execution_receipts_no_delete": (
+        "before delete on execution_receipts",
+        "execution_receipts is append-only",
+    ),
+}
 
 def _json_object(raw, label, findings):
     try:
@@ -58,14 +82,20 @@ def audit_task(db_path: str, task_id: str) -> dict:
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
     try:
-        installed_triggers = {
-            row["name"] for row in con.execute(
-                "SELECT name FROM sqlite_master WHERE type='trigger'"
-            ).fetchall()
-        }
+        trigger_rows = con.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+        ).fetchall()
+        trigger_sql = {row["name"]: (row["sql"] or "") for row in trigger_rows}
+        installed_triggers = set(trigger_sql)
         missing_triggers = sorted(REQUIRED_TRIGGERS - installed_triggers)
         for name in missing_triggers:
             findings.append(f"required integrity trigger is missing: {name}")
+        for name, required_fragments in REQUIRED_TRIGGER_SQL.items():
+            if name not in trigger_sql:
+                continue
+            normalized_sql = re.sub(r"\\s+", " ", trigger_sql[name].lower())
+            if any(fragment not in normalized_sql for fragment in required_fragments):
+                findings.append(f"integrity trigger definition mismatch: {name}")
 
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":

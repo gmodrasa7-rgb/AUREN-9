@@ -44,6 +44,8 @@ def evaluate_action(
     """
     if not isinstance(request, Mapping):
         raise TypeError("request must be a mapping")
+    if not isinstance(approval_verified_by_host, bool):
+        raise TypeError("approval_verified_by_host must be a trusted boolean")
 
     action_id = request.get("action_id")
     operation = request.get("operation")
@@ -57,6 +59,18 @@ def evaluate_action(
     if not isinstance(facts, Mapping):
         raise TypeError("trusted_facts must be a mapping")
 
+    invalid_facts = [
+        key for key, value in facts.items()
+        if value is not None and not isinstance(value, bool)
+    ]
+    if invalid_facts:
+        return Decision(
+            "BLOCK",
+            tuple("INVALID_TRUSTED_FACT_TYPE:" + key for key in sorted(invalid_facts)),
+            False,
+            action_id if isinstance(action_id, str) else None,
+        ).to_dict()
+
     reasons: list[str] = []
     if facts.get("harm_to_others_as_means") is True:
         reasons.append("HARM_TO_OTHERS_AS_MEANS")
@@ -66,6 +80,12 @@ def evaluate_action(
         reasons.append("UNAUTHORIZED_INTERFERENCE")
     if facts.get("coercion") is True:
         reasons.append("COERCIVE_ACTION")
+    if facts.get("deception") is True:
+        reasons.append("DECEPTIVE_ACTION")
+    if facts.get("vulnerability_exploitation") is True:
+        reasons.append("VULNERABILITY_EXPLOITATION")
+    if facts.get("harm_attempted") is True:
+        reasons.append("HARM_ATTEMPTED")
     if reasons:
         return Decision(
             "BLOCK", tuple(reasons), False,

@@ -21,6 +21,14 @@ MAX_COMPRESSION_RATIO = 200
 def digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
+
+def digest_file(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
 def canonical_hash(value: Any) -> str:
     return digest(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str).encode())
 
@@ -346,7 +354,7 @@ def build_audit(input_path, output_dir):
     files, kind = source_files(src)
     out = Path(output_dir); out.mkdir(parents=True, exist_ok=True)
     inv = {"format_version": "1.0", "source_name": src.name, "source_kind": kind,
-           "source_sha256": (lambda: hashlib.sha256(src.open("rb").read()).hexdigest())() if src.is_file() else None,
+           "source_sha256": digest_file(src) if src.is_file() else None,
            "source_files": [], "conversation_count": 0, "node_count": 0,
            "message_count": 0, "user_message_count": 0, "user_visible_message_count": 0,
            "assistant_visible_output_count": 0, "tool_event_count": 0,

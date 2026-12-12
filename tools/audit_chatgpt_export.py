@@ -60,7 +60,13 @@ def make_record(cid, nid, parent, children, message):
     channel = message.get("channel", meta.get("message_type"))
     created = message.get("create_time", message.get("created_at"))
     actor = "tool" if role == "tool" or (role not in COMMON_ROLES and role != "unknown") else role
+    event_type = ("tool_call" if role == "assistant" and recipient not in (None, "", "all")
+                  else "tool_result" if actor == "tool"
+                  else "user_message" if role == "user"
+                  else "assistant_response" if user_visible
+                  else "other")
     return {**base, "message_id": message.get("id"), "role": role, "actor_type": actor,
+            "event_type": event_type,
             "author_name": name, "recipient": recipient, "channel": channel,
             "timestamp": iso_time(created), "content_type": kind,
             "is_visually_hidden": hidden, "user_visible": visible,
@@ -142,7 +148,9 @@ def extract_conversation(conv, source_file):
                "source_file": source_file, "graph": graph, "node_count": len(records),
                "message_count": sum(r["has_message"] for r in records),
                "user_visible_output_count": sum(r.get("user_visible", False) for r in records),
-               "tool_event_count": sum(r.get("actor_type") == "tool" for r in records)}
+               "tool_event_count": sum(r.get("event_type") in {"tool_call", "tool_result"} for r in records),
+               "tool_call_count": sum(r.get("event_type") == "tool_call" for r in records),
+               "tool_result_count": sum(r.get("event_type") == "tool_result" for r in records)}
     return summary, records
 
 def parse_json(raw, label):
@@ -178,6 +186,7 @@ def build_audit(input_path, output_dir):
            "source_sha256": digest(src.read_bytes()) if src.is_file() else None,
            "source_files": [], "conversation_count": 0, "node_count": 0,
            "message_count": 0, "user_visible_output_count": 0, "tool_event_count": 0,
+           "tool_call_count": 0, "tool_result_count": 0,
            "conversations": [], "errors": [],
            "privacy": "LOCAL_PRIVATE_OUTPUT; offline; no raw source payload copied"}
     seen_ids = set()
@@ -198,7 +207,8 @@ def build_audit(input_path, output_dir):
                                           "error": "duplicate conversation_id"})
                 seen_ids.add(summary["conversation_id"])
                 inv["conversation_count"] += 1
-                for key in ("node_count", "message_count", "user_visible_output_count", "tool_event_count"):
+                for key in ("node_count", "message_count", "user_visible_output_count",
+                            "tool_event_count", "tool_call_count", "tool_result_count"):
                     inv[key] += summary[key]
                 inv["conversations"].append(summary)
                 for record in records: stream.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
@@ -214,7 +224,7 @@ def main():
     inv = build_audit(args.input, args.output_dir)
     print(json.dumps({"status": "AUDIT_INVENTORY_CREATED", **{k: inv[k] for k in
         ("conversation_count", "node_count", "message_count", "user_visible_output_count",
-         "tool_event_count", "source_sha256")}, "errors": len(inv["errors"]),
+         "tool_event_count", "tool_call_count", "tool_result_count", "source_sha256")}, "errors": len(inv["errors"]),
         "output_dir": str(args.output_dir)}, ensure_ascii=False, indent=2))
     if inv["errors"]: raise SystemExit(2)
 

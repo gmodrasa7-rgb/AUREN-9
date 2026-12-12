@@ -105,6 +105,7 @@ def graph_integrity(mapping):
     derived = {str(k): set() for k in mapping}
     dangling_parents, dangling_children, missing_children, extra_children = [], [], [], []
     duplicate_children, malformed_children, missing_parent_fields, invalid_parent_types = [], [], [], []
+    missing_children_fields = []
     for nid, raw in mapping.items():
         node = raw if isinstance(raw, dict) else {}
         if "parent" not in node:
@@ -119,6 +120,7 @@ def graph_integrity(mapping):
         node = raw if isinstance(raw, dict) else {}
         explicit = node.get("children")
         if "children" not in node:
+            missing_children_fields.append({"node_id": str(nid)})
             continue
         if not isinstance(explicit, list):
             malformed_children.append({"node_id": str(nid), "children_type": type(explicit).__name__})
@@ -141,10 +143,12 @@ def graph_integrity(mapping):
         "extra_child_edges": extra_children,
         "duplicate_child_refs": duplicate_children,
         "malformed_children_fields": malformed_children,
+        "missing_children_fields": missing_children_fields,
         "missing_parent_fields": missing_parent_fields,
         "invalid_parent_types": invalid_parent_types,
         "consistent": not any((dangling_parents, dangling_children, missing_children, extra_children,
-                               duplicate_children, malformed_children, missing_parent_fields, invalid_parent_types))
+                               duplicate_children, malformed_children, missing_children_fields,
+                               missing_parent_fields, invalid_parent_types))
     }
 
 def extract_conversation(conv, source_file):

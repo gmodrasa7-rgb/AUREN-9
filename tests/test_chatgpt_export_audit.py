@@ -1,6 +1,7 @@
 import json, tempfile, unittest, zipfile
 from pathlib import Path
-from tools.audit_chatgpt_export import (build_audit, extract_conversation, parse_json, find_duplicate_json_keys,\n    source_files, MAX_JSON_ENTRY_BYTES, MAX_COMPRESSION_RATIO)
+from tools.audit_chatgpt_export import (build_audit, extract_conversation, parse_json, find_duplicate_json_keys,
+    source_files, MAX_JSON_ENTRY_BYTES, MAX_COMPRESSION_RATIO)
 
 def fixture():
     return {"conversation_id":"conv-branch","title":"Branch audit","current_node":"answer-current",

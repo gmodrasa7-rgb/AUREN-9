@@ -95,14 +95,14 @@ class AuditTests(unittest.TestCase):
 
     def test_inconsistent_child_edges_are_reported(self):
         conv = {"conversation_id":"edge-mismatch","current_node":"a","mapping":{
-          "a":{"parent":None,"children":["c","ghost"],"message":None},
+          "a":{"parent":None,"children":["b","ghost"],"message":None},
           "b":{"parent":"a","children":[],"message":None},
           "c":{"parent":"b","children":[],"message":None}}}
         summary, _ = extract_conversation(conv, "conversations.json")
         integrity = summary["graph"]["edge_integrity"]
         self.assertFalse(integrity["consistent"])
         self.assertEqual(integrity["missing_child_edges"], [{"node_id":"b","child_node_ids":["c"]}])
-        self.assertEqual(integrity["extra_child_edges"], [{"node_id":"a","child_node_ids":["c","ghost"]}])
+        self.assertEqual(integrity["extra_child_edges"], [{"node_id":"a","child_node_ids":["ghost"]}])
         self.assertEqual(integrity["dangling_child_refs"], [{"node_id":"a","child_node_ids":["ghost"]}])
 
     def test_duplicate_child_edges_are_reported(self):

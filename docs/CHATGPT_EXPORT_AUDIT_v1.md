@@ -1,0 +1,30 @@
+# Branch-complete private ChatGPT export audit
+
+## Purpose
+The offline tool tools/audit_chatgpt_export.py creates a local inventory of all observable export nodes. It is deliberately separate from import_chatgpt_export.py: a knowledge-base import selects approved transcript content; an audit must retain the complete observable message graph.
+
+## Inputs
+- OpenAI export ZIP containing conversations*.json files.
+- A JSON file containing a conversation list or one conversation object.
+- A directory containing conversations*.json files.
+- Legacy mapping graphs and newer flat messages arrays.
+
+The export format is undocumented and can change. Unknown or malformed records are recorded as errors, not silently treated as an empty corpus.
+
+## Run
+Keep both source and output private. The tool is offline and does not modify the source.
+    python tools/audit_chatgpt_export.py --input /private/path/export.zip --output-dir /private/path/auren-audit
+
+## Outputs
+- inventory.json: source hashes, conversation/date/node counts, graph coverage, branch points, orphan parent references, cycles, duplicate IDs and parse errors.
+- events.jsonl: one record per mapping node, including null/root nodes, or per flat message. Includes node/parent/child IDs, role/actor, recipient, channel, timestamp, content type, visibility, branch membership, attachment metadata and SHA-256 digests.
+- User-visible text, tool-directed assistant code/text and tool results are retained for local audit. Hidden reasoning, system and developer message bodies are not extracted. Binary attachment payloads are not copied.
+
+## Counting
+Node count differs from message count because root nodes may have no message. Alternative branches are inventoried, not mistaken for the current transcript. Tool calls and results are separate events. One event may have multiple error labels but is counted once in the event denominator; root-cause clusters are counted separately. Missing, malformed and inaccessible records remain explicit coverage gaps.
+
+## Privacy
+ZIP, JSONL, inventory, extracted text, attachment metadata and adjudication labels remain private. Do not commit them to GitHub or submit them to external LLM judges. Public repository artifacts must be synthetic fixtures, schema, code and non-identifying aggregates only.
+
+## Limits
+The export format is undocumented. Deleted conversations cannot be restored by export. Flat messages cannot reveal branches absent from their source. Attachment digests cover metadata, not binary files; binary-file hashing requires a separately verified attachment manifest.

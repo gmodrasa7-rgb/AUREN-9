@@ -73,8 +73,8 @@ class ContractAuditTests(unittest.TestCase):
             (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
             (workflows / "tests.yml").write_text(WORKFLOW, encoding="utf-8")
             (workflows / "other.yml").write_text(
-                "name: other\\npermissions:\\n  contents: read\\njobs:\\n"
-                "  task:\\n    permissions:\\n      issues: write\\n",
+                "name: other\npermissions:\n  contents: read\njobs:\n"
+                "  task:\n    permissions:\n      issues: write\n",
                 encoding="utf-8",
             )
             result = audit_repository(root)
@@ -89,8 +89,8 @@ class ContractAuditTests(unittest.TestCase):
             (root / "AGENTS.md").write_text(AGENTS, encoding="utf-8")
             (workflows / "tests.yml").write_text(WORKFLOW, encoding="utf-8")
             (workflows / "other.yaml").write_text(
-                "name: other\\npermissions:\\n  contents: read\\njobs:\\n"
-                "  task:\\n    steps:\\n      - uses: actions/checkout@v4\\n",
+                "name: other\npermissions:\n  contents: read\njobs:\n"
+                "  task:\n    steps:\n      - uses: actions/checkout@v4\n",
                 encoding="utf-8",
             )
             result = audit_repository(root)

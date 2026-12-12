@@ -120,6 +120,24 @@ class PurposeDriftGateTests(unittest.TestCase):
             "REDIRECT_TO_SIMPLER_OR_MORE_EFFECTIVE_ALTERNATIVE",
         )
 
+    def test_q1_open_takes_precedence_over_q6_redirect(self):
+        record = valid_record()
+        record["questions"]["1"] = {
+            "status": "OPEN", "note": "purpose link not yet evidenced",
+            "evidence_gap": "causal path requires confirmation",
+        }
+        record["questions"]["6"] = {
+            "status": "FAIL", "note": "simpler alternative may be better",
+            "corrective_action": "compare alternatives after purpose is recovered",
+        }
+        self.assertEqual(evaluate_record(record)["decision"], "PAUSE_PENDING_REQUIRED_EVIDENCE")
+
+    def test_unrecognized_status_type_is_rejected(self):
+        record = valid_record()
+        record["questions"]["1"]["status"] = []
+        with self.assertRaisesRegex(ValueError, "status must be"):
+            evaluate_record(record)
+
     def test_pass_without_evidence_is_rejected(self):
         record = valid_record()
         record["questions"]["1"]["evidence_refs"] = []

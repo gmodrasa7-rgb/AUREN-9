@@ -34,6 +34,28 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['structural_status'],'PASS')
   self.assertEqual(result['verdict'],'INDETERMINATE')
   self.assertEqual(result['findings'],[])
+ def test_orphan_receipt_without_ledger_event_is_detected(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  raw='{"exit_code":0,"command":"forged","environment":"test","output_sha256":"'+'a'*64+'","output_reference":"https://example.invalid"}'
+  import hashlib
+  con.execute("INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+              ("rcp_orphan",self.task,"TEST",raw,hashlib.sha256(raw.encode()).hexdigest(),"2099-01-01T00:00:00Z"))
+  con.commit(); con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('no matching ledger event' in x for x in result['findings']))
+
+ def test_malformed_receipt_json_returns_fail_instead_of_crashing(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_receipts_no_update')
+  con.execute("UPDATE execution_receipts SET payload_json='{' WHERE task_id=? AND stage='TEST'",(self.task,))
+  con.commit(); con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('invalid JSON' in x for x in result['findings']))
+
  def test_receipt_tampering_is_detected(self):
   self.complete()
   con=sqlite3.connect(self.db)

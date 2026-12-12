@@ -93,9 +93,9 @@ def audit_task(db_path: str, task_id: str) -> dict:
         for name, required_fragments in REQUIRED_TRIGGER_SQL.items():
             if name not in trigger_sql:
                 continue
-                        # Stored SQL comments are not executable trigger logic.
-            executable_sql = re.sub(r"/\\*.*?\\*/|--[^\\n]*", " ", trigger_sql[name], flags=re.S)
-            normalized_sql = re.sub(r"\\s+", " ", executable_sql.lower())
+            # Stored SQL comments are not executable trigger logic.
+            executable_sql = re.sub(r"/\*.*?\*/|--[^\n]*", " ", trigger_sql[name], flags=re.S)
+            normalized_sql = re.sub(r"\s+", " ", executable_sql.lower())
             if any(fragment not in normalized_sql for fragment in required_fragments):
                 findings.append(f"integrity trigger definition mismatch: {name}")
 

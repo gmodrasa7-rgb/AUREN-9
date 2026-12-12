@@ -11,8 +11,11 @@ import json
 import re
 from pathlib import Path
 
-PINNED_ACTION = re.compile(r"^\s*uses:\s*[^\s@]+@([0-9a-fA-F]{40})(?:\s+#.*)?$", re.MULTILINE)
-USES_LINE = re.compile(r"^\s*uses:\s*[^\s]+", re.MULTILINE)
+PINNED_ACTION = re.compile(
+    r"^[ \t]*-[ \t]*uses:[ \t]*[^\s@]+@([0-9a-fA-F]{40})(?:[ \t]+#.*)?$",
+    re.MULTILINE,
+)
+USES_LINE = re.compile(r"^[ \t]*-[ \t]*uses:[ \t]*[^\s]+", re.MULTILINE)
 
 REQUIRED_AGENT_SECTIONS = (
     "## Mandatory execution loop",
@@ -48,9 +51,9 @@ def audit_text(agent_text: str, workflow_text: str) -> list[str]:
         if concept not in agent_lower:
             findings.append(f"AGENTS.md missing required concept: {concept}")
 
-    if not re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", workflow_text):
+    if not re.search(r"(?m)^permissions:[ \t]*\n[ \t]+contents:[ \t]*read[ \t]*$", workflow_text):
         findings.append("workflow must declare repository contents: read permission")
-    if re.search(r"(?m)^\s*(?:contents|permissions):\s*(?:write|write-all)", workflow_text):
+    if re.search(r"(?m)^[ \t]*(?:contents|permissions):[ \t]*(?:write|write-all)", workflow_text):
         findings.append("workflow contains an explicit write permission; review least-privilege policy")
     for command in REQUIRED_WORKFLOW_COMMANDS:
         if command not in workflow_text:

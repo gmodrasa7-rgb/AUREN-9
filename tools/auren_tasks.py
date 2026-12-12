@@ -103,6 +103,43 @@ def latest_receipt(con, task_id, stage):
     row = con.execute("SELECT payload_json FROM execution_receipts WHERE task_id=? AND stage=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1", (task_id, stage)).fetchone()
     return json.loads(row[0]) if row else None
 
+def purpose_scope_digest(con, task_id, target, receipt):
+    task = con.execute(
+        "SELECT objective,canonical_repo,base_ref,base_sha,acceptance_json FROM execution_tasks WHERE task_id=?",
+        (task_id,),
+    ).fetchone()
+    if not task:
+        raise ValueError("purpose-gate: task not found for scope binding")
+    stage_evidence = {
+        key: value for key, value in receipt.items()
+        if key not in {"purpose_gate", "purpose_gate_result"}
+    }
+    binding = {
+        "task_id": task_id,
+        "target_state": target,
+        "objective": task["objective"],
+        "repo": task["canonical_repo"],
+        "base_ref": task["base_ref"],
+        "base_sha": task["base_sha"],
+        "acceptance": json.loads(task["acceptance_json"]),
+        "stage_evidence": stage_evidence,
+    }
+    return digest_text(canonical_json(binding))
+
+
+def purpose_binding(a):
+    payload = json.loads(a.evidence_json or "{}")
+    if not isinstance(payload, dict):
+        raise ValueError("evidence-json must be a JSON object")
+    with connect(a.db) as con:
+        digest = purpose_scope_digest(con, a.task, a.to_state.upper(), payload)
+    return {
+        "task_id": a.task,
+        "target_state": a.to_state.upper(),
+        "scope_digest": digest,
+        "note": "Bind the six-question record to this exact task, target transition, and stage evidence. Recompute after any change.",
+    }
+
 def gate(con, task_id, target, supplied):
     required = {
         "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed")),
@@ -130,6 +167,9 @@ def gate(con, task_id, target, supplied):
             raise ValueError("purpose-gate: " + target + " requires an embedded six-question purpose_gate record")
         if purpose_record.get("task_id") != task_id:
             raise ValueError("purpose-gate: record task_id must match the execution task")
+        expected_scope_digest = purpose_scope_digest(con, task_id, target, receipt)
+        if purpose_record.get("scope_digest") != expected_scope_digest:
+            raise ValueError("purpose-gate: scope_digest mismatch; record is stale or bound to different task evidence")
         purpose_result = evaluate_record(purpose_record)
         if not purpose_result["scope_expansion_allowed"]:
             raise ValueError("purpose-gate: task cannot enter " + target + "; decision=" + purpose_result["decision"])
@@ -232,6 +272,7 @@ def build_parser():
     q = sub.add_parser("init"); q.add_argument("--db", default="data/auren.sqlite")
     q = sub.add_parser("create"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--objective", required=True); q.add_argument("--implementer-id", required=True); q.add_argument("--idempotency-key", required=True); q.add_argument("--repo", default=""); q.add_argument("--base-ref", default=""); q.add_argument("--base-sha", default=""); q.add_argument("--acceptance-json", default="[]")
     q = sub.add_parser("receipt"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--stage", required=True, choices=["INVESTIGATION","DESIGN","IMPLEMENTATION","TEST","VERIFICATION","COMMIT","PERSISTENCE","FAILURE"]); q.add_argument("--payload-json", required=True)
+    q = sub.add_parser("purpose-binding"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=["INVESTIGATED","DESIGNED","IMPLEMENTED","COMMITTED","PERSISTED"]); q.add_argument("--evidence-json", default="{}")
     q = sub.add_parser("transition"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=sorted(STATES)); q.add_argument("--evidence-json", default="{}")
     q = sub.add_parser("show"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True)
     return p
@@ -241,6 +282,7 @@ def main():
     if a.cmd == "init": result = initialize(a.db)
     elif a.cmd == "create": result = create_task(a)
     elif a.cmd == "receipt": result = add_receipt(a)
+    elif a.cmd == "purpose-binding": result = purpose_binding(a)
     elif a.cmd == "transition": result = transition(a)
     else: result = show_task(a)
     print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -2,7 +2,7 @@ import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
-from ivs0r_audit import audit_task
+from ivs0r_audit import audit_task, _probe_trigger_rejection
 CLI=ROOT/'tools'/'auren_tasks.py'
 
 class IVS0RAuditTests(unittest.TestCase):
@@ -136,4 +136,27 @@ class IVS0RAuditTests(unittest.TestCase):
   after = Path(self.db).read_bytes()
   self.assertEqual(result['verdict'], 'INDETERMINATE')
   self.assertEqual(before, after)
+ def test_probe_insert_failure_is_not_misreported_as_trigger_success(self):
+  con = sqlite3.connect(':memory:')
+  con.execute("CREATE TABLE probe_rows (id INTEGER PRIMARY KEY, value TEXT CHECK(value='allowed'))")
+  findings = []
+  _probe_trigger_rejection(con, 'probe_guard',
+   'INSERT INTO probe_rows(id,value) VALUES(?,?)', (1,'rejected-by-check'),
+   'UPDATE probe_rows SET value=? WHERE id=?', ('changed',1), findings)
+  self.assertEqual(len(findings), 1)
+  self.assertIn('probe row insertion failed', findings[0])
+  self.assertNotIn('allowed a forbidden mutation', findings[0])
+  con.close()
+
+ def test_probe_mutation_rejection_is_distinguished_from_insert_failure(self):
+  con = sqlite3.connect(':memory:')
+  con.execute('CREATE TABLE probe_rows (id INTEGER PRIMARY KEY, value TEXT)')
+  con.execute("CREATE TRIGGER probe_rows_no_update BEFORE UPDATE ON probe_rows BEGIN SELECT RAISE(ABORT,'append only'); END")
+  findings = []
+  _probe_trigger_rejection(con, 'probe_guard',
+   'INSERT INTO probe_rows(id,value) VALUES(?,?)', (1,'seed'),
+   'UPDATE probe_rows SET value=? WHERE id=?', ('changed',1), findings)
+  self.assertEqual(findings, [])
+  self.assertEqual(con.execute('SELECT value FROM probe_rows WHERE id=1').fetchone()[0], 'seed')
+  con.close()
 if __name__=='__main__': unittest.main()

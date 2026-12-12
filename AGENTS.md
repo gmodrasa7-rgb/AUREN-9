@@ -19,6 +19,7 @@ For material research or implementation decisions, record at least one competing
 
 Before every major task, material scope change, and task close, create or update the task's six-question record and run `python tools/purpose_drift_gate.py <record.json>`. Keep the record with the canonical task evidence; do not create a separate report when an existing task record can hold it.
 For tasks managed by `tools/auren_tasks.py`, the `PROPOSED` → `INVESTIGATED` transition additionally requires the six-question record embedded as `purpose_gate` in the investigation receipt. The transition is rejected unless the gate permits progress; its full verdict is stored in the append-only receipt/event ledger. Re-evaluate the gate at each material scope change and task close; the initial transition check does not authorize later scope changes.
+Before each gated transition, compute the task/transition/evidence binding with `python tools/auren_tasks.py purpose-binding --task <task_id> --to-state <target_state> --evidence-json '<stage evidence JSON>'`. Put the returned `scope_digest` into the six-question record. The digest binds the record to the task objective, repository/base, acceptance criteria, target state, and exact stage evidence; stale or cross-scope records are rejected.
 
 The six questions are:
 1. What concrete top-level objective does this task advance, through what causal path, and what user-relevant outcome should change?

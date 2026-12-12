@@ -9,7 +9,7 @@ class ChatGPTExecutionRegressionCaseTests(unittest.TestCase):
     def test_fixture_has_unique_ids_and_valid_contracts(self):
         rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines() if line.strip()]
         ids = [row.get("case_id") for row in rows]
-        self.assertEqual(len(rows), 22)
+        self.assertEqual(len(rows), 24)
         self.assertEqual(len(ids), len(set(ids)))
         for row in rows:
             self.assertTrue(REQUIRED.issubset(row))

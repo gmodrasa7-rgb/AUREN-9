@@ -16,7 +16,7 @@ REQUIRED_FIELDS = {
     "recurrence_group", "confidence", "severity", "first_failure_point",
     "observed_behavior", "task_context",
 }
-CONFIDENCE = {"CONFIRMED", "PROVISIONAL", "UNRESOLVED", "REFUTED"}
+CONFIDENCE = {"CONFIRMED", "CONFIRMED_BEHAVIOR_ONLY", "PROVISIONAL", "UNRESOLVED", "REFUTED"}
 SEVERITY = {f"S{i}" for i in range(5)}
 STATUS = {
     "OPEN", "INVESTIGATING", "FIXED_UNVERIFIED", "VERIFIED",

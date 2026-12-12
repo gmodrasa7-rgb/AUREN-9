@@ -8,6 +8,7 @@ from typing import Any
 
 TEXT_TYPES = {"text", "multimodal_text", "code", "execution_output", "tether_browsing_display"}
 HIDDEN_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context"}
+HIDDEN_CHANNELS = {"analysis", "justify", "confidence", "delegate_summary", "juicepred"}
 COMMON_ROLES = {"user", "assistant", "system", "developer", "tool"}
 
 def digest(raw: bytes) -> str:
@@ -53,11 +54,13 @@ def make_record(cid, nid, parent, children, message):
     kind = str(content.get("content_type") or "unknown")
     hidden = bool(meta.get("is_visually_hidden_from_conversation", False))
     visible = role == "user" or (role == "assistant" and not hidden
-                                  and recipient in (None, "", "all") and kind not in HIDDEN_TYPES)
-    text_allowed = not hidden and kind not in HIDDEN_TYPES and role not in {"system", "developer"} and (
-        visible or role == "tool" or (role not in COMMON_ROLES and role != "unknown")
-        or (role == "assistant" and recipient not in (None, "", "all")))
+                                  and recipient in (None, "", "all") and kind not in HIDDEN_TYPES
+                                  and channel_key not in HIDDEN_CHANNELS)
+    text_allowed = (not hidden and kind not in HIDDEN_TYPES and role not in {"system", "developer"}
+                    and (visible or role == "tool" or (role not in COMMON_ROLES and role != "unknown")
+                         or (role == "assistant" and recipient not in (None, "", "all"))))
     channel = message.get("channel", meta.get("message_type"))
+    channel_key = str(channel).strip().lower() if channel is not None else ""
     created = message.get("create_time", message.get("created_at"))
     actor = "tool" if role == "tool" or (role not in COMMON_ROLES and role != "unknown") else role
     event_type = ("tool_call" if role == "assistant" and recipient not in (None, "", "all")
@@ -90,17 +93,25 @@ def graph_integrity(mapping):
     """Compare explicit child edges with parent-derived edges; never repair silently."""
     derived = {str(k): set() for k in mapping}
     dangling_parents, dangling_children, missing_children, extra_children = [], [], [], []
-    duplicate_children, invalid_children = [], []
+    duplicate_children, malformed_children, missing_parent_fields, invalid_parent_types = [], [], [], []
     for nid, raw in mapping.items():
         node = raw if isinstance(raw, dict) else {}
+        if "parent" not in node:
+            missing_parent_fields.append({"node_id": str(nid)})
         parent = node.get("parent")
+        if parent is not None and not isinstance(parent, str):
+            invalid_parent_types.append({"node_id": str(nid), "parent_type": type(parent).__name__})
         if isinstance(parent, str):
             if parent in derived: derived[parent].add(str(nid))
             else: dangling_parents.append({"node_id": str(nid), "parent_node_id": parent})
     for nid, raw in mapping.items():
         node = raw if isinstance(raw, dict) else {}
         explicit = node.get("children")
-        if not isinstance(explicit, list): continue
+        if "children" not in node:
+            continue
+        if not isinstance(explicit, list):
+            malformed_children.append({"node_id": str(nid), "children_type": type(explicit).__name__})
+            continue
         values = [str(x) for x in explicit]
         if len(values) != len(set(values)):
             duplicate_children.append({"node_id": str(nid), "child_node_ids": values})
@@ -118,7 +129,11 @@ def graph_integrity(mapping):
         "missing_child_edges": missing_children,
         "extra_child_edges": extra_children,
         "duplicate_child_refs": duplicate_children,
-        "consistent": not any((dangling_parents, dangling_children, missing_children, extra_children, duplicate_children))
+        "malformed_children_fields": malformed_children,
+        "missing_parent_fields": missing_parent_fields,
+        "invalid_parent_types": invalid_parent_types,
+        "consistent": not any((dangling_parents, dangling_children, missing_children, extra_children,
+                               duplicate_children, malformed_children, missing_parent_fields, invalid_parent_types))
     }
 
 def extract_conversation(conv, source_file):
@@ -192,6 +207,14 @@ def extract_conversation(conv, source_file):
         path_known = (graph.get("active_path_status") == "RESOLVED") if isinstance(mapping, dict) else True
         r["active_path_member"] = (r["node_id"] in active) if path_known else None
         r["is_alternative_branch"] = (bool(active) and not r["active_path_member"]) if path_known else None
+    message_ids = [r.get("message_id") for r in records if r.get("message_id") is not None]
+    seen_message_ids, duplicate_message_ids = set(), []
+    for message_id in message_ids:
+        key = str(message_id)
+        if key in seen_message_ids and key not in duplicate_message_ids:
+            duplicate_message_ids.append(key)
+        seen_message_ids.add(key)
+    graph["duplicate_message_ids"] = duplicate_message_ids
     summary = {"conversation_id": cid, "title": str(conv.get("title") or "(untitled)"),
                "created_at": iso_time(conv.get("create_time")), "updated_at": iso_time(conv.get("update_time")),
                "source_file": source_file, "graph": graph, "node_count": len(records),

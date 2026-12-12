@@ -279,7 +279,8 @@ def find_duplicate_json_keys(value, path="$"):
 
 def parse_json_document(raw, label):
     try: data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=JSONObject)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc: raise ValueError(f"{label}: invalid JSON: {exc}") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError(f"{label}: invalid JSON or parser nesting limit exceeded: {exc}") from exc
     if isinstance(data, list): return data, data
     if isinstance(data, dict):
         for key in ("conversations", "items"):
@@ -339,10 +340,14 @@ def source_files(path):
                 ratio = info.file_size / max(info.compress_size, 1)
                 if info.file_size > 1024 * 1024 and ratio > MAX_COMPRESSION_RATIO:
                     raise ValueError(f"{info.filename}: suspicious compression ratio ({ratio:.1f}:1)")
-            result = []
+            result, actual_total = [], 0
             for info in infos:
                 with z.open(info, "r") as stream:
-                    result.append((info.filename, _read_limited(stream, MAX_JSON_ENTRY_BYTES, info.filename)))
+                    raw = _read_limited(stream, MAX_JSON_ENTRY_BYTES, info.filename)
+                actual_total += len(raw)
+                if actual_total > MAX_TOTAL_JSON_BYTES:
+                    raise ValueError(f"Actual decompressed JSON exceeds maximum allowed size ({MAX_TOTAL_JSON_BYTES} bytes)")
+                result.append((info.filename, raw))
             return result, "zip"
     if path.stat().st_size > MAX_JSON_ENTRY_BYTES:
         raise ValueError(f"{path.name}: exceeds maximum allowed size ({MAX_JSON_ENTRY_BYTES} bytes)")

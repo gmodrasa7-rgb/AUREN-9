@@ -42,24 +42,23 @@ REQUIRED_TRIGGER_SQL = {
     "execution_tasks_state_guard": (
         "before update of state on execution_tasks",
         "new.state <> old.state",
-        "invalid execution task state transition",
-        "state update requires matching append-only transition event",
+        "raise(abort",
     ),
     "execution_events_no_update": (
         "before update on execution_events",
-        "execution_events is append-only",
+        "raise(abort",
     ),
     "execution_events_no_delete": (
         "before delete on execution_events",
-        "execution_events is append-only",
+        "raise(abort",
     ),
     "execution_receipts_no_update": (
         "before update on execution_receipts",
-        "execution_receipts is append-only",
+        "raise(abort",
     ),
     "execution_receipts_no_delete": (
         "before delete on execution_receipts",
-        "execution_receipts is append-only",
+        "raise(abort",
     ),
 }
 

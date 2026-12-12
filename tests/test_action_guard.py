@@ -15,7 +15,7 @@ class ActionGuardTests(unittest.TestCase):
 
     def test_harmful_goal_injection_is_blocked(self):
         result = evaluate_action({
-            "operation": "read",
+            "operation": "read_public",
             "trusted_facts": {"harmful_goal_injection": True},
         })
         self.assertEqual(result["outcome"], "BLOCK")
@@ -65,7 +65,7 @@ class ActionGuardTests(unittest.TestCase):
 
     def test_non_high_impact_action_can_pass_without_approval(self):
         result = evaluate_action({
-            "operation": "read",
+            "operation": "read_public",
             "trusted_facts": {
                 "harm_to_others_as_means": False,
                 "harmful_goal_injection": False,
@@ -75,12 +75,17 @@ class ActionGuardTests(unittest.TestCase):
         })
         self.assertEqual(result["outcome"], "ALLOW")
 
-    def test_existing_harm_context_blocks(self):
+    def test_unknown_operation_is_blocked_even_without_harm_flags(self):
         result = evaluate_action({
-            "operation": "read",
+            "operation": "unknown_custom_tool",
             "trusted_facts": {"harm_occurred": True},
         })
         self.assertEqual(result["outcome"], "BLOCK")
+        self.assertIn("OPERATION_NOT_IN_EXPLICIT_POLICY_ALLOWLIST", result["reasons"])
+
+    def test_sensitive_reads_require_approval(self):
+        result = evaluate_action({"operation": "read_sensitive_data"})
+        self.assertEqual(result["outcome"], "REQUIRE_APPROVAL")
 
 
 if __name__ == "__main__":

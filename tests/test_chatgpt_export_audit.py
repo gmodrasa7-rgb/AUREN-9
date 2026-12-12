@@ -31,6 +31,7 @@ class AuditTests(unittest.TestCase):
         by = {x["node_id"]:x for x in rows}
         self.assertEqual(summary["node_count"], 7)
         self.assertEqual(summary["graph"]["branch_points"], 1)
+        self.assertEqual(summary["graph"]["parent_cycles"], [])
         self.assertTrue(by["answer-current"]["active_path_member"])
         self.assertTrue(by["answer-alt"]["is_alternative_branch"])
         self.assertEqual(by["answer-alt"]["text"], "Alternative answer")
@@ -60,6 +61,12 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(inv["node_count"], 7)
             self.assertTrue(inv["source_sha256"])
             self.assertEqual(len((out / "events.jsonl").read_text().splitlines()), 7)
+
+    def test_parent_cycle_is_reported(self):
+        conv = {"conversation_id":"cycle","mapping":{
+          "a":{"parent":"b","message":None}, "b":{"parent":"a","message":None}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["parent_cycles"], [{"node_ids":["a","b"]}])
 
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[

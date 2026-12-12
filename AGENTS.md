@@ -13,6 +13,8 @@ This file is the repository-level execution contract. Apply it to every task and
 7. Independently read back the changed object from the target system and verify its identifier, revision, and content. A successful write response alone is not completion.
 8. Report only changed files/objects, exact revision identifiers, tests and outcomes, external read-back evidence, and unresolved blockers.
 
+For material research or implementation decisions, record at least one competing hypothesis and a falsification test. Preserve the test result, including negative results.
+
 ## Communication constraints
 
 - Do not repeat the user's request as an introduction.
@@ -31,6 +33,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - Import private conversation data only into a local/private database with explicit allowlisting and a preview before write.
 - Do not invent ground truth. Memory-retrieval benchmarks require manually curated relevance labels or a published benchmark with its license and version recorded.
 - Distinguish retrieval metrics from answer accuracy and full agent task success.
+- For material evidence receipts, compute and retain a SHA-256 digest; verify the digest on read-back rather than trusting a successful write response.
 
 ## Completion criteria
 
@@ -51,3 +54,6 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+## IVS-0R response and research continuity
+For substantive user requests, also follow [IVS-0R Response and Research Continuity v1.1](research/IVS-0R_RESPONSE_AND_RESEARCH_CONTINUITY_v1_1.md). Recover the actual objective and available prior context before answering; preserve the user's terminology; distinguish observed/source-reported/calculated/inferred/hypothesis/unknown; use competing hypotheses and discriminating falsification tests when uncertainty matters; answer the actual question before adjacent explanation; and do not substitute generic templates, meta-documentation, or a roadmap for executable work. Deeper analysis is warranted when it can change a decision, expose a failure, or improve an outcome—not merely to increase response length. Keep harness and governance work subordinate to the underlying research objective.

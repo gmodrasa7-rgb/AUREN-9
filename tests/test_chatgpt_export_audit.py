@@ -1,6 +1,6 @@
 import json, tempfile, unittest, zipfile
 from pathlib import Path
-from tools.audit_chatgpt_export import build_audit, extract_conversation, parse_json, find_duplicate_json_keys
+from tools.audit_chatgpt_export import (build_audit, extract_conversation, parse_json, find_duplicate_json_keys,\n    source_files, MAX_JSON_ENTRY_BYTES, MAX_COMPRESSION_RATIO)
 
 def fixture():
     return {"conversation_id":"conv-branch","title":"Branch audit","current_node":"answer-current",
@@ -189,6 +189,38 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(integrity["invalid_child_types"], [
             {"node_id":"a","child_index":0,"child_type":"int"}
         ])
+
+
+    def test_oversized_json_file_is_rejected_before_read(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "conversations.json"
+            with source.open("wb") as stream:
+                stream.truncate(MAX_JSON_ENTRY_BYTES + 1)
+            with self.assertRaisesRegex(ValueError, "exceeds maximum allowed size"):
+                source_files(source)
+
+
+    def test_suspicious_zip_compression_ratio_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "bomb.zip"
+            payload = b"0" * (2 * 1024 * 1024)
+            with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("conversations.json", payload)
+            with self.assertRaisesRegex(ValueError, "suspicious compression ratio"):
+                source_files(source)
+
+
+    def test_zip_entry_count_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "many.zip"
+            with zipfile.ZipFile(source, "w") as archive:
+                for index in range(501):
+                    archive.writestr(f"conversations-{index:03}.json", "[]")
+            with self.assertRaisesRegex(ValueError, "Too many conversation JSON entries"):
+                source_files(source)
 
 
     def test_active_path_with_missing_parent_is_unknown(self):

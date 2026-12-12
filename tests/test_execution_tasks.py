@@ -68,4 +68,22 @@ class ExecutionTaskTests(unittest.TestCase):
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))
   with self.assertRaises(sqlite3.IntegrityError): c.execute("UPDATE execution_tasks SET state='TESTED' WHERE task_id=?",(t,))
   c.close()
+
+ def test_next_returns_concrete_action_for_pending_task(self):
+  t=self.create()
+  result=self.run_cli('next')
+  self.assertEqual(result['count'],1)
+  item=result['tasks'][0]
+  self.assertEqual(item['task_id'],t)
+  self.assertEqual(item['next_state'],'INVESTIGATED')
+  self.assertEqual(item['required_receipt_stage'],'INVESTIGATION')
+  self.assertIn('primary sources',item['next_action'])
+ def test_next_marks_terminal_task_without_suggesting_more_work(self):
+  t=self.create()
+  self.advance(t,'BLOCKED',{'blocker':'external permission unavailable','next_action':'obtain repository permission'})
+  self.advance(t,'CANCELLED',{'reason':'test terminal state'})
+  result=self.run_cli('next','--task',t)
+  self.assertEqual(result['count'],1)
+  self.assertIsNone(result['tasks'][0]['next_state'])
+  self.assertIn('terminal',result['tasks'][0]['next_action'])
 if __name__=='__main__': unittest.main()

@@ -80,13 +80,24 @@ def make_record(cid, nid, parent, children, message):
             "model_slug": meta.get("model_slug") or message.get("model")}
 
 def active_path(mapping, current):
-    if not isinstance(current, str) or current not in mapping: return []
+    if not isinstance(current, str): return [], "UNKNOWN_MISSING"
+    if current not in mapping: return [], "UNKNOWN_UNRESOLVED"
     path, seen, node_id = [], set(), current
-    while node_id and node_id in mapping and node_id not in seen:
+    while True:
+        if node_id in seen:
+            return list(reversed(path)), "UNKNOWN_CYCLE"
+        if node_id not in mapping:
+            return list(reversed(path)), "UNKNOWN_ORPHAN_ANCESTRY"
         seen.add(node_id); path.append(node_id)
         node = mapping[node_id]
-        node_id = node.get("parent") if isinstance(node, dict) else None
-    return list(reversed(path))
+        if not isinstance(node, dict) or "parent" not in node:
+            return list(reversed(path)), "UNKNOWN_MALFORMED_ANCESTRY"
+        parent = node.get("parent")
+        if parent is None:
+            return list(reversed(path)), "RESOLVED"
+        if not isinstance(parent, str):
+            return list(reversed(path)), "UNKNOWN_MALFORMED_ANCESTRY"
+        node_id = parent
 
 
 def graph_integrity(mapping):
@@ -157,13 +168,7 @@ def extract_conversation(conv, source_file):
             records.append(make_record(cid, str(nid), node.get("parent") if isinstance(node.get("parent"), str) else None,
                                        children, node.get("message")))
         current_node = conv.get("current_node")
-        active = active_path(mapping, current_node)
-        if not isinstance(current_node, str):
-            current_node_status = "UNKNOWN_MISSING"
-        elif current_node not in mapping:
-            current_node_status = "UNKNOWN_UNRESOLVED"
-        else:
-            current_node_status = "RESOLVED"
+        active, current_node_status = active_path(mapping, current_node)
         for start in mapping:
             seen_order, seen, cursor, cycle_found = [], set(), start, False
             while cursor in mapping:
@@ -179,8 +184,6 @@ def extract_conversation(conv, source_file):
                 cycle = sorted(seen_order[seen_order.index(cursor):])
                 if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
         integrity = graph_integrity(mapping)
-        if any(set(cycle["node_ids"]).intersection(active) for cycle in cycles):
-            current_node_status = "UNKNOWN_CYCLE"
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
                  "active_path_status": current_node_status,
                  "branch_points": sum(len(v) > 1 for v in derived.values()),

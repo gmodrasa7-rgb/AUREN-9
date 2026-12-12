@@ -122,6 +122,40 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(summary["graph"]["edge_integrity"]["duplicate_child_refs"],
                          [{"node_id":"a","child_node_ids":["b","b"]}])
 
+
+    def test_analysis_channel_is_not_user_visible(self):
+        conv = {"conversation_id":"hidden-analysis","current_node":"a","mapping":{
+          "a":{"parent":None,"children":[],"message":{"id":"a","author":{"role":"assistant"},
+            "channel":"analysis","recipient":"all","content":{"content_type":"text","parts":["private reasoning"]}}},
+          "b":{"parent":"a","children":[],"message":{"id":"b","author":{"role":"assistant"},
+            "channel":"final","recipient":"all","content":{"content_type":"text","parts":["public answer"]}}}}}
+        summary, rows = extract_conversation(conv, "conversations.json")
+        by_id = {row.get("message_id"): row for row in rows}
+        self.assertFalse(by_id["a"]["user_visible"])
+        self.assertEqual(by_id["a"]["text"], "")
+        self.assertTrue(by_id["b"]["user_visible"])
+        self.assertEqual(by_id["b"]["text"], "public answer")
+        self.assertEqual(summary["assistant_visible_output_count"], 1)
+
+    def test_malformed_graph_metadata_is_not_consistent(self):
+        conv = {"conversation_id":"malformed-graph","current_node":"a","mapping":{
+          "a":{"children":"not-a-list","parent":None,"message":None},
+          "b":{"parent":7,"message":None},
+          "c":{"children":[],"message":None}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        integrity = summary["graph"]["edge_integrity"]
+        self.assertFalse(integrity["consistent"])
+        self.assertEqual(integrity["malformed_children_fields"], [{"node_id":"a","children_type":"str"}])
+        self.assertEqual(integrity["invalid_parent_types"], [{"node_id":"b","parent_type":"int"}])
+        self.assertEqual(integrity["missing_parent_fields"], [{"node_id":"c"}])
+
+    def test_duplicate_message_ids_are_reported(self):
+        conv = {"conversation_id":"duplicate-message-id","current_node":"b","mapping":{
+          "a":{"parent":None,"children":["b"],"message":{"id":"same","author":{"role":"user"},"content":{"content_type":"text","parts":["A"]}}},
+          "b":{"parent":"a","children":[],"message":{"id":"same","author":{"role":"assistant"},"content":{"content_type":"text","parts":["B"]}}}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["duplicate_message_ids"], ["same"])
+
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[
           {"id":"u","author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}},

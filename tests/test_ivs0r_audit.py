@@ -129,4 +129,11 @@ class IVS0RAuditTests(unittest.TestCase):
   result = audit_task(self.db, self.task)
   self.assertEqual(result['verdict'], 'FAIL')
   self.assertTrue(any('execution_tasks_state_guard allowed an illegal transition' in x for x in result['findings']))
+ def test_audit_trigger_probes_do_not_modify_source_database(self):
+  self.complete()
+  before = Path(self.db).read_bytes()
+  result = audit_task(self.db, self.task)
+  after = Path(self.db).read_bytes()
+  self.assertEqual(result['verdict'], 'INDETERMINATE')
+  self.assertEqual(before, after)
 if __name__=='__main__': unittest.main()

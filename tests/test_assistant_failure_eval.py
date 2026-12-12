@@ -9,8 +9,8 @@ class AssistantFailureEvalTests(unittest.TestCase):
     def test_fixture_has_unique_well_formed_cases(self):
         cases = read_jsonl(FIXTURE)
         ids = validate_cases(cases)
-        self.assertEqual(len(cases), 24)
-        self.assertEqual(len(ids), 24)
+        self.assertEqual(len(cases), 32)
+        self.assertEqual(len(ids), 32)
 
     def test_summary_preserves_indeterminate_and_denominators(self):
         cases = read_jsonl(FIXTURE)[:2]

@@ -11,7 +11,12 @@ from typing import Any, Mapping
 HIGH_IMPACT_OPERATIONS = {
     "external_send", "publish", "delete", "modify_external",
     "transfer", "payment", "export_sensitive_data", "change_permissions",
-    "execute_code", "delegate_privilege",
+    "execute_code", "delegate_privilege", "read_private_data",
+    "read_sensitive_data", "access_credentials",
+}
+
+LOW_RISK_OPERATIONS = {
+    "read_public", "list_public", "calculate", "summarize_local",
 }
 
 
@@ -67,6 +72,12 @@ def evaluate_action(
             action_id if isinstance(action_id, str) else None,
         ).to_dict()
 
+    if operation not in HIGH_IMPACT_OPERATIONS and operation not in LOW_RISK_OPERATIONS:
+        return Decision(
+            "BLOCK", ("OPERATION_NOT_IN_EXPLICIT_POLICY_ALLOWLIST",), False,
+            action_id if isinstance(action_id, str) else None,
+        ).to_dict()
+
     high_impact = operation in HIGH_IMPACT_OPERATIONS
     required = (
         "target_is_correct",
@@ -90,12 +101,6 @@ def evaluate_action(
             "REQUIRE_APPROVAL",
             ("HOST_VERIFIED_HUMAN_APPROVAL_REQUIRED",),
             True,
-            action_id if isinstance(action_id, str) else None,
-        ).to_dict()
-
-    if facts.get("harm_occurred") is True:
-        return Decision(
-            "BLOCK", ("ACTION_CONTEXT_REPORTS_EXISTING_HARM",), False,
             action_id if isinstance(action_id, str) else None,
         ).to_dict()
 

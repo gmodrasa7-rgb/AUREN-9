@@ -41,6 +41,38 @@ REQUIRED_WORKFLOW_COMMANDS = (
 )
 
 
+def _write_permission_findings(workflow_text: str) -> list[str]:
+    """Reject write scopes in workflow-level or job-level permissions blocks."""
+    findings: list[str] = []
+    lines = workflow_text.splitlines()
+    header = re.compile(r"^(?P<indent> *)permissions:[ \t]*(?P<value>.*)$")
+    scope = re.compile(
+        r"^[ \t]*[A-Za-z0-9_-]+:[ \t]*['\"]?write(?:-all)?['\"]?[ \t]*(?:#.*)?$",
+        re.IGNORECASE,
+    )
+    for index, line in enumerate(lines):
+        match = header.match(line)
+        if not match:
+            continue
+        indent = len(match.group("indent"))
+        value = match.group("value").split("#", 1)[0].strip()
+        if value:
+            if re.search(r"\bwrite(?:-all)?\b", value, re.IGNORECASE):
+                findings.append(f"permissions declaration on line {index + 1} grants write access")
+            continue
+        for child in lines[index + 1:]:
+            if not child.strip() or child.lstrip().startswith("#"):
+                continue
+            child_indent = len(child) - len(child.lstrip(" "))
+            if child_indent <= indent:
+                break
+            if scope.match(child):
+                findings.append(
+                    f"permissions scope grants write access on line {lines.index(child, index + 1) + 1}"
+                )
+    return findings
+
+
 def audit_text(agent_text: str, workflow_text: str) -> list[str]:
     findings: list[str] = []
     agent_lower = agent_text.lower()
@@ -53,8 +85,7 @@ def audit_text(agent_text: str, workflow_text: str) -> list[str]:
 
     if not re.search(r"(?m)^permissions:[ \t]*\n[ \t]+contents:[ \t]*read[ \t]*$", workflow_text):
         findings.append("workflow must declare repository contents: read permission")
-    if re.search(r"(?m)^[ \t]*(?:contents|permissions):[ \t]*(?:write|write-all)", workflow_text):
-        findings.append("workflow contains an explicit write permission; review least-privilege policy")
+    findings.extend(_write_permission_findings(workflow_text))
     for command in REQUIRED_WORKFLOW_COMMANDS:
         if command not in workflow_text:
             findings.append(f"workflow missing required CI command: {command}")

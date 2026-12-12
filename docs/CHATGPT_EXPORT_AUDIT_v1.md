@@ -26,5 +26,8 @@ Node count differs from message count because root nodes may have no message. Al
 ## Privacy
 ZIP, JSONL, inventory, extracted text, attachment metadata and adjudication labels remain private. Do not commit them to GitHub or submit them to external LLM judges. Public repository artifacts must be synthetic fixtures, schema, code and non-identifying aggregates only.
 
+## Input resource limits
+Untrusted input is bounded before JSON parsing: source archive at 256 MiB, each selected JSON entry at 64 MiB, aggregate selected JSON at 256 MiB, and at most 500 conversation JSON entries. ZIP entries with encryption or a compression ratio above 200:1 (for entries larger than 1 MiB) are rejected. Reads are bounded, and source-file SHA-256 is streamed in 1 MiB chunks. These are conservative operational defaults, not a guarantee against every parser-level CPU or memory exhaustion vector; review limits against representative real exports before increasing them.
+
 ## Limits
 The export format is undocumented. Deleted conversations cannot be restored by export. Flat messages cannot reveal branches absent from their source. Attachment digests cover metadata, not binary files; binary-file hashing requires a separately verified attachment manifest.

@@ -99,14 +99,17 @@ def extract_conversation(conv, source_file):
                                        children, node.get("message")))
         active = active_path(mapping, conv.get("current_node"))
         for start in mapping:
-            seen, cursor = set(), start
-            while cursor in mapping and cursor not in seen:
+            seen, cursor, has_cycle = set(), start, False
+            while cursor in mapping:
+                if cursor in seen:
+                    has_cycle = True
+                    break
                 seen.add(cursor)
                 node = mapping[cursor]
                 parent = node.get("parent") if isinstance(node, dict) else None
                 if not isinstance(parent, str): break
                 cursor = parent
-            if cursor in seen:
+            if has_cycle:
                 cycle = sorted(seen)
                 if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),

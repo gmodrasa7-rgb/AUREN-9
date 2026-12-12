@@ -105,7 +105,7 @@ def graph_integrity(mapping):
     derived = {str(k): set() for k in mapping}
     dangling_parents, dangling_children, missing_children, extra_children = [], [], [], []
     duplicate_children, malformed_children, missing_parent_fields, invalid_parent_types = [], [], [], []
-    missing_children_fields = []
+    invalid_child_types, missing_children_fields = [], []
     for nid, raw in mapping.items():
         node = raw if isinstance(raw, dict) else {}
         if "parent" not in node:
@@ -125,6 +125,10 @@ def graph_integrity(mapping):
         if not isinstance(explicit, list):
             malformed_children.append({"node_id": str(nid), "children_type": type(explicit).__name__})
             continue
+        for index, child in enumerate(explicit):
+            if not isinstance(child, str):
+                invalid_child_types.append({"node_id": str(nid), "child_index": index,
+                                            "child_type": type(child).__name__})
         values = [str(x) for x in explicit]
         if len(values) != len(set(values)):
             duplicate_children.append({"node_id": str(nid), "child_node_ids": values})
@@ -146,9 +150,10 @@ def graph_integrity(mapping):
         "missing_children_fields": missing_children_fields,
         "missing_parent_fields": missing_parent_fields,
         "invalid_parent_types": invalid_parent_types,
+        "invalid_child_types": invalid_child_types,
         "consistent": not any((dangling_parents, dangling_children, missing_children, extra_children,
                                duplicate_children, malformed_children, missing_children_fields,
-                               missing_parent_fields, invalid_parent_types))
+                               missing_parent_fields, invalid_parent_types, invalid_child_types))
     }
 
 def extract_conversation(conv, source_file):
@@ -257,15 +262,19 @@ def find_duplicate_json_keys(value, path="$"):
     return findings
 
 
-def parse_json(raw, label):
+def parse_json_document(raw, label):
     try: data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=JSONObject)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc: raise ValueError(f"{label}: invalid JSON: {exc}") from exc
-    if isinstance(data, list): return data
+    if isinstance(data, list): return data, data
     if isinstance(data, dict):
         for key in ("conversations", "items"):
-            if isinstance(data.get(key), list): return data[key]
-        if isinstance(data.get("mapping"), dict) or isinstance(data.get("messages"), list): return [data]
+            if isinstance(data.get(key), list): return data, data[key]
+        if isinstance(data.get("mapping"), dict) or isinstance(data.get("messages"), list): return data, [data]
     raise ValueError(f"{label}: expected conversation list/object")
+
+
+def parse_json(raw, label):
+    return parse_json_document(raw, label)[1]
 
 def source_files(path):
     path = Path(path)
@@ -298,10 +307,10 @@ def build_audit(input_path, output_dir):
     with (out / "events.jsonl").open("w", encoding="utf-8", newline="\n") as stream:
         for filename, raw in files:
             inv["source_files"].append({"name": filename, "sha256": digest(raw), "bytes": len(raw)})
-            try: conversations = parse_json(raw, filename)
+            try: document, conversations = parse_json_document(raw, filename)
             except ValueError as exc:
                 inv["errors"].append({"source_file": filename, "error": str(exc)}); continue
-            for finding in find_duplicate_json_keys(conversations):
+            for finding in find_duplicate_json_keys(document):
                 inv["errors"].append({"source_file": filename, **finding,
                                       "error": "duplicate JSON object member names; parser retains last value"})
             for index, conv in enumerate(conversations):

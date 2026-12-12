@@ -48,9 +48,10 @@ class IVS0RAuditTests(unittest.TestCase):
 
  def test_receipt_event_digest_binding_detects_tamper(self):
   self.complete()
+  subprocess.run([sys.executable,str(CLI),'receipt','--db',self.db,'--task',self.task,'--stage','FAILURE','--payload-json','{"failure":"test receipt"}'],check=True,capture_output=True,text=True)
   con=sqlite3.connect(self.db)
   con.execute('DROP TRIGGER execution_events_no_update')
-  row=con.execute("SELECT sequence,payload_json FROM execution_events WHERE task_id=? AND action='RECEIPT_RECORDED' LIMIT 1",(self.task,)).fetchone()
+  row=con.execute("SELECT sequence,payload_json FROM execution_events WHERE task_id=? AND action='RECEIPT_RECORDED' ORDER BY sequence DESC LIMIT 1",(self.task,)).fetchone()
   payload=json.loads(row[1]); payload['payload_sha256']='f'*64
   con.execute("UPDATE execution_events SET payload_json=? WHERE task_id=? AND sequence=?",(json.dumps(payload),self.task,row[0]))
   con.commit(); con.close()

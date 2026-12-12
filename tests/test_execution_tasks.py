@@ -51,6 +51,10 @@ class ExecutionTaskTests(unittest.TestCase):
  def test_scope_change_and_task_close_require_fresh_purpose_gate(self):
   t=self.create()
   self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  prior=self.run_cli('show','--task',t)
+  stale=next(x for x in prior['events'] if x['to_state']=='INVESTIGATED')['payload']['evidence']['purpose_gate']
+  stale_evidence={'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds','purpose_gate':stale}
+  self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps(stale_evidence),ok=False)
   self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps({'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'}),ok=False)
   self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'})
   self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/x.py'],'change_summary':'change'})

@@ -164,6 +164,8 @@ def extract_conversation(conv, source_file):
                 cycle = sorted(seen_order[seen_order.index(cursor):])
                 if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
         integrity = graph_integrity(mapping)
+        if any(set(cycle["node_ids"]).intersection(active) for cycle in cycles):
+            current_node_status = "UNKNOWN_CYCLE"
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
                  "active_path_status": current_node_status,
                  "branch_points": sum(len(v) > 1 for v in derived.values()),

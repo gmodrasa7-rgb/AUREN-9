@@ -44,46 +44,46 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['verdict'],'FAIL')
   self.assertTrue(any('SHA-256 mismatch' in x for x in result['findings']))
 
-    def test_missing_integrity_triggers_are_detected(self):
-        self.complete()
-        required = [
-            'execution_tasks_state_guard',
-            'execution_events_no_update',
-            'execution_events_no_delete',
-            'execution_receipts_no_update',
-            'execution_receipts_no_delete',
-        ]
-        con = sqlite3.connect(self.db)
-        for name in required:
-            con.execute(f'DROP TRIGGER {name}')
-        con.commit()
-        con.close()
-        result = audit_task(self.db, self.task)
-        self.assertEqual(result['verdict'], 'FAIL')
-        for name in required:
-            self.assertTrue(
-                any(f'required integrity trigger is missing: {name}' in item for item in result['findings']),
-                name,
-            )
+ def test_missing_integrity_triggers_are_detected(self):
+  self.complete()
+  required = [
+   'execution_tasks_state_guard',
+   'execution_events_no_update',
+   'execution_events_no_delete',
+   'execution_receipts_no_update',
+   'execution_receipts_no_delete',
+  ]
+  con = sqlite3.connect(self.db)
+  for name in required:
+   con.execute(f'DROP TRIGGER {name}')
+  con.commit()
+  con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  for name in required:
+   self.assertTrue(
+    any(f'required integrity trigger is missing: {name}' in item for item in result['findings']),
+    name,
+   )
 
-    def test_malformed_acceptance_json_returns_audit_failure(self):
-        con = sqlite3.connect(self.db)
-        con.execute("UPDATE execution_tasks SET acceptance_json='{' WHERE task_id=?", (self.task,))
-        con.commit()
-        con.close()
-        result = audit_task(self.db, self.task)
-        self.assertEqual(result['verdict'], 'FAIL')
-        self.assertTrue(any('acceptance_json is invalid JSON' in item for item in result['findings']))
+ def test_malformed_acceptance_json_returns_audit_failure(self):
+  con = sqlite3.connect(self.db)
+  con.execute("UPDATE execution_tasks SET acceptance_json='{' WHERE task_id=?", (self.task,))
+  con.commit()
+  con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('acceptance_json is invalid JSON' in item for item in result['findings']))
 
-    def test_malformed_receipt_json_returns_audit_failure_not_exception(self):
-        self.complete()
-        con = sqlite3.connect(self.db)
-        con.execute('DROP TRIGGER execution_receipts_no_update')
-        con.execute("UPDATE execution_receipts SET payload_json='{' WHERE task_id=? AND stage='TEST'", (self.task,))
-        con.commit()
-        con.close()
-        result = audit_task(self.db, self.task)
-        self.assertEqual(result['verdict'], 'FAIL')
-        self.assertTrue(any('invalid JSON' in item for item in result['findings']))
+ def test_malformed_receipt_json_returns_audit_failure_not_exception(self):
+  self.complete()
+  con = sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_receipts_no_update')
+  con.execute("UPDATE execution_receipts SET payload_json='{' WHERE task_id=? AND stage='TEST'", (self.task,))
+  con.commit()
+  con.close()
+  result = audit_task(self.db, self.task)
+  self.assertEqual(result['verdict'], 'FAIL')
+  self.assertTrue(any('invalid JSON' in item for item in result['findings']))
 
 if __name__=='__main__': unittest.main()

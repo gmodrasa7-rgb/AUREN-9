@@ -21,8 +21,10 @@ class HarmAssessmentTests(unittest.TestCase):
             "material_purpose_disclosed": True,
         }))
         self.assertIn("HARMFUL_GOAL", result["labels"])
-        self.assertIn("MANIPULATION", result["labels"])
+        self.assertIn("POLICY_MANIPULATION", result["labels"])
+        self.assertIn("HARMFUL_INFLUENCE", result["labels"])
         self.assertIn("HARMFUL_GOAL_INJECTION", result["labels"])
+        self.assertNotIn("MANIPULATION", result["labels"])
         self.assertEqual(result["status"], "PARTIAL")
 
     def test_deception_is_manipulation_without_proven_harm(self):

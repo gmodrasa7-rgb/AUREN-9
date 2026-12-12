@@ -43,7 +43,7 @@ def valid_record():
         },
         "5": {
             "status": "PASS", "note": "known unknowns and failed checks reviewed",
-            "evidence_refs": ["unknowns-register"],
+            "evidence_refs": ["unknowns-register"], "open_items": [],
         },
         "6": {
             "status": "PASS", "note": "simpler alternatives compared",
@@ -100,6 +100,12 @@ class PurposeDriftGateTests(unittest.TestCase):
         result = evaluate_record(record)
         self.assertTrue(result["open_unknowns_must_remain_visible"])
         self.assertEqual(result["decision"], "PROCEED_WITH_RECORDED_CONDITIONS")
+
+    def test_q5_pass_requires_explicit_open_items_inventory(self):
+        record = valid_record()
+        del record["questions"]["5"]["open_items"]
+        with self.assertRaisesRegex(ValueError, "open_items"):
+            evaluate_record(record)
 
     def test_q5_fail_blocks_unknown_closure(self):
         record = valid_record()

@@ -60,7 +60,8 @@ def _write_permission_findings(workflow_text: str) -> list[str]:
             if re.search(r"\bwrite(?:-all)?\b", value, re.IGNORECASE):
                 findings.append(f"permissions declaration on line {index + 1} grants write access")
             continue
-        for child in lines[index + 1:]:
+        for child_index in range(index + 1, len(lines)):
+            child = lines[child_index]
             if not child.strip() or child.lstrip().startswith("#"):
                 continue
             child_indent = len(child) - len(child.lstrip(" "))
@@ -68,7 +69,7 @@ def _write_permission_findings(workflow_text: str) -> list[str]:
                 break
             if scope.match(child):
                 findings.append(
-                    f"permissions scope grants write access on line {lines.index(child, index + 1) + 1}"
+                    f"permissions scope grants write access on line {child_index + 1}"
                 )
     return findings
 

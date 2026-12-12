@@ -85,6 +85,42 @@ def active_path(mapping, current):
         node_id = node.get("parent") if isinstance(node, dict) else None
     return list(reversed(path))
 
+
+def graph_integrity(mapping):
+    """Compare explicit child edges with parent-derived edges; never repair silently."""
+    derived = {str(k): set() for k in mapping}
+    dangling_parents, dangling_children, missing_children, extra_children = [], [], [], []
+    duplicate_children, invalid_children = [], []
+    for nid, raw in mapping.items():
+        node = raw if isinstance(raw, dict) else {}
+        parent = node.get("parent")
+        if isinstance(parent, str):
+            if parent in derived: derived[parent].add(str(nid))
+            else: dangling_parents.append({"node_id": str(nid), "parent_node_id": parent})
+    for nid, raw in mapping.items():
+        node = raw if isinstance(raw, dict) else {}
+        explicit = node.get("children")
+        if not isinstance(explicit, list): continue
+        values = [str(x) for x in explicit]
+        if len(values) != len(set(values)):
+            duplicate_children.append({"node_id": str(nid), "child_node_ids": values})
+        invalid = [x for x in values if x not in derived]
+        if invalid: dangling_children.append({"node_id": str(nid), "child_node_ids": invalid})
+        expected = derived[str(nid)]
+        actual = set(values)
+        absent = sorted(expected - actual)
+        unexpected = sorted(actual - expected)
+        if absent: missing_children.append({"node_id": str(nid), "child_node_ids": absent})
+        if unexpected: extra_children.append({"node_id": str(nid), "child_node_ids": unexpected})
+    return {
+        "dangling_parent_refs": dangling_parents,
+        "dangling_child_refs": dangling_children,
+        "missing_child_edges": missing_children,
+        "extra_child_edges": extra_children,
+        "duplicate_child_refs": duplicate_children,
+        "consistent": not any((dangling_parents, dangling_children, missing_children, extra_children, duplicate_children))
+    }
+
 def extract_conversation(conv, source_file):
     cid = str(conv.get("conversation_id") or conv.get("id") or "").strip()
     if not cid: raise ValueError("Conversation missing conversation_id/id")
@@ -105,7 +141,14 @@ def extract_conversation(conv, source_file):
             children = [str(x) for x in explicit] if isinstance(explicit, list) else derived[str(nid)]
             records.append(make_record(cid, str(nid), node.get("parent") if isinstance(node.get("parent"), str) else None,
                                        children, node.get("message")))
-        active = active_path(mapping, conv.get("current_node"))
+        current_node = conv.get("current_node")
+        active = active_path(mapping, current_node)
+        if not isinstance(current_node, str):
+            current_node_status = "UNKNOWN_MISSING"
+        elif current_node not in mapping:
+            current_node_status = "UNKNOWN_UNRESOLVED"
+        else:
+            current_node_status = "RESOLVED"
         for start in mapping:
             seen_order, seen, cursor, cycle_found = [], set(), start, False
             while cursor in mapping:
@@ -120,9 +163,12 @@ def extract_conversation(conv, source_file):
             if cycle_found:
                 cycle = sorted(seen_order[seen_order.index(cursor):])
                 if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
+        integrity = graph_integrity(mapping)
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
+                 "active_path_status": current_node_status,
                  "branch_points": sum(len(v) > 1 for v in derived.values()),
-                 "orphan_parent_refs": orphan, "parent_cycles": cycles}
+                 "orphan_parent_refs": orphan, "parent_cycles": cycles,
+                 "edge_integrity": integrity}
     else:
         messages = conv.get("messages")
         if isinstance(messages, list):
@@ -141,8 +187,9 @@ def extract_conversation(conv, source_file):
         else: raise ValueError("No mapping graph or flat messages found")
     for r in records:
         r["source_file"] = source_file
-        r["active_path_member"] = r["node_id"] in active
-        r["is_alternative_branch"] = bool(active) and not r["active_path_member"]
+        path_known = (graph.get("active_path_status") == "RESOLVED") if isinstance(mapping, dict) else True
+        r["active_path_member"] = (r["node_id"] in active) if path_known else None
+        r["is_alternative_branch"] = (bool(active) and not r["active_path_member"]) if path_known else None
     summary = {"conversation_id": cid, "title": str(conv.get("title") or "(untitled)"),
                "created_at": iso_time(conv.get("create_time")), "updated_at": iso_time(conv.get("update_time")),
                "source_file": source_file, "graph": graph, "node_count": len(records),

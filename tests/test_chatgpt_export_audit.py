@@ -105,6 +105,15 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(integrity["extra_child_edges"], [{"node_id":"a","child_node_ids":["ghost"]}])
         self.assertEqual(integrity["dangling_child_refs"], [{"node_id":"a","child_node_ids":["ghost"]}])
 
+    def test_active_path_cycle_is_unknown(self):
+        conv = {"conversation_id":"active-cycle","current_node":"a","mapping":{
+          "a":{"parent":"b","children":["b"],"message":None},
+          "b":{"parent":"a","children":["a"],"message":None}}}
+        summary, rows = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["active_path_status"], "UNKNOWN_CYCLE")
+        self.assertTrue(all(row["active_path_member"] is None for row in rows))
+        self.assertTrue(all(row["is_alternative_branch"] is None for row in rows))
+
     def test_duplicate_child_edges_are_reported(self):
         conv = {"conversation_id":"duplicate-edge","current_node":"a","mapping":{
           "a":{"parent":None,"children":["b","b"],"message":None},

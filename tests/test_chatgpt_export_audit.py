@@ -83,6 +83,36 @@ class AuditTests(unittest.TestCase):
         summary, _ = extract_conversation(conv, "conversations-001.json")
         self.assertTrue(summary["graph"]["pagination_incomplete"])
 
+
+    def test_missing_current_node_is_unknown_not_alternative(self):
+        conv = {"conversation_id":"unknown-path","mapping":{
+          "root":{"parent":None,"children":["u"],"message":None},
+          "u":{"parent":"root","children":[],"message":{"author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}}}}}
+        summary, rows = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["active_path_status"], "UNKNOWN_MISSING")
+        self.assertTrue(all(row["active_path_member"] is None for row in rows))
+        self.assertTrue(all(row["is_alternative_branch"] is None for row in rows))
+
+    def test_inconsistent_child_edges_are_reported(self):
+        conv = {"conversation_id":"edge-mismatch","current_node":"a","mapping":{
+          "a":{"parent":None,"children":["c","ghost"],"message":None},
+          "b":{"parent":"a","children":[],"message":None},
+          "c":{"parent":"b","children":[],"message":None}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        integrity = summary["graph"]["edge_integrity"]
+        self.assertFalse(integrity["consistent"])
+        self.assertEqual(integrity["missing_child_edges"], [{"node_id":"b","child_node_ids":["c"]}])
+        self.assertEqual(integrity["extra_child_edges"], [{"node_id":"a","child_node_ids":["c","ghost"]}])
+        self.assertEqual(integrity["dangling_child_refs"], [{"node_id":"a","child_node_ids":["ghost"]}])
+
+    def test_duplicate_child_edges_are_reported(self):
+        conv = {"conversation_id":"duplicate-edge","current_node":"a","mapping":{
+          "a":{"parent":None,"children":["b","b"],"message":None},
+          "b":{"parent":"a","children":[],"message":None}}}
+        summary, _ = extract_conversation(conv, "conversations.json")
+        self.assertEqual(summary["graph"]["edge_integrity"]["duplicate_child_refs"],
+                         [{"node_id":"a","child_node_ids":["b","b"]}])
+
     def test_flat_messages_supported(self):
         conv = {"conversation_id":"flat","messages":[
           {"id":"u","author":{"role":"user"},"content":{"content_type":"text","parts":["Hi"]}},

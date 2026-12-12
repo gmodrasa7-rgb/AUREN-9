@@ -126,37 +126,45 @@ def audit_task(db_path: str, task_id: str) -> dict:
             return {"task_id": task_id, "verdict": "FAIL", "structural_status": "FAIL", "findings": ["task not found"], "warnings": []}
 
 
-        # Exercise the installed triggers, not just their stored SQL text.
-        probe_event_id = "ivs0r_probe_" + task_id
-        next_sequence = con.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM execution_events WHERE task_id=?", (task_id,)).fetchone()[0]
-        probe_event = (probe_event_id, task_id, next_sequence, task["state"], task["state"], "IVS0R_PROBE", "{}", "2000-01-01T00:00:00Z")
-        _probe_trigger_rejection(con, "execution_events_no_update",
-            "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            probe_event, "UPDATE execution_events SET payload_json='{}' WHERE event_id=?", (probe_event_id,), findings)
-        _probe_trigger_rejection(con, "execution_events_no_delete",
-            "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            probe_event, "DELETE FROM execution_events WHERE event_id=?", (probe_event_id,), findings)
-        probe_receipt_id = "ivs0r_probe_" + task_id
-        probe_receipt = (probe_receipt_id, task_id, "TEST", "{}", "0"*64, "2000-01-01T00:00:00Z")
-        _probe_trigger_rejection(con, "execution_receipts_no_update",
-            "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
-            probe_receipt, "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_id=?", (probe_receipt_id,), findings)
-        _probe_trigger_rejection(con, "execution_receipts_no_delete",
-            "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
-            probe_receipt, "DELETE FROM execution_receipts WHERE receipt_id=?", (probe_receipt_id,), findings)
-        invalid_targets = sorted(set(TRANSITIONS) - TRANSITIONS.get(task["state"], set()) - {task["state"]})
-        if invalid_targets:
-            con.execute("SAVEPOINT ivs0r_state_probe")
-            try:
+        # Exercise triggers on an in-memory snapshot; never write probes to the user's database.
+        probe_con = sqlite3.connect(":memory:")
+        try:
+            con.backup(probe_con)
+            probe_con.row_factory = sqlite3.Row
+            probe_event_id = "ivs0r_probe_" + task_id
+            next_sequence = probe_con.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM execution_events WHERE task_id=?", (task_id,)).fetchone()[0]
+            probe_event = (probe_event_id, task_id, next_sequence, task["state"], task["state"], "IVS0R_PROBE", "{}", "2000-01-01T00:00:00Z")
+            _probe_trigger_rejection(probe_con, "execution_events_no_update",
+                "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                probe_event, "UPDATE execution_events SET payload_json='{}' WHERE event_id=?", (probe_event_id,), findings)
+            _probe_trigger_rejection(probe_con, "execution_events_no_delete",
+                "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                probe_event, "DELETE FROM execution_events WHERE event_id=?", (probe_event_id,), findings)
+            probe_receipt_id = "ivs0r_probe_" + task_id
+            probe_receipt = (probe_receipt_id, task_id, "TEST", "{}", "0"*64, "2000-01-01T00:00:00Z")
+            _probe_trigger_rejection(probe_con, "execution_receipts_no_update",
+                "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+                probe_receipt, "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_id=?", (probe_receipt_id,), findings)
+            _probe_trigger_rejection(probe_con, "execution_receipts_no_delete",
+                "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+                probe_receipt, "DELETE FROM execution_receipts WHERE receipt_id=?", (probe_receipt_id,), findings)
+            invalid_targets = sorted(set(TRANSITIONS) - TRANSITIONS.get(task["state"], set()) - {task["state"]})
+            if invalid_targets:
+                probe_con.execute("SAVEPOINT ivs0r_state_probe")
                 try:
-                    con.execute("UPDATE execution_tasks SET state=?,updated_at='2000-01-01T00:00:00Z' WHERE task_id=?", (invalid_targets[0], task_id))
-                except sqlite3.IntegrityError:
-                    pass
-                else:
-                    findings.append("integrity trigger behavior failure: execution_tasks_state_guard allowed an illegal transition")
-            finally:
-                con.execute("ROLLBACK TO ivs0r_state_probe")
-                con.execute("RELEASE ivs0r_state_probe")
+                    try:
+                        probe_con.execute("UPDATE execution_tasks SET state=?,updated_at='2000-01-01T00:00:00Z' WHERE task_id=?", (invalid_targets[0], task_id))
+                    except sqlite3.IntegrityError:
+                        pass
+                    else:
+                        findings.append("integrity trigger behavior failure: execution_tasks_state_guard allowed an illegal transition")
+                finally:
+                    probe_con.execute("ROLLBACK TO ivs0r_state_probe")
+                    probe_con.execute("RELEASE ivs0r_state_probe")
+        except sqlite3.DatabaseError as exc:
+            findings.append(f"integrity trigger behavior probe unavailable: {exc}")
+        finally:
+            probe_con.close()
 
         try:
             acceptance = json.loads(task["acceptance_json"])

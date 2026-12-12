@@ -63,6 +63,10 @@ def _validate_pass_evidence(qid: str, item: dict[str, Any]) -> None:
         denominator = value.get("denominator")
         if not isinstance(denominator, int) or isinstance(denominator, bool) or denominator < 1:
             raise ValueError("question 4: measurement.denominator must be a positive integer")
+    elif qid == "5":
+        open_items = item.get("open_items")
+        if not isinstance(open_items, list) or any(not _nonempty(entry) for entry in open_items):
+            raise ValueError("question 5: PASS requires an explicit open_items list (empty if none)")
     elif qid == "6":
         alternatives = item.get("alternatives_considered")
         if not isinstance(alternatives, list) or not alternatives or any(not _nonempty(v) for v in alternatives):

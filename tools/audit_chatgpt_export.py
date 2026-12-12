@@ -60,12 +60,14 @@ def make_record(cid, nid, parent, children, message):
     channel = message.get("channel", meta.get("message_type"))
     created = message.get("create_time", message.get("created_at"))
     actor = "tool" if role == "tool" or (role not in COMMON_ROLES and role != "unknown") else role
-    return {**base, "role": role, "actor_type": actor, "author_name": name,
-            "recipient": recipient, "channel": channel, "timestamp": iso_time(created),
-            "content_type": kind, "is_visually_hidden": hidden, "user_visible": visible,
+    return {**base, "message_id": message.get("id"), "role": role, "actor_type": actor,
+            "author_name": name, "recipient": recipient, "channel": channel,
+            "timestamp": iso_time(created), "content_type": kind,
+            "is_visually_hidden": hidden, "user_visible": visible,
             "text": content_text(content, kind) if text_allowed else "",
             "message_sha256": canonical_hash(message), "content_sha256": canonical_hash(content),
             "attachments": attachments(message), "turn_exchange_id": meta.get("turn_exchange_id"),
+            "tool_call_id": meta.get("tool_call_id") or meta.get("invocation_id"),
             "model_slug": meta.get("model_slug") or message.get("model")}
 
 def active_path(mapping, current):
@@ -99,18 +101,15 @@ def extract_conversation(conv, source_file):
                                        children, node.get("message")))
         active = active_path(mapping, conv.get("current_node"))
         for start in mapping:
-            seen, cursor, has_cycle = set(), start, False
-            while cursor in mapping:
-                if cursor in seen:
-                    has_cycle = True
-                    break
-                seen.add(cursor)
+            seen_order, seen, cursor = [], set(), start
+            while cursor in mapping and cursor not in seen:
+                seen.add(cursor); seen_order.append(cursor)
                 node = mapping[cursor]
                 parent = node.get("parent") if isinstance(node, dict) else None
                 if not isinstance(parent, str): break
                 cursor = parent
-            if has_cycle:
-                cycle = sorted(seen)
+            if cursor in seen:
+                cycle = sorted(seen_order[seen_order.index(cursor):])
                 if cycle not in [x["node_ids"] for x in cycles]: cycles.append({"node_ids": cycle})
         graph = {"mapping_nodes": len(mapping), "active_path_nodes": len(active),
                  "branch_points": sum(len(v) > 1 for v in derived.values()),
@@ -124,9 +123,12 @@ def extract_conversation(conv, source_file):
                 nid = str(msg.get("id") or f"message-index-{i}")
                 records.append(make_record(cid, nid, previous, [], msg)); previous = nid
             active = [r["node_id"] for r in records]
+            page_info = conv.get("page_info") if isinstance(conv.get("page_info"), dict) else {}
+            pagination_incomplete = bool(page_info.get("has_previous_page") or page_info.get("has_next_page"))
             graph = {"mapping_nodes": 0, "flat_messages": len(records),
                      "active_path_nodes": len(active), "branch_points": 0,
-                     "orphan_parent_refs": [], "parent_cycles": []}
+                     "orphan_parent_refs": [], "parent_cycles": [],
+                     "pagination_incomplete": pagination_incomplete}
         else: raise ValueError("No mapping graph or flat messages found")
     for r in records:
         r["source_file"] = source_file

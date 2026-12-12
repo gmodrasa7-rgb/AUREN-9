@@ -51,7 +51,7 @@ def _validate_pass_evidence(qid: str, item: dict[str, Any]) -> None:
         value = item.get("stage_states")
         if not isinstance(value, dict) or set(value) != STAGES:
             raise ValueError("question 3: PASS requires all five distinct stage_states")
-        if any(state not in STAGE_STATES for state in value.values()):
+        if any(not isinstance(state, str) or state not in STAGE_STATES for state in value.values()):
             raise ValueError("question 3: invalid stage state")
     elif qid == "4":
         value = item.get("measurement")
@@ -90,7 +90,7 @@ def evaluate_record(record: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(item, dict):
             raise ValueError(f"question {qid} must be an object")
         status = item.get("status")
-        if status not in STATUSES:
+        if not isinstance(status, str) or status not in STATUSES:
             raise ValueError(f"question {qid}: status must be PASS, OPEN, or FAIL")
         _require_text(item, "note", f"question {qid}")
         refs = item.get("evidence_refs", [])
@@ -128,9 +128,11 @@ def evaluate_record(record: dict[str, Any]) -> dict[str, Any]:
         blockers.append("Q5_UNKNOWN_OR_FAILURE_IMPROPERLY_CLOSED")
     if blockers:
         decision = "BLOCK_AND_CORRECT"
+    elif any(statuses[qid] == "OPEN" for qid in ("1", "2", "3")):
+        decision = "PAUSE_PENDING_REQUIRED_EVIDENCE"
     elif statuses["6"] == "FAIL":
         decision = "REDIRECT_TO_SIMPLER_OR_MORE_EFFECTIVE_ALTERNATIVE"
-    elif any(statuses[qid] == "OPEN" for qid in ("1", "2", "3", "6")):
+    elif statuses["6"] == "OPEN":
         decision = "PAUSE_PENDING_REQUIRED_EVIDENCE"
     elif statuses["4"] == "FAIL":
         decision = "REASSESS_NO_MEASURED_IMPROVEMENT"

@@ -57,12 +57,23 @@ def _validate_pass_evidence(qid: str, item: dict[str, Any]) -> None:
         value = item.get("measurement")
         if not isinstance(value, dict):
             raise ValueError("question 4: PASS requires measurement")
-        for key in ("baseline", "metric", "post_change", "environment"):
+        for key in ("metric", "unit", "environment"):
             if not _nonempty(value.get(key)):
                 raise ValueError(f"question 4: measurement.{key} is required")
-        denominator = value.get("denominator")
-        if not isinstance(denominator, int) or isinstance(denominator, bool) or denominator < 1:
-            raise ValueError("question 4: measurement.denominator must be a positive integer")
+        for key in ("baseline_value", "post_change_value"):
+            number = value.get(key)
+            if not isinstance(number, (int, float)) or isinstance(number, bool) or not math.isfinite(number):
+                raise ValueError(f"question 4: measurement.{key} must be a finite number")
+        for key in ("denominator", "post_change_denominator"):
+            count = value.get(key)
+            if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+                raise ValueError(f"question 4: measurement.{key} must be a positive integer")
+        direction = value.get("direction")
+        if not isinstance(direction, str) or direction not in ("LOWER_IS_BETTER", "HIGHER_IS_BETTER"):
+            raise ValueError("question 4: measurement.direction must define metric direction")
+        improved = value["post_change_value"] < value["baseline_value"] if direction == "LOWER_IS_BETTER" else value["post_change_value"] > value["baseline_value"]
+        if not improved:
+            raise ValueError("question 4: PASS requires post-change value to improve against baseline")
     elif qid == "5":
         open_items = item.get("open_items")
         if not isinstance(open_items, list) or any(not _nonempty(entry) for entry in open_items):

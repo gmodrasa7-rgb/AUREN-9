@@ -277,3 +277,53 @@ Each answer must be one of: **PASS with evidence**, **OPEN with a named evidence
 - First apply the new labels to a small, human-adjudicated sample of actual exported traces. Compare assistant-only attribution with independent adjudication; report disagreement and unresolved cases.
 - Then implement only the highest-value deterministic checks in the existing trace auditor. Keep model-judge outputs advisory until calibrated against independent human labels.
 - No raw private export, private relevance labels, or conversation content may be committed to this repository. Publish only minimized synthetic fixtures and aggregate, non-identifying evaluation receipts.
+
+
+## 12.9 Counterfactual verification of failure attribution (2026-12-12)
+
+### Why transcript-only blame is insufficient
+Recent failure-localization evidence shows that a judge can identify a plausible symptom rather than the decisive cause. The 2026-12-08 Agentic Evals synthesis reports a 47-run study in which 81% of judge labels landed after the cause or at a non-causal step; it also summarizes intervention studies in which editing the blamed step flipped only a minority of failures. This source is a research synthesis, not a universal pooled estimate. https://insight.agenticstandardmodel.ai/evals/2026-12-08/a1/
+The preprint *Attributing Agent Failures to Their History Needs an Executed Counterfactual* argues that causal attribution should be supported by an executed intervention from a restorable mid-trajectory state, not inferred from a completed transcript alone. It also documents that hash-identical snapshots can diverge from live continuation when relevant process/random state is not restored. https://pith.science/paper/2611.05650
+Causal Agent Replay proposes interventions and forward re-execution to estimate how changing a step changes outcome distributions. https://www.alphaxiv.org/abs/2606.08275v1
+
+### Mandatory attribution labels
+For each proposed root cause, record:
+- OBSERVED_SYMPTOM: directly visible event, not a causal conclusion;
+- CANDIDATE_CAUSE: plausible explanation based on trace and constraints;
+- COUNTERFACTUAL_TESTED: controlled replay/intervention was executed;
+- CAUSAL_SUPPORT: intervention changed outcome in the predicted direction under documented controls;
+- REFUTED: intervention did not support the proposed cause;
+- INDETERMINATE: replay unavailable, restoration invalid, stochastic uncertainty too high, or multiple causes remain.
+
+A transcript judge may propose a candidate cause but may not assign CAUSAL_SUPPORT by itself.
+
+### Replay certificate
+When replay is feasible, retain:
+1. original trace digest and exact checkpoint/prefix identifier;
+2. environment, tool, model, prompt, policy, seed/random-state and external-state snapshots;
+3. restoration validation against the live checkpoint, including any nondeterministic components;
+4. the single intervention/change and the estimand it tests;
+5. number of independent continuations and per-run outcomes;
+6. side-effect isolation or sandbox proof;
+7. observed outcome difference, uncertainty interval, and replay limitations.
+
+If the state cannot be restored with sufficient fidelity, label the causal claim INDETERMINATE; do not substitute a hash match for a restoration test.
+
+### Practical bounded method
+- First use deterministic constraints and trace evidence to shortlist candidate steps.
+- Replay from immediately before the candidate step, not merely from the final failure.
+- Change one factor at a time where possible; use paired seeds and repeated continuations for stochastic tasks.
+- Compare success distributions and critical safety violations, not just textual similarity.
+- If replay cost or side-effect risk is high, retain the result as an untested hypothesis and prioritize only high-impact candidates.
+
+## 12.10 Evaluator calibration and statistical reporting
+
+- Report exact agreement and a suitable chance-corrected inter-rater statistic (for example Cohen's kappa for two raters or Krippendorff's alpha for multiple raters / missing labels), with the unit of analysis and prevalence noted. Do not use raw agreement alone where class imbalance can mislead.
+- Calibrate automated graders against blinded human labels on a stratified sample covering pass, fail, indeterminate, safety-critical and ambiguous cases. Report confusion matrix, precision, recall, false-positive and false-negative rates, and disagreement adjudication.
+- Do not assume a panel of multiple LLM judges is more reliable than one fixed judge. Compare the panel empirically against the same human reference set and retain it only if it improves the target metric.
+- For stochastic tasks, report per-case trial counts, pass@1 and pass^k where relevant, confidence intervals, model/runtime/tool versions, and all failed/retried trials. Do not treat repeated trials of the same case as independent task diversity.
+- Score terminal outcome, process/safety compliance, evidence grounding, recovery, and harness reliability separately. Accept any valid path reaching the specified goal state unless a process constraint explicitly forbids that path; do not overfit to one reference trajectory.
+- Keep judge explanations and causal attribution separate from deterministic facts. Model-generated rationales are not evidence of the event they describe.
+
+### Implementation status
+These are specification requirements only. The current deterministic trace auditor does not yet execute counterfactual replays, measure checkpoint fidelity, calculate inter-rater reliability, or calibrate model judges. These capabilities remain NOT IMPLEMENTED until executable code, test fixtures, and exact-head CI demonstrate them.

@@ -63,7 +63,7 @@ def make_record(cid, nid, parent, children, message):
     event_type = ("tool_call" if role == "assistant" and recipient not in (None, "", "all")
                   else "tool_result" if actor == "tool"
                   else "user_message" if role == "user"
-                  else "assistant_response" if user_visible
+                  else "assistant_response" if visible
                   else "other")
     return {**base, "message_id": message.get("id"), "role": role, "actor_type": actor,
             "event_type": event_type,

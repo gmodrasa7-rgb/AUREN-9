@@ -227,8 +227,31 @@ def extract_conversation(conv, source_file):
                "tool_result_count": sum(r.get("event_type") == "tool_result" for r in records)}
     return summary, records
 
+class JSONObject(dict):
+    def __init__(self, pairs):
+        super().__init__()
+        self.duplicate_keys = []
+        for key, value in pairs:
+            if key in self:
+                self.duplicate_keys.append(str(key))
+            self[key] = value
+
+
+def find_duplicate_json_keys(value, path="$"):
+    findings = []
+    if isinstance(value, JSONObject) and value.duplicate_keys:
+        findings.append({"json_path": path, "keys": sorted(set(value.duplicate_keys))})
+    if isinstance(value, dict):
+        for key, child in value.items():
+            findings.extend(find_duplicate_json_keys(child, f"{path}.{key}"))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            findings.extend(find_duplicate_json_keys(child, f"{path}[{index}]"))
+    return findings
+
+
 def parse_json(raw, label):
-    try: data = json.loads(raw.decode("utf-8-sig"))
+    try: data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=JSONObject)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc: raise ValueError(f"{label}: invalid JSON: {exc}") from exc
     if isinstance(data, list): return data
     if isinstance(data, dict):
@@ -271,6 +294,9 @@ def build_audit(input_path, output_dir):
             try: conversations = parse_json(raw, filename)
             except ValueError as exc:
                 inv["errors"].append({"source_file": filename, "error": str(exc)}); continue
+            for finding in find_duplicate_json_keys(conversations):
+                inv["errors"].append({"source_file": filename, **finding,
+                                      "error": "duplicate JSON object member names; parser retains last value"})
             for index, conv in enumerate(conversations):
                 if not isinstance(conv, dict):
                     inv["errors"].append({"source_file": filename, "index": index, "error": "not an object"}); continue

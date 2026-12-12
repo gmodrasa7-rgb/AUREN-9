@@ -47,6 +47,27 @@ class ExecutionTaskTests(unittest.TestCase):
   self.advance(t,'PERSISTED',{'expected_sha256':'b'*64,'observed_sha256':'b'*64,'readback_reference':'GitHub read-back'})
   result=self.run_cli('show','--task',t)
   self.assertEqual(result['state'],'PERSISTED'); self.assertEqual(len(result['events']),8); self.assertEqual(len(result['receipts']),7)
+ def test_investigation_requires_purpose_gate(self):
+  t=self.create()
+  evidence={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True}
+  self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(evidence),ok=False)
+ def test_investigation_rejects_q1_open_and_q6_fail(self):
+  t=self.create()
+  q1={"1":{"status":"OPEN","note":"purpose unclear","evidence_gap":"no causal link"}}
+  e={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t,q1)}
+  self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e),ok=False)
+  t2=self.create()
+  q6={"6":{"status":"FAIL","note":"simpler option is superior","corrective_action":"switch to simpler option"}}
+  e2={'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,'purpose_gate':self.purpose_record(t2,q6)}
+  self.run_cli('transition','--task',t2,'--to-state','INVESTIGATED','--evidence-json',json.dumps(e2),ok=False)
+ def test_investigation_preserves_open_unknowns_and_measurement_limit(self):
+  t=self.create()
+  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  result=self.run_cli('show','--task',t)
+  receipt=next(x for x in result['events'] if x['to_state']=='INVESTIGATED')['payload']['evidence']
+  self.assertEqual(receipt['purpose_gate_result']['decision'],'PROCEED_WITH_RECORDED_CONDITIONS')
+  self.assertFalse(receipt['purpose_gate_result']['improvement_claim_allowed'])
+  self.assertTrue(receipt['purpose_gate_result']['open_unknowns_must_remain_visible'])
  def test_cannot_skip_states_or_claim_test_without_receipt(self):
   t=self.create(); self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
   self.run_cli('transition','--task',t,'--to-state','TESTED','--evidence-json','{"command":"x","exit_code":0,"environment":"x"}',ok=False)

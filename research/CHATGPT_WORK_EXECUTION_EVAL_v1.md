@@ -239,3 +239,14 @@ Therefore:
 - In parallel, prioritize concrete research-continuity and practical-support tasks when they offer greater near-term user benefit.
 - Reassess this benchmark's value after the first real-corpus audit and controlled evaluation. If it does not change a decision or reduce a measured failure, reduce or retire it.
 
+
+### 12.7 Six-question purpose-drift check (mandatory)
+Before every major task, and again at each material scope change or task close, answer all six questions with concise evidence:
+1. **Substantive contribution:** What specific top-level objective does this task advance, through what causal path, and what user-relevant outcome should change?
+2. **Prior-work recovery:** Have relevant canonical artifacts, prior decisions, failures, and unfinished work been retrieved and reconciled before creating anything new? Identify what was reused or why it was not applicable.
+3. **Stage separation:** Are research, design, execution, external read-back, and independent verification recorded as distinct states? Do not promote one stage into another.
+4. **Measured improvement:** What baseline, metric, denominator, and post-change observation demonstrate improvement? If no measurement is possible, state the observable proxy and mark improvement unverified.
+5. **Unknowns and failures:** Which failures, missing observations, contradictory evidence, and untested conditions remain open? Do not close an unknown by assumption or convert absence of evidence into evidence of absence.
+6. **Simpler effective alternative:** Was a lower-cost, lower-maintenance, or more direct method considered? State why the selected method is preferable, or choose the simpler method.
+
+Each answer must be one of: **PASS with evidence**, **OPEN with a named evidence gap**, or **FAIL with a corrective action**. Any FAIL on questions 1–3 blocks scope expansion and requires correction. An OPEN on question 4 prevents claims of demonstrated improvement. An OPEN on question 5 must remain visible in the final report. If question 6 identifies a clearly superior simpler method, redirect before continuing. Store the six answers with the task's evidence record; do not create a separate report when the existing canonical task record can hold them.

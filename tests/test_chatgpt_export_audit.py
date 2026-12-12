@@ -76,6 +76,17 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(summary["graph"]["parent_cycles"], [{"node_ids":["a","b"]}])
 
 
+    def test_long_parent_chain_is_processed_without_false_cycles(self):
+        mapping = {}
+        for index in range(5000):
+            node_id = f"n{index}"
+            parent = None if index == 0 else f"n{index - 1}"
+            mapping[node_id] = {"parent":parent,"children":[],"message":None}
+        summary, _ = extract_conversation({"conversation_id":"long-chain","mapping":mapping}, "conversations.json")
+        self.assertEqual(summary["graph"]["parent_cycles"], [])
+        self.assertEqual(summary["node_count"], 5000)
+
+
     def test_flat_page_info_marks_incomplete_capture(self):
         conv = {"conversation_id":"partial","messages":[
           {"id":"m1","author":{"role":"user"},

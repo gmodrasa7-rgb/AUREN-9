@@ -73,3 +73,17 @@ Decision rules:
 Do not calculate a single weighted score that allows a critical failure to be offset by unrelated strengths. UNKNOWN is not PASS, zero, or evidence of absence. Re-evaluate PAG-0 when scope, evidence, dependencies, or acceptance criteria materially change. A task may proceed under CONDITIONAL only for bounded investigation needed to resolve the condition; do not proceed to irreversible or externally consequential actions while HOLD applies.
 
 PAG-0 is a decision gate, not proof that a goal is correct or that the chosen work will succeed. Preserve the decision, evidence references, reviewer, timestamp, and superseding decision in the existing execution receipt/event trail where available.
+
+
+### Runtime enforcement
+
+The task lifecycle enforces PAG-0 in the INVESTIGATION, DESIGN, and IMPLEMENTATION receipts through `tools/auren_pag0.py`. These checks are structural and evidence-gated; they do not prove the truth of free-form rationales.
+
+- Every check has `status`, `rationale`, and `evidence_refs`; YES requires at least one reference.
+- A PASS requires six YES statuses, a locked acceptance set, outcome evidence, and comparable numeric baseline/observed snapshots with matching metric, sample size, dataset SHA-256, and environment.
+- The measured direction must show a strict improvement. A flat or worse result is REJECT; incomparable or missing measurements remain CONDITIONAL.
+- Unknown purpose or unresolved prior-work/stage/unknown-preservation/alternative checks force HOLD.
+- HOLD and REJECT block progression beyond INVESTIGATED.
+- CONDITIONAL permits only bounded investigation; implementation is restricted to a reversible evaluation harness explicitly declaring no external effects.
+- DESIGN and IMPLEMENTATION PAG-0 acceptance criteria must exactly match the task's immutable acceptance criteria.
+- No automatic promotion or merge is performed by this validator.

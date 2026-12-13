@@ -62,3 +62,4 @@ Initialize the database using the existing task CLI, then use `tools/auren_gover
 - `tools/auren_governance.py audit` independently recomputes the per-goal event hash chain instead of trusting stored hashes, runs SQLite integrity and foreign-key checks, and lists orphan tasks and active goals without linked tasks.
 - Tests deliberately insert a forged event to confirm the audit detects a broken chain.
 - A synthetic schema-v5 database is backed up before v6 initialization; the test verifies task preservation, v6 migration presence, backup restoration, and database integrity. Real-database migration/recovery remains unverified.
+- `tools/auren_tasks.py init` now wraps the schema script in `BEGIN IMMEDIATE` / `COMMIT`; a failure midway rolls back partial DDL. A negative test inserts invalid SQL after a table creation and verifies that the table does not survive.

@@ -37,10 +37,12 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Run reproducible synthetic baseline
         run: python benchmarks/benchmark_auren.py --records 1000 --repeats 30 --task-samples 15
+      - name: Run PAG-0 conformance benchmark
+        run: python benchmarks/benchmark_pag0.py --output benchmark-results/pag0-conformance.json
       - name: Upload raw benchmark result
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: auren-performance-baseline-${{ github.sha }}
-          path: benchmark-results/auren-baseline.json
+          path: benchmark-results/*.json
           if-no-files-found: error
           retention-days: 90

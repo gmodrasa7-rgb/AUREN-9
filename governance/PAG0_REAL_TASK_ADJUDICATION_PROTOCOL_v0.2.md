@@ -36,7 +36,7 @@ Each case requires at least two distinct pseudonymous reviewers. Each initial ra
 - conflict_free=true;
 - opaque evidence references.
 
-Reviewers must not have authored the system output or constructed the gold label. Preserve each initial vote unchanged. If all votes agree, record consensus. If any votes disagree, obtain a third reviewer who did not participate in the initial ratings; record tie-breaker ID and final decision. If no independent tie-breaker is available, mark disputed and exclude from scored cases, while retaining the exclusion in the private ledger.
+Reviewers must not have authored the system output or constructed the gold label. Preserve each initial vote unchanged. If all votes agree, record consensus. If any votes disagree, obtain a third reviewer who did not participate in the initial ratings; record the tie-breaker's pseudonymous ID, decision, blind status, conflict declaration, and opaque evidence references. If no independent tie-breaker is available, mark disputed and exclude from scored cases, while retaining the exclusion in the private ledger.
 
 The scorer rejects duplicate reviewer IDs, non-blinded or conflict-declared ratings, malformed evidence IDs, and inconsistent adjudication records. These fields are declarations, not proof of a reviewer's real-world independence; an external audit of the private mapping and process remains necessary.
 

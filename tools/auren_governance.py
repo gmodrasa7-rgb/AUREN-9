@@ -11,7 +11,7 @@ def db(path):
  c=sqlite3.connect(path,timeout=30); c.row_factory=sqlite3.Row
  c.execute("PRAGMA foreign_keys=ON"); c.execute("PRAGMA busy_timeout=30000"); return c
 def goal_event(c,gid,kind,payload):
- row=c.execute("SELECT event_hash FROM goal_events WHERE goal_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1",(gid,)).fetchone()
+ row=c.execute("SELECT event_hash FROM goal_events WHERE goal_id=? ORDER BY rowid DESC LIMIT 1",(gid,)).fetchone()
  previous=row[0] if row else ""; stamp=now()
  digest=sha(canon({"goal_id":gid,"event_type":kind,"payload":payload,"previous_event_hash":previous,"created_at":stamp}))
  c.execute("INSERT INTO goal_events VALUES(?,?,?,?,?,?,?)",("gev_"+uuid.uuid4().hex,gid,kind,canon(payload),previous,digest,stamp))
@@ -65,6 +65,8 @@ def audit_db(a):
   for goal in c.execute("SELECT goal_id FROM goals ORDER BY goal_id").fetchall():
    gid=goal["goal_id"]; previous=""
    events=c.execute("SELECT event_type,payload_json,previous_event_hash,event_hash,created_at,rowid FROM goal_events WHERE goal_id=? ORDER BY rowid",(gid,)).fetchall()
+   if not events:
+    chain_errors.append({"goal_id":gid,"rowid":None,"reason":"GOAL_HAS_NO_CREATION_EVENT"})
    for event in events:
     try:
      payload=json.loads(event["payload_json"])

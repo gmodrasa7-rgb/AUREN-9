@@ -51,3 +51,25 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+## Purpose Alignment Gate (PAG-0)
+
+Before creating or materially changing a task, apply PAG-0. Record a concise decision in the task acceptance criteria or its investigation receipt; do not create a parallel task engine or memory store.
+
+Answer each question with YES, NO, or UNKNOWN and attach evidence or a concrete reason:
+1. **Top-level contribution:** What observable contribution does this work make to an active top-level goal? State the causal path and expected outcome.
+2. **Prior-work recovery:** Were canonical records, conversations available to the operator, failures, unfinished tasks, and open PRs searched? Is this work already covered?
+3. **Stage integrity:** Are investigation, design, implementation, execution, verification, and canonical promotion reported as separate states?
+4. **Measured improvement:** Is there a baseline, an observable acceptance criterion, and a before/after or pass/fail result? A document, search count, or queued workflow is not an improvement metric.
+5. **Unknown preservation:** Are missing evidence, failed searches, counterexamples, unobserved effects, and unresolved causes explicitly retained as UNKNOWN rather than silently closed?
+6. **Simpler alternative:** Was reuse of existing code, records, open work, or a smaller change compared with the proposed work, including cost and regression risk?
+
+Decision rules:
+- **PASS:** All six checks have evidence; no unresolved blocker or material regression; measurable acceptance criteria are met.
+- **CONDITIONAL:** A plausible contribution exists, but evidence, baseline, or implementation is incomplete. State the exact condition and next observable action.
+- **HOLD:** Relevant prior work is unresolved, duplication is plausible, a required permission is missing, or a critical check is UNKNOWN.
+- **REJECT:** The work has no defensible link to an active top-level goal, adds no marginal value over a simpler existing path, or fails its locked acceptance criteria without a justified recovery path.
+
+Do not calculate a single weighted score that allows a critical failure to be offset by unrelated strengths. UNKNOWN is not PASS, zero, or evidence of absence. Re-evaluate PAG-0 when scope, evidence, dependencies, or acceptance criteria materially change. A task may proceed under CONDITIONAL only for bounded investigation needed to resolve the condition; do not proceed to irreversible or externally consequential actions while HOLD applies.
+
+PAG-0 is a decision gate, not proof that a goal is correct or that the chosen work will succeed. Preserve the decision, evidence references, reviewer, timestamp, and superseding decision in the existing execution receipt/event trail where available.

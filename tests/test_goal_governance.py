@@ -36,3 +36,12 @@ class GoalGovernanceTests(unittest.TestCase):
   self.run_g("goal-create","--goal","g1","--title","Goal","--statement","Improve reliability","--owner","user"); t=self.create_task()
   args=("goal-link","--task",t,"--goal","g1","--relation","SUPPORTS","--rationale","relevant","--actor","user")
   self.run_g(*args); self.run_g(*args,ok=False)
+
+ def test_investigation_is_blocked_without_active_goal_link(self):
+  task=self.create_task()
+  evidence={"sources":["fixture source"],"search_scope":"fixture","prior_work_reviewed":True}
+  p=subprocess.run([sys.executable,str(TASK),"transition","--db",self.db,"--task",task,"--to-state","INVESTIGATED","--evidence-json",json.dumps(evidence)],capture_output=True,text=True)
+  self.assertNotEqual(p.returncode,0)
+  self.assertIn("must link to at least one ACTIVE stable goal",p.stderr)
+  with sqlite3.connect(self.db) as c:
+   self.assertEqual(c.execute("SELECT state FROM execution_tasks WHERE task_id=?",(task,)).fetchone()[0],"PROPOSED")

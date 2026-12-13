@@ -47,6 +47,14 @@ class Pag0Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "blocks progression"):
             validate_record(record, "DESIGN")
 
+    def test_unknown_purpose_forces_hold(self):
+        record = make_record({"purpose_contribution": "UNKNOWN"}, "HOLD")
+        self.assertEqual(validate_record(record, "INVESTIGATION"), "HOLD")
+
+    def test_measured_no_improvement_forces_reject(self):
+        record = make_record({"measured_improvement": "NO"}, "REJECT")
+        self.assertEqual(validate_record(record, "INVESTIGATION"), "REJECT")
+
     def test_purpose_mismatch_forces_reject(self):
         record = make_record({"purpose_contribution": "NO"}, "REJECT")
         self.assertEqual(validate_record(record, "INVESTIGATION"), "REJECT")

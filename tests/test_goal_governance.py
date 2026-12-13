@@ -3,6 +3,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 GOV=ROOT/"tools"/"auren_governance.py"; TASK=ROOT/"tools"/"auren_tasks.py"
 from test_execution_tasks import pag_record
+from tools import auren_tasks as task_module
 class GoalGovernanceTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=str(Path(self.tmp.name)/"g.sqlite")
@@ -95,3 +96,17 @@ class GoalGovernanceTests(unittest.TestCase):
   with sqlite3.connect(backup) as c:
    self.assertEqual(c.execute("SELECT objective FROM execution_tasks WHERE task_id='legacy-task'").fetchone()[0],"legacy objective")
    self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='goals'").fetchone())
+
+ def test_schema_initialization_rolls_back_partial_ddl_on_error(self):
+  broken=Path(self.tmp.name)/"broken-schema.sql"
+  broken.write_text("CREATE TABLE rollback_probe(id INTEGER);\\nTHIS IS INVALID SQL;\\n",encoding="utf-8")
+  target=str(Path(self.tmp.name)/"atomic-init.sqlite")
+  original=task_module.SCHEMA
+  task_module.SCHEMA=broken
+  try:
+   with self.assertRaises(sqlite3.OperationalError):
+    task_module.initialize(target)
+  finally:
+   task_module.SCHEMA=original
+  with sqlite3.connect(target) as c:
+   self.assertIsNone(c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='rollback_probe'").fetchone())

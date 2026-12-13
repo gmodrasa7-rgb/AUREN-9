@@ -166,3 +166,108 @@ CREATE TRIGGER IF NOT EXISTS execution_receipts_no_delete BEFORE DELETE ON execu
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(4,'Add idempotent execution tasks, append-only state events and SHA-256 evidence receipts; preserve legacy tasks table');
 
 INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(5,'Persist exact resume stage for blocked tasks and enforce it in the database transition trigger');
+
+
+-- AUREN goal, failure, and contribution provenance ledger v6.
+-- Additive extension: execution_tasks remains the single task engine.
+CREATE TABLE IF NOT EXISTS goals (
+ goal_id TEXT PRIMARY KEY,
+ parent_goal_id TEXT REFERENCES goals(goal_id),
+ supersedes_goal_id TEXT REFERENCES goals(goal_id),
+ title TEXT NOT NULL,
+ statement TEXT NOT NULL,
+ scope TEXT NOT NULL DEFAULT '',
+ owner_id TEXT NOT NULL,
+ priority INTEGER NOT NULL DEFAULT 100 CHECK(priority BETWEEN 0 AND 1000),
+ status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE','SUSPENDED','ACHIEVED','RETIRED')),
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goals_status_priority ON goals(status,priority);
+CREATE TABLE IF NOT EXISTS goal_events (
+ event_id TEXT PRIMARY KEY,
+ goal_id TEXT NOT NULL REFERENCES goals(goal_id),
+ event_type TEXT NOT NULL,
+ payload_json TEXT NOT NULL,
+ previous_event_hash TEXT NOT NULL DEFAULT '',
+ event_hash TEXT NOT NULL CHECK(length(event_hash)=64),
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_events_goal ON goal_events(goal_id,created_at);
+CREATE TRIGGER IF NOT EXISTS goal_events_no_update BEFORE UPDATE ON goal_events BEGIN SELECT RAISE(ABORT,'goal_events is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS goal_events_no_delete BEFORE DELETE ON goal_events BEGIN SELECT RAISE(ABORT,'goal_events is append-only'); END;
+CREATE TABLE IF NOT EXISTS execution_task_goals (
+ link_id TEXT PRIMARY KEY,
+ task_id TEXT NOT NULL REFERENCES execution_tasks(task_id),
+ goal_id TEXT NOT NULL REFERENCES goals(goal_id),
+ relation TEXT NOT NULL CHECK(relation IN ('SUPPORTS','MEASURES','CONSTRAINS','DEPENDS_ON')),
+ rationale TEXT NOT NULL,
+ actor_id TEXT NOT NULL,
+ linked_at TEXT NOT NULL,
+ UNIQUE(task_id,goal_id,relation)
+);
+CREATE INDEX IF NOT EXISTS idx_task_goals_goal ON execution_task_goals(goal_id,task_id);
+CREATE TRIGGER IF NOT EXISTS execution_task_goals_no_update BEFORE UPDATE ON execution_task_goals BEGIN SELECT RAISE(ABORT,'task-goal links are append-only; add a superseding event instead'); END;
+CREATE TRIGGER IF NOT EXISTS execution_task_goals_no_delete BEFORE DELETE ON execution_task_goals BEGIN SELECT RAISE(ABORT,'task-goal links are append-only'); END;
+CREATE TABLE IF NOT EXISTS failure_episodes (
+ failure_id TEXT PRIMARY KEY,
+ task_id TEXT REFERENCES execution_tasks(task_id),
+ goal_id TEXT REFERENCES goals(goal_id),
+ stage TEXT NOT NULL,
+ category TEXT NOT NULL,
+ summary TEXT NOT NULL,
+ impact TEXT NOT NULL,
+ evidence_ref TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','INVESTIGATING','RESOLVED','ACCEPTED_RISK','UNRESOLVED')),
+ detected_at TEXT NOT NULL,
+ resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_failure_status ON failure_episodes(status,detected_at);
+CREATE TABLE IF NOT EXISTS failure_relations (
+ relation_id TEXT PRIMARY KEY,
+ cause_failure_id TEXT NOT NULL REFERENCES failure_episodes(failure_id),
+ effect_failure_id TEXT NOT NULL REFERENCES failure_episodes(failure_id),
+ relation TEXT NOT NULL CHECK(relation IN ('CAUSES','CONTRIBUTES_TO','CORRELATED_WITH','BLOCKS')),
+ evidence_ref TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ CHECK(cause_failure_id <> effect_failure_id),
+ UNIQUE(cause_failure_id,effect_failure_id,relation)
+);
+CREATE TABLE IF NOT EXISTS contributions (
+ contribution_id TEXT PRIMARY KEY,
+ task_id TEXT REFERENCES execution_tasks(task_id),
+ goal_id TEXT REFERENCES goals(goal_id),
+ contributor_id TEXT NOT NULL,
+ contribution_type TEXT NOT NULL,
+ description TEXT NOT NULL,
+ evidence_ref TEXT NOT NULL,
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_contributions_goal ON contributions(goal_id,created_at);
+CREATE TABLE IF NOT EXISTS contribution_rights (
+ rights_id TEXT PRIMARY KEY,
+ contribution_id TEXT NOT NULL REFERENCES contributions(contribution_id),
+ rights_holder TEXT NOT NULL,
+ license_or_permission TEXT NOT NULL,
+ consent_evidence_ref TEXT NOT NULL,
+ restrictions TEXT NOT NULL DEFAULT '',
+ recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contribution_returns (
+ return_id TEXT PRIMARY KEY,
+ contribution_id TEXT NOT NULL REFERENCES contributions(contribution_id),
+ recipient_id TEXT NOT NULL,
+ return_type TEXT NOT NULL,
+ amount_or_measure TEXT NOT NULL,
+ allocation_basis TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('PROPOSED','APPROVED','DELIVERED','DISPUTED','NOT_APPLICABLE')),
+ evidence_ref TEXT NOT NULL,
+ recorded_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS contributions_no_update BEFORE UPDATE ON contributions BEGIN SELECT RAISE(ABORT,'contributions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS contributions_no_delete BEFORE DELETE ON contributions BEGIN SELECT RAISE(ABORT,'contributions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS contribution_rights_no_update BEFORE UPDATE ON contribution_rights BEGIN SELECT RAISE(ABORT,'contribution_rights are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS contribution_rights_no_delete BEFORE DELETE ON contribution_rights BEGIN SELECT RAISE(ABORT,'contribution_rights are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS contribution_returns_no_update BEFORE UPDATE ON contribution_returns BEGIN SELECT RAISE(ABORT,'contribution_returns are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS contribution_returns_no_delete BEFORE DELETE ON contribution_returns BEGIN SELECT RAISE(ABORT,'contribution_returns are append-only'); END;
+INSERT OR IGNORE INTO schema_migrations(version,description) VALUES(6,'Add stable goal registry, task-goal links, failure episodes, contribution provenance, rights and return ledgers; preserve execution task engine');

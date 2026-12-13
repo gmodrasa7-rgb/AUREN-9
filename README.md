@@ -18,6 +18,8 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (`tools/auren_memory_eval.py`) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- Deterministic end-to-end execution-trace auditor (`tools/auren_execution_eval.py`) and 13 synthetic regression cases; this audits recorded traces and is not a model/runtime benchmark.
+- IVS-0R receipt-to-ledger integrity audit with orphan, malformed JSON, and tampered digest regression tests.
 - Repository-level agent execution contract in `AGENTS.md`.
 
 ## Not implemented

@@ -9,6 +9,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from purpose_drift_gate import evaluate_record
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -102,6 +103,43 @@ def latest_receipt(con, task_id, stage):
     row = con.execute("SELECT payload_json FROM execution_receipts WHERE task_id=? AND stage=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1", (task_id, stage)).fetchone()
     return json.loads(row[0]) if row else None
 
+def purpose_scope_digest(con, task_id, target, receipt):
+    task = con.execute(
+        "SELECT objective,canonical_repo,base_ref,base_sha,acceptance_json FROM execution_tasks WHERE task_id=?",
+        (task_id,),
+    ).fetchone()
+    if not task:
+        raise ValueError("purpose-gate: task not found for scope binding")
+    stage_evidence = {
+        key: value for key, value in receipt.items()
+        if key not in {"purpose_gate", "purpose_gate_result"}
+    }
+    binding = {
+        "task_id": task_id,
+        "target_state": target,
+        "objective": task["objective"],
+        "repo": task["canonical_repo"],
+        "base_ref": task["base_ref"],
+        "base_sha": task["base_sha"],
+        "acceptance": json.loads(task["acceptance_json"]),
+        "stage_evidence": stage_evidence,
+    }
+    return digest_text(canonical_json(binding))
+
+
+def purpose_binding(a):
+    payload = json.loads(a.evidence_json or "{}")
+    if not isinstance(payload, dict):
+        raise ValueError("evidence-json must be a JSON object")
+    with connect(a.db) as con:
+        digest = purpose_scope_digest(con, a.task, a.to_state.upper(), payload)
+    return {
+        "task_id": a.task,
+        "target_state": a.to_state.upper(),
+        "scope_digest": digest,
+        "note": "Bind the six-question record to this exact task, target transition, and stage evidence. Recompute after any change.",
+    }
+
 def gate(con, task_id, target, supplied):
     required = {
         "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed")),
@@ -123,12 +161,43 @@ def gate(con, task_id, target, supplied):
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
     if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
         raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target in ("INVESTIGATED", "DESIGNED", "IMPLEMENTED", "COMMITTED", "PERSISTED"):
+        purpose_record = receipt.get("purpose_gate")
+        if not isinstance(purpose_record, dict):
+            raise ValueError("purpose-gate: " + target + " requires an embedded six-question purpose_gate record")
+        if purpose_record.get("task_id") != task_id:
+            raise ValueError("purpose-gate: record task_id must match the execution task")
+        expected_scope_digest = purpose_scope_digest(con, task_id, target, receipt)
+        if purpose_record.get("scope_digest") != expected_scope_digest:
+            raise ValueError("purpose-gate: scope_digest mismatch; record is stale or bound to different task evidence")
+        purpose_result = evaluate_record(purpose_record)
+        if not purpose_result["scope_expansion_allowed"]:
+            raise ValueError("purpose-gate: task cannot enter " + target + "; decision=" + purpose_result["decision"])
+        receipt = dict(receipt)
+        receipt["purpose_gate_result"] = purpose_result
+
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):
             raise ValueError("evidence-gate: design acceptance_criteria must exactly match task acceptance criteria")
-    if target == "IMPLEMENTED" and not isinstance(receipt["changed_paths"], list):
-        raise ValueError("evidence-gate: changed_paths must be a list")
+    if target == "IMPLEMENTED":
+        changed_paths = receipt["changed_paths"]
+        if not isinstance(changed_paths, list) or not changed_paths:
+            raise ValueError("evidence-gate: changed_paths must be a non-empty list")
+        if any(
+            not isinstance(path, str)
+            or not path.strip()
+            or path != path.strip()
+            or path.startswith("/")
+            or "\\" in path
+            or ".." in path.split("/")
+            for path in changed_paths
+        ):
+            raise ValueError("evidence-gate: changed_paths must contain normalized repository-relative paths")
+        if len(set(changed_paths)) != len(changed_paths):
+            raise ValueError("evidence-gate: changed_paths must not contain duplicates")
+        if not isinstance(receipt["change_summary"], str) or not receipt["change_summary"].strip():
+            raise ValueError("evidence-gate: change_summary must be non-empty")
     if target == "TESTED" and (not isinstance(receipt["exit_code"], int) or isinstance(receipt["exit_code"], bool) or receipt["exit_code"] != 0):
         raise ValueError("evidence-gate: TESTED requires integer exit_code=0")
     if target in {"TESTED", "PERSISTED"}:
@@ -219,6 +288,7 @@ def build_parser():
     q = sub.add_parser("init"); q.add_argument("--db", default="data/auren.sqlite")
     q = sub.add_parser("create"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--objective", required=True); q.add_argument("--implementer-id", required=True); q.add_argument("--idempotency-key", required=True); q.add_argument("--repo", default=""); q.add_argument("--base-ref", default=""); q.add_argument("--base-sha", default=""); q.add_argument("--acceptance-json", default="[]")
     q = sub.add_parser("receipt"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--stage", required=True, choices=["INVESTIGATION","DESIGN","IMPLEMENTATION","TEST","VERIFICATION","COMMIT","PERSISTENCE","FAILURE"]); q.add_argument("--payload-json", required=True)
+    q = sub.add_parser("purpose-binding"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=["INVESTIGATED","DESIGNED","IMPLEMENTED","COMMITTED","PERSISTED"]); q.add_argument("--evidence-json", default="{}")
     q = sub.add_parser("transition"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=sorted(STATES)); q.add_argument("--evidence-json", default="{}")
     q = sub.add_parser("show"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True)
     return p
@@ -228,6 +298,7 @@ def main():
     if a.cmd == "init": result = initialize(a.db)
     elif a.cmd == "create": result = create_task(a)
     elif a.cmd == "receipt": result = add_receipt(a)
+    elif a.cmd == "purpose-binding": result = purpose_binding(a)
     elif a.cmd == "transition": result = transition(a)
     else: result = show_task(a)
     print(json.dumps(result, ensure_ascii=False, indent=2))

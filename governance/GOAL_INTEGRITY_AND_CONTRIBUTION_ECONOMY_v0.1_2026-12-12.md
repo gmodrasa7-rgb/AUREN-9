@@ -253,4 +253,19 @@ The proposal to introduce a separate EVO-001 self-evolution project was evaluate
 
 PAG-0 now has a standard-library validator at `tools/auren_pag0.py` and is enforced by the existing `tools/auren_tasks.py` lifecycle at INVESTIGATED, DESIGNED and IMPLEMENTED transitions. The validator requires six structured checks, evidence references for every YES, exact task-acceptance matching, and comparable numeric before/after snapshots before PASS. HOLD/REJECT block progression; CONDITIONAL implementation is limited to a reversible evaluation harness with no external effects.
 
-Regression coverage is in `tests/test_pag0.py` and `tests/test_execution_tasks.py`. The tests are submitted to the existing GitHub Actions unit-test workflow. Exact-head CI execution and results remain pending until observed. This is runtime enforcement on the PR branch, not canonical-main deployment or proof that model behavior has improved.
+Regression coverage is in `tests/test_pag0.py` and `tests/test_execution_tasks.py`. The tests run in the existing GitHub Actions workflows. On exact head `ba41762b65e2fb075b9d0e05fb36989942fd43ba`, the unit-test workflow passed (57/57 tests; 3.879 s), Python compilation passed, and the performance workflow passed. This is runtime enforcement on the PR branch, not canonical-main deployment or proof that model behavior has improved.
+
+
+### PAG-0 conformance benchmark result — 2026-12-13
+
+- Workflow: https://github.com/gmodrasa7-rgb/AUREN-9/actions/runs/49045796577
+- Exact head: `ba41762b65e2fb075b9d0e05fb36989942fd43ba`
+- Dataset: 14 synthetic adjudicated cases; SHA-256 `008ae9882ab56a177e89f9c383aab6479e0b9f46e4a54554adfbf100fbffda1b`.
+- Decision accuracy: 14/14 (1.0).
+- False pass: 0/13 non-PASS cases.
+- False hold: 0/9 non-HOLD cases.
+- False reject: 0/11 non-REJECT cases.
+- Invalid predictions: 1/14; that case was intentionally labelled INVALID because it attempted to declare PASS despite UNKNOWN measurement evidence.
+- Artifact: `auren-performance-baseline-8b155cdaca4a98d4c4ff3669afe37c1f7504d780`, SHA-256 `e2e0f19ff0de24049e71dc847c7e58e6caeaea7252093ddd2b131a570a862f71`.
+
+Interpretation: the deterministic validator matched all 14 synthetic expected decisions. This is conformance evidence for the gate's coded rules, not a test of whether an LLM correctly reasons about real tasks, not an estimate of false-hold rates in production, and not a before/after model-skill improvement result. A manually adjudicated real-task set and independent reviewers remain necessary.

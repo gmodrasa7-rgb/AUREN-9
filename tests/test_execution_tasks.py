@@ -33,7 +33,10 @@ class ExecutionTaskTests(unittest.TestCase):
   if not ok: self.assertNotEqual(p.returncode,0); return p
   return json.loads(p.stdout)
  def create(self):
-  return self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
+  task=self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
+  subprocess.run([sys.executable,str(ROOT/'tools'/'auren_governance.py'),'goal-create','--db',self.db,'--goal','goal.test','--title','Test goal','--statement','Validate task purpose linkage','--owner','test-owner'],check=True,capture_output=True,text=True)
+  subprocess.run([sys.executable,str(ROOT/'tools'/'auren_governance.py'),'goal-link','--db',self.db,'--task',task,'--goal','goal.test','--relation','SUPPORTS','--rationale','Test task directly validates the registered goal','--actor','test-owner'],check=True,capture_output=True,text=True)
+  return task
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
   if evidence is not None: args += ['--evidence-json',json.dumps(evidence)]

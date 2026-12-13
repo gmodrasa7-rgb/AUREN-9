@@ -130,6 +130,10 @@ def gate(con, task_id, target, supplied):
     if target in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED"}:
         pag_stage = {"INVESTIGATED": "INVESTIGATION", "DESIGNED": "DESIGN", "IMPLEMENTED": "IMPLEMENTATION"}[target]
         validate_pag0(receipt["pag0"], pag_stage)
+        if target in {"DESIGNED", "IMPLEMENTED"}:
+            task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if receipt["pag0"].get("acceptance_criteria") != json.loads(task["acceptance_json"]):
+                raise ValueError("evidence-gate: PAG-0 acceptance_criteria must exactly match task acceptance criteria")
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):

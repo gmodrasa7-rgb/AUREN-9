@@ -10,14 +10,15 @@ def pag_record(statuses=None, decision="PASS", **extra):
    name:{'status':statuses.get(name, 'YES'),'rationale':'reviewed','evidence_refs':['fixture:'+name] if statuses.get(name, 'YES') == 'YES' else []}
    for name in ('purpose_contribution','prior_work_recovery','stage_integrity','measured_improvement','unknown_preservation','simpler_alternative')
   },
-  'decision':decision,'baseline':'fixture baseline',
-  'acceptance_criteria':['must persist'],'outcome_evidence':['fixture result']
+  'decision':decision,'baseline':{'metric':'error_rate','value':0.5,'sample_size':20,'dataset_sha256':'a'*64,'environment':'python-3.11'},
+  'observed_result':{'metric':'error_rate','value':0.25,'sample_size':20,'dataset_sha256':'a'*64,'environment':'python-3.11'},
+  'direction':'lower_is_better','acceptance_criteria':['must persist'],'outcome_evidence':['fixture result']
  }
  record.update(extra)
  return record
 
 def pag_conditional(**extra):
- record = pag_record({'measured_improvement':'UNKNOWN'}, 'CONDITIONAL', baseline='', outcome_evidence=[], bounded_investigation_only=True)
+ record = pag_record({'measured_improvement':'UNKNOWN'}, 'CONDITIONAL', baseline=None, observed_result=None, outcome_evidence=[], bounded_investigation_only=True)
  record.update(extra)
  return record
 

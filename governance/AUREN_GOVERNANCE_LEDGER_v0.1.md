@@ -1,6 +1,6 @@
 # AUREN Governance Ledger v0.1
 
-**Status:** additive implementation on PR #119; exact-head CI pending.
+**Status:** additive implementation on PR #119; exact-head CI is required for each new commit. Synthetic v5-to-v6 migration/backup/restore and audit checks are covered by tests; a real user database has not been accessed or migrated.
 **Scope:** goal traceability, failure preservation, and contribution provenance. This is a recordkeeping model, not proof that an asserted goal, cause, contribution, or entitlement is true.
 
 ## Why this extends the existing ledger
@@ -36,6 +36,7 @@ Initialize the database using the existing task CLI, then use `tools/auren_gover
 
 - `goal-create` registers a stable goal.
 - `goal-link` links a task to an ACTIVE goal.
+- `audit` recomputes each goal event hash chain, runs SQLite integrity/foreign-key checks, and reports orphan tasks and uncovered ACTIVE goals. Coverage gaps are reported, not silently treated as success.
 - `failure-add` records a failure episode.
 - `contribution-add`, `rights-add`, and `return-add` record contribution, rights, and return evidence separately.
 
@@ -45,12 +46,19 @@ Initialize the database using the existing task CLI, then use `tools/auren_gover
 2. Add independent verification of goal event hash chains and external immutable checkpoints.
 3. Add audited status-transition APIs for goals and failures.
 4. Add failure-edge cycle detection and evidence sufficiency review.
-5. Add task-goal coverage reports to detect orphan tasks and uncovered ACTIVE goals.
+5. `audit` now reports orphan tasks and uncovered ACTIVE goals; review and resolve each finding rather than assuming every goal must have a task at all times.
 6. Define contribution review, dispute resolution, and rights/return completeness metrics.
-7. Validate migration v6 against a copy of a real existing AUREN database, including rollback and backup/restore. No production database migration is performed by this PR.
+7. A synthetic schema-v5 upgrade test now exercises v6 application, pre-migration backup retention, SQLite Online Backup API restore, integrity_check, foreign_key_check, and preservation of an existing task. This is not a substitute for testing against a real user database copy. No production database migration is performed by this PR.
 
 ## Research basis
 
 - W3C PROV-O: interoperable representation of entities, activities, agents, and provenance relations: https://www.w3.org/TR/prov-o/
 - GitHub artifact attestations: signed build provenance; private repository support depends on plan: https://docs.github.com/en/actions/concepts/security/artifact-attestations
 - Inter-rater reliability: Krippendorff alpha with bootstrap intervals; missingness assumptions must be examined: https://pmc.ncbi.nlm.nih.gov/articles/PMC4974794/
+
+
+## Audit and migration test additions
+
+- `tools/auren_governance.py audit` independently recomputes the per-goal event hash chain instead of trusting stored hashes, runs SQLite integrity and foreign-key checks, and lists orphan tasks and active goals without linked tasks.
+- Tests deliberately insert a forged event to confirm the audit detects a broken chain.
+- A synthetic schema-v5 database is backed up before v6 initialization; the test verifies task preservation, v6 migration presence, backup restoration, and database integrity. Real-database migration/recovery remains unverified.

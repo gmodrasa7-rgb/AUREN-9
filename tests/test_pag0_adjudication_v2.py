@@ -27,13 +27,15 @@ def make_row(case_id="c1", split="test", votes=("PASS", "PASS"), gold="PASS", sy
         for i, vote in enumerate(votes, 1)
     ]
     if len(set(votes)) == 1:
-        adjudication = {"status": "consensus", "tie_breaker_id": None, "tie_break_decision": None}
+        adjudication = {"status": "consensus", "tie_breaker": None}
     else:
-        adjudication = {"status": "tie_broken", "tie_breaker_id": "reviewer-third",
-                        "tie_break_decision": gold}
+        adjudication = {"status": "tie_broken", "tie_breaker": {
+            "reviewer_id": "reviewer-third", "decision": gold,
+            "blind_to_system": True, "conflict_free": True,
+            "evidence_refs": ["ev:source-third"]}}
     return {"case_id": case_id, "case_family": "goal_integrity", "split": split,
             "gold_decision": gold, "system_decision": system, "ratings": ratings,
-            "adjudication": adjudication, "evidence_refs": ["ev:source-main"] + [f"ev:source-{i:03d}" for i in range(1, len(votes)+1)],
+            "adjudication": adjudication, "evidence_refs": ["ev:source-main", "ev:source-third"] + [f"ev:source-{i:03d}" for i in range(1, len(votes)+1)],
             "execution_receipt": receipt(system)}
 
 
@@ -83,7 +85,7 @@ class V2Tests(unittest.TestCase):
 
     def test_disagreement_requires_separate_tie_breaker(self):
         row = make_row(votes=("PASS", "HOLD"), gold="PASS")
-        row["adjudication"]["tie_breaker_id"] = "reviewer-1"
+        row["adjudication"]["tie_breaker"]["reviewer_id"] = "reviewer-1"
         with self.assertRaisesRegex(ValueError, "distinct"):
             validate_row(row, 1)
 

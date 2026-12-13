@@ -33,7 +33,7 @@ def make_row(case_id="c1", split="test", votes=("PASS", "PASS"), gold="PASS", sy
                         "tie_break_decision": gold}
     return {"case_id": case_id, "case_family": "goal_integrity", "split": split,
             "gold_decision": gold, "system_decision": system, "ratings": ratings,
-            "adjudication": adjudication, "evidence_refs": ["ev:source-main"],
+            "adjudication": adjudication, "evidence_refs": ["ev:source-main"] + [f"ev:source-{i:03d}" for i in range(1, len(votes)+1)],
             "execution_receipt": receipt(system)}
 
 

@@ -1,6 +1,7 @@
 import sqlite3,subprocess,sys,tempfile,unittest,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
 GOV=ROOT/"tools"/"auren_governance.py"; TASK=ROOT/"tools"/"auren_tasks.py"
 from test_execution_tasks import pag_record
 from tools import auren_tasks as task_module

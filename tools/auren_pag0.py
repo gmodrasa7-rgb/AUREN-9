@@ -1,9 +1,12 @@
 """Evidence-backed Purpose Alignment Gate (PAG-0) validator.
 
-This module validates structured task receipts. It does not judge free-form model
-reasoning or claim that a validated record proves a task is valuable.
+Validates structured task receipts and comparable before/after measurements.
+It does not judge free-form model reasoning or prove that a declared goal is valid.
 """
 from __future__ import annotations
+
+import math
+import re
 
 CHECKS = (
     "purpose_contribution",
@@ -21,10 +24,50 @@ BLOCKING_CHECKS = {
     "unknown_preservation",
     "simpler_alternative",
 }
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _nonempty(value):
     return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_snapshot(value):
+    if not isinstance(value, dict):
+        return False
+    number = value.get("value")
+    sample_size = value.get("sample_size")
+    return (
+        _nonempty(value.get("metric"))
+        and isinstance(number, (int, float))
+        and not isinstance(number, bool)
+        and math.isfinite(number)
+        and isinstance(sample_size, int)
+        and not isinstance(sample_size, bool)
+        and sample_size > 0
+        and isinstance(value.get("dataset_sha256"), str)
+        and SHA256_RE.fullmatch(value["dataset_sha256"]) is not None
+        and _nonempty(value.get("environment"))
+    )
+
+
+def _measurement_result(record):
+    baseline = record.get("baseline")
+    observed = record.get("observed_result")
+    if not _valid_snapshot(baseline) or not _valid_snapshot(observed):
+        return "UNKNOWN"
+    if (
+        baseline["metric"] != observed["metric"]
+        or baseline["sample_size"] != observed["sample_size"]
+        or baseline["dataset_sha256"] != observed["dataset_sha256"]
+        or baseline["environment"] != observed["environment"]
+    ):
+        return "UNKNOWN"
+    direction = record.get("direction")
+    if direction == "lower_is_better":
+        return "IMPROVED" if observed["value"] < baseline["value"] else "NOT_IMPROVED"
+    if direction == "higher_is_better":
+        return "IMPROVED" if observed["value"] > baseline["value"] else "NOT_IMPROVED"
+    return "UNKNOWN"
 
 
 def expected_decision(record):
@@ -36,17 +79,23 @@ def expected_decision(record):
         return "HOLD"
     if any(checks[name]["status"] != "YES" for name in BLOCKING_CHECKS):
         return "HOLD"
-    if checks["measured_improvement"]["status"] == "NO":
-        return "REJECT"
     measured = checks["measured_improvement"]["status"]
+    if measured == "NO":
+        return "REJECT"
     if measured != "YES":
-        return "CONDITIONAL"
-    if not _nonempty(record.get("baseline")):
         return "CONDITIONAL"
     if not isinstance(record.get("acceptance_criteria"), list) or not record["acceptance_criteria"]:
         return "CONDITIONAL"
-    if not isinstance(record.get("outcome_evidence"), list) or not record["outcome_evidence"]:
+    if any(not _nonempty(item) for item in record["acceptance_criteria"]):
         return "CONDITIONAL"
+    evidence = record.get("outcome_evidence")
+    if not isinstance(evidence, list) or not evidence or any(not _nonempty(item) for item in evidence):
+        return "CONDITIONAL"
+    measured_result = _measurement_result(record)
+    if measured_result == "UNKNOWN":
+        return "CONDITIONAL"
+    if measured_result == "NOT_IMPROVED":
+        return "REJECT"
     return "PASS"
 
 

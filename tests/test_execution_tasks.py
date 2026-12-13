@@ -2,16 +2,25 @@ import json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/'tools'/'auren_tasks.py'
-def pag_record():
- return {
+def pag_record(statuses=None, decision="PASS", **extra):
+ statuses = statuses or {}
+ record = {
   'pag_version':'PAG-0',
   'checks':{
-   name:{'status':'YES','rationale':'reviewed','evidence_refs':['fixture:'+name]}
+   name:{'status':statuses.get(name, 'YES'),'rationale':'reviewed','evidence_refs':['fixture:'+name] if statuses.get(name, 'YES') == 'YES' else []}
    for name in ('purpose_contribution','prior_work_recovery','stage_integrity','measured_improvement','unknown_preservation','simpler_alternative')
   },
-  'decision':'PASS','baseline':'fixture baseline',
+  'decision':decision,'baseline':'fixture baseline',
   'acceptance_criteria':['must persist'],'outcome_evidence':['fixture result']
  }
+ record.update(extra)
+ return record
+
+def pag_conditional(**extra):
+ record = pag_record({'measured_improvement':'UNKNOWN'}, 'CONDITIONAL', baseline='', outcome_evidence=[], bounded_investigation_only=True)
+ record.update(extra)
+ return record
+
 class ExecutionTaskTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=str(Path(self.tmp.name)/'tasks.sqlite')
@@ -78,4 +87,16 @@ class ExecutionTaskTests(unittest.TestCase):
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))
   with self.assertRaises(sqlite3.IntegrityError): c.execute("UPDATE execution_tasks SET state='TESTED' WHERE task_id=?",(t,))
   c.close()
+ def test_pag0_hold_blocks_design_progression(self):
+  t=self.create(); hold=pag_record({'prior_work_recovery':'UNKNOWN'},'HOLD')
+  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':hold})
+  self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps({'acceptance_criteria':['must persist'],'falsification_test':'x','competing_hypothesis':'y','pag0':hold}),ok=False)
+
+ def test_conditional_pag0_allows_only_reversible_evaluation_harness(self):
+  t=self.create(); conditional=pag_conditional()
+  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':conditional})
+  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'test false pass','competing_hypothesis':'document gate may be enough','pag0':conditional})
+  harness=pag_conditional(bounded_scope='reversible_evaluation_harness',no_external_effects=True)
+  self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/auren_pag0.py'],'change_summary':'add reversible gate test harness','pag0':harness})
+
 if __name__=='__main__': unittest.main()

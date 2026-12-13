@@ -9,6 +9,10 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+try:
+    from .auren_pag0 import validate_record as validate_pag0
+except ImportError:  # direct CLI execution from tools/auren_tasks.py
+    from auren_pag0 import validate_record as validate_pag0
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -47,7 +51,11 @@ def initialize(path):
     if not SCHEMA.exists():
         raise FileNotFoundError(f"schema not found: {SCHEMA}")
     with connect(path) as con:
-        con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        # sqlite3.executescript() commits any pending transaction before running.
+        # Put BEGIN/COMMIT inside the script so schema changes are atomic; the
+        # connection context manager rolls back the open transaction on error.
+        script = SCHEMA.read_text(encoding="utf-8")
+        con.executescript("BEGIN IMMEDIATE;" + chr(10) + script + chr(10) + "COMMIT;")
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         violations = con.execute("PRAGMA foreign_key_check").fetchall()
     if integrity != "ok" or violations:
@@ -104,9 +112,9 @@ def latest_receipt(con, task_id, stage):
 
 def gate(con, task_id, target, supplied):
     required = {
-        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed")),
-        "DESIGNED": ("DESIGN", ("acceptance_criteria", "falsification_test", "competing_hypothesis")),
-        "IMPLEMENTED": ("IMPLEMENTATION", ("changed_paths", "change_summary")),
+        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed", "pag0")),
+        "DESIGNED": ("DESIGN", ("acceptance_criteria", "falsification_test", "competing_hypothesis", "pag0")),
+        "IMPLEMENTED": ("IMPLEMENTATION", ("changed_paths", "change_summary", "pag0")),
         "TESTED": ("TEST", ("command", "exit_code", "environment", "output_sha256", "output_reference")),
         "VERIFIED": ("VERIFICATION", ("verifier_id", "verifier_role", "verification_method", "evidence_refs", "acceptance_results")),
         "COMMITTED": ("COMMIT", ("commit_sha", "commit_url")),
@@ -123,6 +131,20 @@ def gate(con, task_id, target, supplied):
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
     if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
         raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target == "INVESTIGATED":
+        linked = con.execute(
+            "SELECT 1 FROM execution_task_goals tg JOIN goals g ON g.goal_id=tg.goal_id "
+            "WHERE tg.task_id=? AND g.status='ACTIVE' LIMIT 1", (task_id,)
+        ).fetchone()
+        if not linked:
+            raise ValueError("evidence-gate: task must link to at least one ACTIVE stable goal before investigation can be accepted")
+    if target in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED"}:
+        pag_stage = {"INVESTIGATED": "INVESTIGATION", "DESIGNED": "DESIGN", "IMPLEMENTED": "IMPLEMENTATION"}[target]
+        validate_pag0(receipt["pag0"], pag_stage)
+        if target in {"DESIGNED", "IMPLEMENTED"}:
+            task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
+            if receipt["pag0"].get("acceptance_criteria") != json.loads(task["acceptance_json"]):
+                raise ValueError("evidence-gate: PAG-0 acceptance_criteria must exactly match task acceptance criteria")
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):

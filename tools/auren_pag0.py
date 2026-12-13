@@ -34,10 +34,10 @@ def expected_decision(record):
         return "REJECT"
     if purpose != "YES":
         return "HOLD"
-    if checks["measured_improvement"]["status"] == "NO":
-        return "REJECT"
     if any(checks[name]["status"] != "YES" for name in BLOCKING_CHECKS):
         return "HOLD"
+    if checks["measured_improvement"]["status"] == "NO":
+        return "REJECT"
     measured = checks["measured_improvement"]["status"]
     if measured != "YES":
         return "CONDITIONAL"

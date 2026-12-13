@@ -86,6 +86,19 @@ class ExecutionTaskTests(unittest.TestCase):
   self.assertEqual(receipt['purpose_gate_result']['decision'],'PROCEED_WITH_RECORDED_CONDITIONS')
   self.assertFalse(receipt['purpose_gate_result']['improvement_claim_allowed'])
   self.assertTrue(receipt['purpose_gate_result']['open_unknowns_must_remain_visible'])
+ def test_implemented_rejects_empty_changed_paths(self):
+  t=self.create()
+  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'})
+  self.run_cli('transition','--task',t,'--to-state','IMPLEMENTED','--evidence-json',json.dumps({'changed_paths':[],'change_summary':'no files changed'}),ok=False)
+
+ def test_implemented_rejects_unsafe_or_duplicate_paths(self):
+  t=self.create()
+  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'fail write','competing_hypothesis':'write succeeds'})
+  for paths in (['../outside.py'],['/absolute.py'],['tools/x.py','tools/x.py']):
+   self.run_cli('transition','--task',t,'--to-state','IMPLEMENTED','--evidence-json',json.dumps({'changed_paths':paths,'change_summary':'invalid path set'}),ok=False)
+
  def test_cannot_skip_states_or_claim_test_without_receipt(self):
   t=self.create(); self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
   self.run_cli('transition','--task',t,'--to-state','TESTED','--evidence-json','{"command":"x","exit_code":0,"environment":"x"}',ok=False)

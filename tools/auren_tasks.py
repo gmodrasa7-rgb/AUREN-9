@@ -55,7 +55,7 @@ def initialize(path):
         # Put BEGIN/COMMIT inside the script so schema changes are atomic; the
         # connection context manager rolls back the open transaction on error.
         script = SCHEMA.read_text(encoding="utf-8")
-        con.executescript("BEGIN IMMEDIATE;\\n" + script + "\\nCOMMIT;")
+        con.executescript("BEGIN IMMEDIATE;" + chr(10) + script + chr(10) + "COMMIT;")
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         violations = con.execute("PRAGMA foreign_key_check").fetchall()
     if integrity != "ok" or violations:

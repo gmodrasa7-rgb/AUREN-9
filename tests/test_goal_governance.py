@@ -99,7 +99,7 @@ class GoalGovernanceTests(unittest.TestCase):
 
  def test_schema_initialization_rolls_back_partial_ddl_on_error(self):
   broken=Path(self.tmp.name)/"broken-schema.sql"
-  broken.write_text("CREATE TABLE rollback_probe(id INTEGER);\\nTHIS IS INVALID SQL;\\n",encoding="utf-8")
+  broken.write_text("CREATE TABLE rollback_probe(id INTEGER);" + chr(10) + "THIS IS INVALID SQL;" + chr(10),encoding="utf-8")
   target=str(Path(self.tmp.name)/"atomic-init.sqlite")
   original=task_module.SCHEMA
   task_module.SCHEMA=broken

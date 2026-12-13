@@ -127,6 +127,13 @@ def gate(con, task_id, target, supplied):
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
     if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
         raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target == "INVESTIGATED":
+        linked = con.execute(
+            "SELECT 1 FROM execution_task_goals tg JOIN goals g ON g.goal_id=tg.goal_id "
+            "WHERE tg.task_id=? AND g.status='ACTIVE' LIMIT 1", (task_id,)
+        ).fetchone()
+        if not linked:
+            raise ValueError("evidence-gate: task must link to at least one ACTIVE stable goal before investigation can be accepted")
     if target in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED"}:
         pag_stage = {"INVESTIGATED": "INVESTIGATION", "DESIGNED": "DESIGN", "IMPLEMENTED": "IMPLEMENTATION"}[target]
         validate_pag0(receipt["pag0"], pag_stage)

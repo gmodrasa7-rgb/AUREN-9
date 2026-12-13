@@ -24,6 +24,9 @@ class IVS0RAuditTests(unittest.TestCase):
   self.db=str(Path(self.tmp.name)/'audit.sqlite')
   subprocess.run([sys.executable,str(CLI),'init','--db',self.db],check=True,capture_output=True,text=True)
   self.task=json.loads(subprocess.run([sys.executable,str(CLI),'create','--db',self.db,'--objective','audit test','--implementer-id','writer-1','--idempotency-key','audit-1','--acceptance-json','["criterion A"]'],check=True,capture_output=True,text=True).stdout)['task_id']
+  gov=ROOT/'tools'/'auren_governance.py'
+  subprocess.run([sys.executable,str(gov),'goal-create','--db',self.db,'--goal','goal.audit','--title','Audit goal','--statement','Validate append-only evidence audit','--owner','audit-test'],check=True,capture_output=True,text=True)
+  subprocess.run([sys.executable,str(gov),'goal-link','--db',self.db,'--task',self.task,'--goal','goal.audit','--relation','SUPPORTS','--rationale','Audit fixture validates registered goal','--actor','audit-test'],check=True,capture_output=True,text=True)
  def tearDown(self): self.tmp.cleanup()
  def advance(self,state,evidence):
   subprocess.run([sys.executable,str(CLI),'transition','--db',self.db,'--task',self.task,'--to-state',state,'--evidence-json',json.dumps(evidence)],check=True,capture_output=True,text=True)

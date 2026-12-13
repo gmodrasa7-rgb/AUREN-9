@@ -51,7 +51,11 @@ def initialize(path):
     if not SCHEMA.exists():
         raise FileNotFoundError(f"schema not found: {SCHEMA}")
     with connect(path) as con:
-        con.executescript(SCHEMA.read_text(encoding="utf-8"))
+        # sqlite3.executescript() commits any pending transaction before running.
+        # Put BEGIN/COMMIT inside the script so schema changes are atomic; the
+        # connection context manager rolls back the open transaction on error.
+        script = SCHEMA.read_text(encoding="utf-8")
+        con.executescript("BEGIN IMMEDIATE;\\n" + script + "\\nCOMMIT;")
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         violations = con.execute("PRAGMA foreign_key_check").fetchall()
     if integrity != "ok" or violations:

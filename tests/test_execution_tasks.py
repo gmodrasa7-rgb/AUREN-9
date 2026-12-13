@@ -99,4 +99,16 @@ class ExecutionTaskTests(unittest.TestCase):
   harness=pag_conditional(bounded_scope='reversible_evaluation_harness',no_external_effects=True)
   self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/auren_pag0.py'],'change_summary':'add reversible gate test harness','pag0':harness})
 
+ def test_pag0_hold_blocks_design_progression(self):
+  t=self.create(); hold=pag_record({'prior_work_recovery':'UNKNOWN'},'HOLD')
+  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':hold})
+  self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps({'acceptance_criteria':['must persist'],'falsification_test':'x','competing_hypothesis':'y','pag0':hold}),ok=False)
+
+ def test_conditional_pag0_allows_only_reversible_evaluation_harness(self):
+  t=self.create(); conditional=pag_conditional()
+  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':conditional})
+  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'test false pass','competing_hypothesis':'document gate may be enough','pag0':conditional})
+  harness=pag_conditional(bounded_scope='reversible_evaluation_harness',no_external_effects=True)
+  self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/auren_pag0.py'],'change_summary':'add reversible gate test harness','pag0':harness})
+
 if __name__=='__main__': unittest.main()

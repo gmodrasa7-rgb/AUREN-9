@@ -187,3 +187,51 @@ Research status: sources support reliability measurement, long-horizon memory ev
 - Tests include migration, rollback, duplicate/idempotent writes, corruption, and read-back.
 - Independent review is performed by someone other than the implementer.
 - Any untested requirement remains explicitly UNKNOWN or HOLD.
+
+
+## 12. Purpose Alignment Gate (PAG-0)
+
+PAG-0 is the mandatory preflight and re-evaluation gate for every major AUREN research or implementation task. It operationalizes the six questions below without creating another task manager, goal database, or memory store.
+
+| Check | Required evidence | Failure condition |
+|---|---|---|
+| Top-level purpose contribution | Active goal reference, causal path, expected observable benefit | No traceable contribution |
+| Prior-work recovery | Relevant canonical records, failures, unfinished work, issues and PRs searched; overlap decision | Existing work not recovered or likely duplicate |
+| Stage integrity | Separate status/evidence for investigation, design, implementation, execution, verification and promotion | A proposed/designed action is reported as implemented or verified |
+| Measurable improvement | Baseline, acceptance criteria, sample/environment, before-after or test result | No measurable criterion or no observed improvement |
+| Unknown preservation | Explicit missing evidence, failed searches, counterevidence, unobserved effects and unresolved causes | Unknown silently treated as false, absent or resolved |
+| Simpler alternative | Reuse/minimal-change comparison, cost and regression-risk comparison | Existing simpler path provides the same or better value |
+
+### Decision states
+
+- **PASS:** all six checks have supporting evidence, acceptance criteria are met, and no material regression or unresolved blocker remains.
+- **CONDITIONAL:** the purpose link is plausible but investigation, baseline or implementation is incomplete. Only bounded work to resolve the stated condition may proceed.
+- **HOLD:** prior work may duplicate the task, a critical check is UNKNOWN, or permission/dependency/verification is missing. Do not advance to consequential execution.
+- **REJECT:** no defensible contribution to an active top-level goal, no marginal value over a simpler path, or locked acceptance criteria fail without a justified recovery path.
+
+No weighted aggregate score may mask a critical failure. UNKNOWN is never converted to zero, PASS, or evidence of absence. Re-run PAG-0 after material changes to scope, evidence, dependencies or acceptance criteria.
+
+### Minimal record format
+
+Store the record in the existing task acceptance criteria or investigation receipt. Do not add a parallel task engine or schema solely for PAG-0.
+
+- pag_version: PAG-0
+- task_id and active goal references, where available
+- six checks: YES | NO | UNKNOWN, evidence references and concise rationale
+- decision: PASS | CONDITIONAL | HOLD | REJECT
+- baseline and acceptance criteria; otherwise explicit UNKNOWN
+- simpler alternative considered and why selected/rejected
+- unresolved unknowns, owner/reviewer and review trigger
+- timestamp and superseding decision reference, if any
+
+### Current application example
+
+The proposal to introduce a separate EVO-001 self-evolution project was evaluated against existing AUREN work. PR #119 already covers goal integrity and failure causality; PR #112 covers assistant-error evidence; PR #113/#114 cover execution tracking; PR #108 covers memory evaluation. A separate EVO project would duplicate governance and evaluation surfaces. Decision: HOLD the standalone project; integrate PAG-0 into this existing governance proposal and repository operating contract. This is a scope decision, not evidence that self-evolution has been implemented or that model weights have changed.
+
+### Acceptance criteria
+
+- PAG-0 appears in the repository operating contract.
+- Major-task decisions use the six evidence-backed checks and four decision states.
+- Existing execution receipts/events are reused; no duplicate task or memory subsystem is created.
+- Tests or manual audits demonstrate that UNKNOWN, duplicate work, and stage confusion cannot be silently promoted to PASS.
+- The gate itself is evaluated for false holds and false passes before any automatic enforcement is added.

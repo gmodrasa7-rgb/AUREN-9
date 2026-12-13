@@ -111,8 +111,11 @@ def validate_row(row, line_no):
             raise ValueError(f"line {line_no}: invalid reviewer decision")
         if rating["blind_to_system"] is not True or rating["conflict_free"] is not True:
             raise ValueError(f"line {line_no}: reviewers must be blind and conflict-free")
-        if not isinstance(rating["evidence_refs"], list) or not rating["evidence_refs"]:
-            raise ValueError(f"line {line_no}: reviewer evidence refs required")
+        if not isinstance(rating["evidence_refs"], list) or not rating["evidence_refs"] or any(
+            not isinstance(x, str) or not re.fullmatch(r"ev:[A-Za-z0-9._:-]{3,128}", x)
+            for x in rating["evidence_refs"]
+        ):
+            raise ValueError(f"line {line_no}: reviewer evidence refs must be opaque ev: identifiers")
     if len(set(reviewer_ids)) != len(reviewer_ids):
         raise ValueError(f"line {line_no}: reviewer IDs must be distinct")
     adj = row["adjudication"]
@@ -189,8 +192,25 @@ def score(dataset: Path, manifest: Path, split="test", bootstrap_iterations=2000
     families = {}
     for family in sorted({r["case_family"] for r in rows}):
         subset = [r for r in rows if r["case_family"] == family]
+        family_errors = {}
+        for label in ("PASS", "HOLD", "REJECT"):
+            denom = sum(1 for r in subset if r["gold_decision"] != label)
+            count = sum(1 for r in subset if r["gold_decision"] != label and r["system_decision"] == label)
+            family_errors[f"false_{label.lower()}"] = {
+                "count": count, "denominator": denom, "rate": count/denom if denom else None,
+                "wilson95": wilson_interval(count, denom)}
         families[family] = {"cases": len(subset), "accuracy": sum(
-            r["gold_decision"] == r["system_decision"] for r in subset) / len(subset)}
+            r["gold_decision"] == r["system_decision"] for r in subset) / len(subset),
+            "errors": family_errors}
+    per_label = {}
+    for label in LABELS:
+        tp = confusion[label][label]
+        fp = sum(confusion[g][label] for g in LABELS if g != label)
+        fn = sum(confusion[label][g] for g in LABELS if g != label)
+        per_label[label.lower()] = {
+            "precision": tp/(tp+fp) if tp+fp else None,
+            "recall": tp/(tp+fn) if tp+fn else None,
+            "support": sum(confusion[label].values())}
     errors = {}
     for label in ("PASS", "HOLD", "REJECT"):
         denom = sum(1 for r in rows if r["gold_decision"] != label)
@@ -204,6 +224,7 @@ def score(dataset: Path, manifest: Path, split="test", bootstrap_iterations=2000
         "split": split, "dataset_sha256": digest, "manifest_sha256": sha256_file(manifest),
         "cases": n,
         "accuracy": sum(confusion[g][g] for g in LABELS)/n,
+        "per_label": per_label,
         "confusion_matrix": {g: {p: confusion[g][p] for p in LABELS} for g in LABELS},
         "errors": errors, "case_families": families,
         "inter_rater": bootstrap_alpha(ratings, iterations=bootstrap_iterations),

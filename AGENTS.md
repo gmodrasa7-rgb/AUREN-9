@@ -87,3 +87,8 @@ The task lifecycle enforces PAG-0 in the INVESTIGATION, DESIGN, and IMPLEMENTATI
 - CONDITIONAL permits only bounded investigation; implementation is restricted to a reversible evaluation harness explicitly declaring no external effects.
 - DESIGN and IMPLEMENTATION PAG-0 acceptance criteria must exactly match the task's immutable acceptance criteria.
 - No automatic promotion or merge is performed by this validator.
+
+
+### PAG-0 conformance benchmark
+
+Run `python benchmarks/benchmark_pag0.py --output benchmark-results/pag0-conformance.json`. The locked synthetic case file is `benchmarks/pag0_cases.jsonl`. The report includes dataset SHA-256, exact numerators/denominators, decision accuracy, false-pass, false-hold, false-reject and invalid-prediction counts. These fixtures validate the deterministic gate implementation only; they do not measure free-form LLM reasoning, real-world goal truth, or autonomous task success. Do not describe this score as model improvement.

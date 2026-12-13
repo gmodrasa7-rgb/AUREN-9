@@ -247,3 +247,10 @@ The proposal to introduce a separate EVO-001 self-evolution project was evaluate
 - Simpler alternative: YES — reuse PR #119 and existing execution receipts/events instead of creating a new EVO task engine or memory store.
 - Decision: CONDITIONAL for integrating PAG-0 into the existing draft governance proposal; HOLD for merge, automatic enforcement, or claims of improved agent performance.
 - Acceptance evidence: both changed files were read back from the remote branch and their exact blob SHAs recorded in the task report. No CI run was returned for the updated head at verification time.
+
+
+### 2026-12-13 runtime implementation update
+
+PAG-0 now has a standard-library validator at `tools/auren_pag0.py` and is enforced by the existing `tools/auren_tasks.py` lifecycle at INVESTIGATED, DESIGNED and IMPLEMENTED transitions. The validator requires six structured checks, evidence references for every YES, exact task-acceptance matching, and comparable numeric before/after snapshots before PASS. HOLD/REJECT block progression; CONDITIONAL implementation is limited to a reversible evaluation harness with no external effects.
+
+Regression coverage is in `tests/test_pag0.py` and `tests/test_execution_tasks.py`. The tests are submitted to the existing GitHub Actions unit-test workflow. Exact-head CI execution and results remain pending until observed. This is runtime enforcement on the PR branch, not canonical-main deployment or proof that model behavior has improved.

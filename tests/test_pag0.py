@@ -16,7 +16,9 @@ def make_record(statuses=None, decision=None, **extra):
     record = {
         "pag_version": "PAG-0",
         "checks": checks,
-        "baseline": "baseline-v1",
+        "baseline": {"metric": "error_rate", "value": 0.5, "sample_size": 20, "dataset_sha256": "a" * 64, "environment": "python-3.11"},
+        "observed_result": {"metric": "error_rate", "value": 0.25, "sample_size": 20, "dataset_sha256": "a" * 64, "environment": "python-3.11"},
+        "direction": "lower_is_better",
         "acceptance_criteria": ["locked criterion"],
         "outcome_evidence": ["result:pass"],
         "decision": decision or "PASS",
@@ -33,13 +35,25 @@ class Pag0Tests(unittest.TestCase):
 
     def test_unknown_measurement_is_conditional_not_pass(self):
         record = make_record({"measured_improvement": "UNKNOWN"}, "CONDITIONAL")
-        record["baseline"] = ""
-        record["acceptance_criteria"] = []
+        record["baseline"] = None
+        record["observed_result"] = None
         record["outcome_evidence"] = []
         record["bounded_investigation_only"] = True
         record["bounded_scope"] = "reversible_evaluation_harness"
         record["no_external_effects"] = True
         self.assertEqual(validate_record(record, "IMPLEMENTATION"), "CONDITIONAL")
+
+    def test_incomparable_dataset_digest_is_conditional(self):
+        record = make_record()
+        record["observed_result"]["dataset_sha256"] = "b" * 64
+        record["decision"] = "CONDITIONAL"
+        self.assertEqual(validate_record(record, "INVESTIGATION"), "CONDITIONAL")
+
+    def test_numeric_no_improvement_is_rejected(self):
+        record = make_record()
+        record["observed_result"]["value"] = 0.5
+        record["decision"] = "REJECT"
+        self.assertEqual(validate_record(record, "INVESTIGATION"), "REJECT")
 
     def test_unknown_prior_work_forces_hold(self):
         record = make_record({"prior_work_recovery": "UNKNOWN"}, "HOLD")

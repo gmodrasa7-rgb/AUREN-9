@@ -119,19 +119,29 @@ def validate_row(row, line_no):
     if len(set(reviewer_ids)) != len(reviewer_ids):
         raise ValueError(f"line {line_no}: reviewer IDs must be distinct")
     adj = row["adjudication"]
-    if not isinstance(adj, dict) or set(adj) != {"status", "tie_breaker_id", "tie_break_decision"}:
+    if not isinstance(adj, dict) or set(adj) != {"status", "tie_breaker"}:
         raise ValueError(f"line {line_no}: invalid adjudication record")
     votes = [r["decision"] for r in ratings]
     if len(set(votes)) == 1:
-        if adj != {"status": "consensus", "tie_breaker_id": None, "tie_break_decision": None}:
+        if adj != {"status": "consensus", "tie_breaker": None}:
             raise ValueError(f"line {line_no}: unanimous ratings require consensus record")
         expected = votes[0]
     else:
-        if adj["status"] != "tie_broken" or not isinstance(adj["tie_breaker_id"], str):
-            raise ValueError(f"line {line_no}: disagreement requires independent tie-breaker")
-        if adj["tie_breaker_id"] in reviewer_ids or adj["tie_break_decision"] not in LABELS:
+        tie = adj.get("tie_breaker")
+        if adj["status"] != "tie_broken" or not isinstance(tie, dict) or set(tie) != {
+            "reviewer_id", "decision", "blind_to_system", "conflict_free", "evidence_refs"
+        }:
+            raise ValueError(f"line {line_no}: disagreement requires complete independent tie-breaker")
+        if tie["reviewer_id"] in reviewer_ids or tie["decision"] not in LABELS:
             raise ValueError(f"line {line_no}: tie-breaker must be distinct and valid")
-        expected = adj["tie_break_decision"]
+        if tie["blind_to_system"] is not True or tie["conflict_free"] is not True:
+            raise ValueError(f"line {line_no}: tie-breaker must be blind and conflict-free")
+        if not isinstance(tie["evidence_refs"], list) or not tie["evidence_refs"] or any(
+            not isinstance(x, str) or not re.fullmatch(r"ev:[A-Za-z0-9._:-]{3,128}", x)
+            for x in tie["evidence_refs"]
+        ):
+            raise ValueError(f"line {line_no}: tie-breaker evidence refs must be opaque ev: identifiers")
+        expected = tie["decision"]
     if row["gold_decision"] != expected:
         raise ValueError(f"line {line_no}: gold label does not match recorded adjudication")
     refs = row["evidence_refs"]
@@ -142,6 +152,8 @@ def validate_row(row, line_no):
     for rating in ratings:
         if not set(rating["evidence_refs"]).issubset(set(refs)):
             raise ValueError(f"line {line_no}: reviewer evidence refs must resolve in case evidence refs")
+    if adj["status"] == "tie_broken" and not set(adj["tie_breaker"]["evidence_refs"]).issubset(set(refs)):
+        raise ValueError(f"line {line_no}: tie-breaker evidence refs must resolve in case evidence refs")
     receipt = row["execution_receipt"]
     receipt_keys = {"execution_id", "commit_sha", "workflow_run_url", "input_sha256",
                     "code_sha256", "config_sha256", "output_sha256", "recorded_decision"}

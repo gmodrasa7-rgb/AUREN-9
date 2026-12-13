@@ -180,8 +180,24 @@ def gate(con, task_id, target, supplied):
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):
             raise ValueError("evidence-gate: design acceptance_criteria must exactly match task acceptance criteria")
-    if target == "IMPLEMENTED" and not isinstance(receipt["changed_paths"], list):
-        raise ValueError("evidence-gate: changed_paths must be a list")
+    if target == "IMPLEMENTED":
+        changed_paths = receipt["changed_paths"]
+        if not isinstance(changed_paths, list) or not changed_paths:
+            raise ValueError("evidence-gate: changed_paths must be a non-empty list")
+        if any(
+            not isinstance(path, str)
+            or not path.strip()
+            or path != path.strip()
+            or path.startswith("/")
+            or "\\" in path
+            or ".." in path.split("/")
+            for path in changed_paths
+        ):
+            raise ValueError("evidence-gate: changed_paths must contain normalized repository-relative paths")
+        if len(set(changed_paths)) != len(changed_paths):
+            raise ValueError("evidence-gate: changed_paths must not contain duplicates")
+        if not isinstance(receipt["change_summary"], str) or not receipt["change_summary"].strip():
+            raise ValueError("evidence-gate: change_summary must be non-empty")
     if target == "TESTED" and (not isinstance(receipt["exit_code"], int) or isinstance(receipt["exit_code"], bool) or receipt["exit_code"] != 0):
         raise ValueError("evidence-gate: TESTED requires integer exit_code=0")
     if target in {"TESTED", "PERSISTED"}:

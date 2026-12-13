@@ -74,7 +74,7 @@ class ExecutionTaskTests(unittest.TestCase):
   c=sqlite3.connect(self.db)
   self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
   c.close()
-  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True,'pag0':pag_record()})
  def test_blocked_task_can_be_cancelled_with_reason(self):
   t=self.create()
   self.advance(t,'BLOCKED',{'blocker':'unavailable dependency'})
@@ -87,18 +87,6 @@ class ExecutionTaskTests(unittest.TestCase):
   with self.assertRaises(sqlite3.IntegrityError): c.execute("DELETE FROM execution_events WHERE task_id=?",(t,))
   with self.assertRaises(sqlite3.IntegrityError): c.execute("UPDATE execution_tasks SET state='TESTED' WHERE task_id=?",(t,))
   c.close()
- def test_pag0_hold_blocks_design_progression(self):
-  t=self.create(); hold=pag_record({'prior_work_recovery':'UNKNOWN'},'HOLD')
-  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':hold})
-  self.run_cli('transition','--task',t,'--to-state','DESIGNED','--evidence-json',json.dumps({'acceptance_criteria':['must persist'],'falsification_test':'x','competing_hypothesis':'y','pag0':hold}),ok=False)
-
- def test_conditional_pag0_allows_only_reversible_evaluation_harness(self):
-  t=self.create(); conditional=pag_conditional()
-  self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':conditional})
-  self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'test false pass','competing_hypothesis':'document gate may be enough','pag0':conditional})
-  harness=pag_conditional(bounded_scope='reversible_evaluation_harness',no_external_effects=True)
-  self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/auren_pag0.py'],'change_summary':'add reversible gate test harness','pag0':harness})
-
  def test_pag0_hold_blocks_design_progression(self):
   t=self.create(); hold=pag_record({'prior_work_recovery':'UNKNOWN'},'HOLD')
   self.advance(t,'INVESTIGATED',{'sources':['repo'],'search_scope':'related PRs','prior_work_reviewed':True,'pag0':hold})

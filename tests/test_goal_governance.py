@@ -2,6 +2,7 @@ import sqlite3,subprocess,sys,tempfile,unittest,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 GOV=ROOT/"tools"/"auren_governance.py"; TASK=ROOT/"tools"/"auren_tasks.py"
+from test_execution_tasks import pag_record
 class GoalGovernanceTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=str(Path(self.tmp.name)/"g.sqlite")
@@ -39,7 +40,7 @@ class GoalGovernanceTests(unittest.TestCase):
 
  def test_investigation_is_blocked_without_active_goal_link(self):
   task=self.create_task()
-  evidence={"sources":["fixture source"],"search_scope":"fixture","prior_work_reviewed":True}
+  evidence={"sources":["fixture source"],"search_scope":"fixture","prior_work_reviewed":True,"pag0":pag_record()}
   p=subprocess.run([sys.executable,str(TASK),"transition","--db",self.db,"--task",task,"--to-state","INVESTIGATED","--evidence-json",json.dumps(evidence)],capture_output=True,text=True)
   self.assertNotEqual(p.returncode,0)
   self.assertIn("must link to at least one ACTIVE stable goal",p.stderr)

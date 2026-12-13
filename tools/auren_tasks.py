@@ -9,6 +9,10 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+try:
+    from .auren_pag0 import validate_record as validate_pag0
+except ImportError:  # direct CLI execution from tools/auren_tasks.py
+    from auren_pag0 import validate_record as validate_pag0
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -104,9 +108,9 @@ def latest_receipt(con, task_id, stage):
 
 def gate(con, task_id, target, supplied):
     required = {
-        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed")),
-        "DESIGNED": ("DESIGN", ("acceptance_criteria", "falsification_test", "competing_hypothesis")),
-        "IMPLEMENTED": ("IMPLEMENTATION", ("changed_paths", "change_summary")),
+        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed", "pag0")),
+        "DESIGNED": ("DESIGN", ("acceptance_criteria", "falsification_test", "competing_hypothesis", "pag0")),
+        "IMPLEMENTED": ("IMPLEMENTATION", ("changed_paths", "change_summary", "pag0")),
         "TESTED": ("TEST", ("command", "exit_code", "environment", "output_sha256", "output_reference")),
         "VERIFIED": ("VERIFICATION", ("verifier_id", "verifier_role", "verification_method", "evidence_refs", "acceptance_results")),
         "COMMITTED": ("COMMIT", ("commit_sha", "commit_url")),
@@ -123,6 +127,9 @@ def gate(con, task_id, target, supplied):
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
     if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
         raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED"}:
+        pag_stage = {"INVESTIGATED": "INVESTIGATION", "DESIGNED": "DESIGN", "IMPLEMENTED": "IMPLEMENTATION"}[target]
+        validate_pag0(receipt["pag0"], pag_stage)
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):

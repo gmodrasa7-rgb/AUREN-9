@@ -5,6 +5,19 @@ sys.path.insert(0, str(ROOT/'tools'))
 from ivs0r_audit import audit_task
 CLI=ROOT/'tools'/'auren_tasks.py'
 
+def pag_record():
+ return {
+  'pag_version':'PAG-0',
+  'checks':{
+   name:{'status':'YES','rationale':'reviewed','evidence_refs':['fixture:'+name]}
+   for name in ('purpose_contribution','prior_work_recovery','stage_integrity','measured_improvement','unknown_preservation','simpler_alternative')
+  },
+  'decision':'PASS',
+  'baseline':{'metric':'error_rate','value':0.5,'sample_size':10,'dataset_sha256':'a'*64,'environment':'python-3.11'},
+  'observed_result':{'metric':'error_rate','value':0.25,'sample_size':10,'dataset_sha256':'a'*64,'environment':'python-3.11'},
+  'direction':'lower_is_better','acceptance_criteria':['criterion A'],'outcome_evidence':['fixture result']
+ }
+
 class IVS0RAuditTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory()
@@ -15,9 +28,9 @@ class IVS0RAuditTests(unittest.TestCase):
  def advance(self,state,evidence):
   subprocess.run([sys.executable,str(CLI),'transition','--db',self.db,'--task',self.task,'--to-state',state,'--evidence-json',json.dumps(evidence)],check=True,capture_output=True,text=True)
  def complete(self):
-  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True})
-  self.advance('DESIGNED',{'acceptance_criteria':['criterion A'],'falsification_test':'force regression failure','competing_hypothesis':'existing code already guarantees it'})
-  self.advance('IMPLEMENTED',{'changed_paths':['tools/change.py'],'change_summary':'add verified behavior'})
+  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True,'pag0':pag_record()})
+  self.advance('DESIGNED',{'acceptance_criteria':['criterion A'],'falsification_test':'force regression failure','competing_hypothesis':'existing code already guarantees it','pag0':pag_record()})
+  self.advance('IMPLEMENTED',{'changed_paths':['tools/change.py'],'change_summary':'add verified behavior','pag0':pag_record()})
   self.advance('TESTED',{'command':'python -m unittest','exit_code':0,'environment':'Python 3.11','output_sha256':'a'*64,'output_reference':'https://github.com/example/repo/actions/runs/1'})
   self.advance('VERIFIED',{'verifier_id':'reviewer-2','verifier_role':'independent reviewer','verification_method':'fresh checkout and read-back','evidence_refs':['https://github.com/example/repo/pull/1'],'acceptance_results':[{'criterion':'criterion A','result':'PASS','evidence_ref':'sha256:abc'}]})
   self.advance('COMMITTED',{'commit_sha':'b'*40,'commit_url':'https://github.com/example/repo/commit/'+'b'*40})

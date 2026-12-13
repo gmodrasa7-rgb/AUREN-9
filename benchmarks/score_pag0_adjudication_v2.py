@@ -139,6 +139,9 @@ def validate_row(row, line_no):
         not isinstance(x, str) or not re.fullmatch(r"ev:[A-Za-z0-9._:-]{3,128}", x) for x in refs
     ):
         raise ValueError(f"line {line_no}: evidence refs must be opaque ev: identifiers")
+    for rating in ratings:
+        if not set(rating["evidence_refs"]).issubset(set(refs)):
+            raise ValueError(f"line {line_no}: reviewer evidence refs must resolve in case evidence refs")
     receipt = row["execution_receipt"]
     receipt_keys = {"execution_id", "commit_sha", "workflow_run_url", "input_sha256",
                     "code_sha256", "config_sha256", "output_sha256", "recorded_decision"}

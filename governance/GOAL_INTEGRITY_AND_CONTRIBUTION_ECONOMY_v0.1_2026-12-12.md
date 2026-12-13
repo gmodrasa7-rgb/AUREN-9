@@ -226,7 +226,7 @@ Store the record in the existing task acceptance criteria or investigation recei
 
 ### Current application example
 
-The proposal to introduce a separate EVO-001 self-evolution project was evaluated against existing AUREN work. PR #119 already covers goal integrity and failure causality; PR #112 covers assistant-error evidence; PR #113/#114 cover execution tracking; PR #108 covers memory evaluation. A separate EVO project would duplicate governance and evaluation surfaces. Decision: HOLD the standalone project; integrate PAG-0 into this existing governance proposal and repository operating contract. This is a scope decision, not evidence that self-evolution has been implemented or that model weights have changed.
+The proposal to introduce a separate EVO-001 self-evolution project was evaluated against existing AUREN work. PR #119 already covers goal integrity and failure causality; PR #112 covers assistant-error evidence; Issue #113 and PR #114 cover execution tracking; PR #108 covers memory evaluation. A separate EVO project would duplicate governance and evaluation surfaces. Decision: HOLD the standalone project; integrate PAG-0 into this existing governance proposal and repository operating contract. This is a scope decision, not evidence that self-evolution has been implemented or that model weights have changed.
 
 ### Acceptance criteria
 
@@ -235,3 +235,15 @@ The proposal to introduce a separate EVO-001 self-evolution project was evaluate
 - Existing execution receipts/events are reused; no duplicate task or memory subsystem is created.
 - Tests or manual audits demonstrate that UNKNOWN, duplicate work, and stage confusion cannot be silently promoted to PASS.
 - The gate itself is evaluated for false holds and false passes before any automatic enforcement is added.
+
+
+### PAG-0 application record for this change
+
+- Top-level purpose contribution: YES — strengthens AUREN's ability to allocate work toward its declared research and support goals.
+- Prior-work recovery: YES — inspected the current open work and found overlapping goal-integrity (PR #119), assistant-error (PR #112 / Issue #113), execution-lifecycle (PR #114), and memory-evaluation (PR #108) work.
+- Stage integrity: YES — this change is a governance-document update on a draft branch; it is not runtime enforcement, a merge, or a model-weight update.
+- Measured improvement: UNKNOWN — no before/after task benchmark has been run. Document consistency and remote read-back are not behavioral improvement metrics.
+- Unknown preservation: YES — missing baseline, no independent review, no runtime enforcement, and no exact-head CI result are retained as unresolved.
+- Simpler alternative: YES — reuse PR #119 and existing execution receipts/events instead of creating a new EVO task engine or memory store.
+- Decision: CONDITIONAL for integrating PAG-0 into the existing draft governance proposal; HOLD for merge, automatic enforcement, or claims of improved agent performance.
+- Acceptance evidence: both changed files were read back from the remote branch and their exact blob SHAs recorded in the task report. No CI run was returned for the updated head at verification time.

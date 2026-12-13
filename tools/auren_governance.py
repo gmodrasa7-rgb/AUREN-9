@@ -55,6 +55,42 @@ def return_add(a):
  with db(a.db) as c:
   c.execute("INSERT INTO contribution_returns VALUES(?,?,?,?,?,?,?,?,?)",("ret_"+uuid.uuid4().hex,a.contribution,a.recipient,a.kind,a.measure,a.basis,a.status,a.evidence,now()))
  return {"contribution_id":a.contribution,"return_status":a.status}
+def audit_db(a):
+ with db(a.db) as c:
+  integrity=[r[0] for r in c.execute("PRAGMA integrity_check").fetchall()]
+  fk=[dict(r) for r in c.execute("PRAGMA foreign_key_check").fetchall()]
+  tasks=[dict(r) for r in c.execute("SELECT t.task_id,t.state FROM execution_tasks t LEFT JOIN execution_task_goals l ON l.task_id=t.task_id WHERE l.task_id IS NULL ORDER BY t.created_at,t.task_id").fetchall()]
+  goals=[dict(r) for r in c.execute("SELECT g.goal_id,g.status FROM goals g LEFT JOIN execution_task_goals l ON l.goal_id=g.goal_id WHERE g.status='ACTIVE' AND l.goal_id IS NULL ORDER BY g.priority,g.goal_id").fetchall()]
+  chain_errors=[]
+  for goal in c.execute("SELECT goal_id FROM goals ORDER BY goal_id").fetchall():
+   gid=goal["goal_id"]; previous=""
+   events=c.execute("SELECT event_type,payload_json,previous_event_hash,event_hash,created_at,rowid FROM goal_events WHERE goal_id=? ORDER BY rowid",(gid,)).fetchall()
+   for event in events:
+    try:
+     payload=json.loads(event["payload_json"])
+     expected=sha(canon({"goal_id":gid,"event_type":event["event_type"],"payload":payload,"previous_event_hash":previous,"created_at":event["created_at"]}))
+     if event["previous_event_hash"]!=previous or event["event_hash"]!=expected:
+      chain_errors.append({"goal_id":gid,"rowid":event["rowid"],"reason":"PREVIOUS_HASH_OR_EVENT_HASH_MISMATCH"})
+     previous=event["event_hash"]
+    except Exception as exc:
+     chain_errors.append({"goal_id":gid,"rowid":event["rowid"],"reason":"INVALID_EVENT_PAYLOAD","detail":str(exc)})
+  missing_failure_evidence=[r[0] for r in c.execute("SELECT failure_id FROM failure_episodes WHERE trim(evidence_ref)='' ORDER BY failure_id").fetchall()]
+  missing_contribution_evidence=[r[0] for r in c.execute("SELECT contribution_id FROM contributions WHERE trim(evidence_ref)='' ORDER BY contribution_id").fetchall()]
+ result={
+  "database_integrity":"PASS" if integrity==["ok"] else "FAIL",
+  "integrity_messages":integrity,
+  "foreign_key_violations":fk,
+  "goal_event_chain":"PASS" if not chain_errors else "FAIL",
+  "goal_event_chain_errors":chain_errors,
+  "orphan_tasks_without_goal_links":tasks,
+  "active_goals_without_task_links":goals,
+  "failures_without_evidence":missing_failure_evidence,
+  "contributions_without_evidence":missing_contribution_evidence
+ }
+ result["structural_integrity"]="PASS" if result["database_integrity"]=="PASS" and not fk and not chain_errors else "FAIL"
+ result["coverage"]="COMPLETE" if not tasks and not goals else "GAPS"
+ return result
+
 def main():
  p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(dest="cmd",required=True)
  def common(q): q.add_argument("--db",required=True)
@@ -64,7 +100,8 @@ def main():
  q=s.add_parser("contribution-add"); common(q); q.add_argument("--contribution",required=True); q.add_argument("--task"); q.add_argument("--goal"); q.add_argument("--contributor",required=True); q.add_argument("--kind",required=True); q.add_argument("--description",required=True); q.add_argument("--evidence",required=True)
  q=s.add_parser("rights-add"); common(q); q.add_argument("--contribution",required=True); q.add_argument("--holder",required=True); q.add_argument("--permission",required=True); q.add_argument("--consent",required=True); q.add_argument("--restrictions",default="")
  q=s.add_parser("return-add"); common(q); q.add_argument("--contribution",required=True); q.add_argument("--recipient",required=True); q.add_argument("--kind",required=True); q.add_argument("--measure",required=True); q.add_argument("--basis",required=True); q.add_argument("--status",choices=["PROPOSED","APPROVED","DELIVERED","DISPUTED","NOT_APPLICABLE"],required=True); q.add_argument("--evidence",required=True)
- a=p.parse_args(); fn={"goal-create":goal_create,"goal-link":goal_link,"failure-add":failure_add,"contribution-add":contribution_add,"rights-add":rights_add,"return-add":return_add}[a.cmd]
+ q=s.add_parser("audit"); common(q)
+ a=p.parse_args(); fn={"goal-create":goal_create,"goal-link":goal_link,"failure-add":failure_add,"contribution-add":contribution_add,"rights-add":rights_add,"return-add":return_add,"audit":audit_db}[a.cmd]
  print(json.dumps(fn(a),ensure_ascii=False,indent=2))
 if __name__=="__main__":
  try: main()

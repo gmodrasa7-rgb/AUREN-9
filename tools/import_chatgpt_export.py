@@ -55,22 +55,22 @@ def is_importable_message(message):
     if not isinstance(author, dict):
         return False
     role = author.get("role")
-    if role == "user":
-        return True
-    if role != "assistant":
-        return False
     metadata = message.get("metadata")
     metadata = metadata if isinstance(metadata, dict) else {}
     if metadata.get("is_visually_hidden_from_conversation"):
-        return False
-    recipient = message.get("recipient")
-    if recipient not in (None, "", "all"):
         return False
     content = message.get("content")
     if not isinstance(content, dict):
         return False
     content_type = str(content.get("content_type") or "").strip().lower()
     if content_type in HIDDEN_CONTENT_TYPES:
+        return False
+    if role == "user":
+        return True
+    if role != "assistant":
+        return False
+    recipient = message.get("recipient")
+    if recipient not in (None, "", "all"):
         return False
     channel = message.get("channel") or metadata.get("message_type")
     if str(channel or "").strip().lower() in HIDDEN_CHANNELS:

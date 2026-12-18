@@ -43,46 +43,113 @@ def message_text(content):
     return text if isinstance(text, str) else ""
 
 
+HIDDEN_CONTENT_TYPES = {"thoughts", "reasoning_recap", "user_editable_context", "model_editable_context"}
+HIDDEN_CHANNELS = {"analysis", "justify", "confidence", "delegate_summary", "juicepred"}
+
+
+def is_importable_message(message):
+    """Keep user-visible user/assistant text; exclude hidden and tool-directed content."""
+    if not isinstance(message, dict):
+        return False
+    author = message.get("author")
+    if not isinstance(author, dict):
+        return False
+    role = author.get("role")
+    if role == "user":
+        return True
+    if role != "assistant":
+        return False
+    metadata = message.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    if metadata.get("is_visually_hidden_from_conversation"):
+        return False
+    recipient = message.get("recipient")
+    if recipient not in (None, "", "all"):
+        return False
+    content = message.get("content")
+    if not isinstance(content, dict):
+        return False
+    content_type = str(content.get("content_type") or "").strip().lower()
+    if content_type in HIDDEN_CONTENT_TYPES:
+        return False
+    channel = message.get("channel") or metadata.get("message_type")
+    if str(channel or "").strip().lower() in HIDDEN_CHANNELS:
+        return False
+    return True
+
+
 def active_path(conversation):
     mapping = conversation.get("mapping")
     if not isinstance(mapping, dict):
         return []
     current = conversation.get("current_node")
-    if current in mapping:
-        chain = []
-        seen = set()
-        node_id = current
-        while node_id and node_id in mapping and node_id not in seen:
-            seen.add(node_id)
-            node = mapping[node_id]
-            chain.append((node_id, node))
-            node_id = node.get("parent")
-        return list(reversed(chain))
-    # Some exports may omit current_node. Keep all nodes in deterministic time order
-    # and label the fallback so the caller can distinguish it from a current path.
+    if not isinstance(current, str) or current not in mapping:
+        return []
+    chain = []
+    seen = set()
+    node_id = current
+    while node_id:
+        if node_id in seen or node_id not in mapping:
+            return []
+        seen.add(node_id)
+        node = mapping[node_id]
+        if not isinstance(node, dict) or "parent" not in node:
+            return []
+        chain.append((node_id, node))
+        parent = node.get("parent")
+        if parent is None:
+            return list(reversed(chain))
+        if not isinstance(parent, str):
+            return []
+        node_id = parent
+    return []
+
+
+def all_mapping_nodes(conversation):
+    mapping = conversation.get("mapping")
+    if not isinstance(mapping, dict):
+        return active_path(conversation)
     return sorted(
         mapping.items(),
         key=lambda item: (
-            (item[1].get("message") or {}).get("create_time") or 0,
-            item[0]
+            ((item[1].get("message") or {}).get("create_time") or 0)
+            if isinstance(item[1], dict) else 0,
+            str(item[0])
         )
     )
 
 
-def extract_conversation(conversation):
+def extract_conversation(conversation, include_alternative_branches=False):
     conversation_id = str(conversation.get("conversation_id") or conversation.get("id") or "").strip()
     if not conversation_id:
         raise ValueError("Conversation is missing id/conversation_id")
     title = str(conversation.get("title") or "(untitled conversation)").strip()
     lines = []
-    for node_id, node in active_path(conversation):
+    mapping = conversation.get("mapping")
+    if isinstance(mapping, dict):
+        if include_alternative_branches:
+            nodes = all_mapping_nodes(conversation)
+            path_mode = "FULL_MAPPING_VISIBLE_BRANCHES"
+        else:
+            nodes = active_path(conversation)
+            path_mode = "CURRENT_NODE_ANCESTRY"
+            if not nodes:
+                raise ValueError(
+                    "current_node ancestry is missing or malformed; run the full export audit "
+                    "and explicitly select --include-alternative-branches only after review"
+                )
+    else:
+        nodes = active_path(conversation)
+        path_mode = "FLAT_MESSAGES"
+    for node_id, node in nodes:
+        if not isinstance(node, dict):
+            continue
         message = node.get("message")
         if not isinstance(message, dict):
             continue
-        author = message.get("author") or {}
-        role = author.get("role")
-        if role not in {"user", "assistant"}:
+        if not is_importable_message(message):
             continue
+        role = message.get("author", {}).get("role")
         text = message_text(message.get("content") or {})
         if not text.strip():
             continue
@@ -99,8 +166,6 @@ def extract_conversation(conversation):
     body = "\n\n".join(lines).strip()
     if not body:
         raise ValueError(f"Conversation {conversation_id} contains no importable user/assistant text")
-    # A missing current_node means the entire available tree was used; do not hide it.
-    path_mode = "CURRENT_NODE_ANCESTRY" if conversation.get("current_node") else "FULL_MAPPING_FALLBACK"
     body = f"IMPORT_PATH_MODE={path_mode}\nCONVERSATION_ID={conversation_id}\nTITLE={title}\n\n{body}"
     digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
     return {
@@ -113,7 +178,7 @@ def extract_conversation(conversation):
     }
 
 
-def selected_records(conversations, allowlist):
+def selected_records(conversations, allowlist, include_alternative_branches=False):
     records = []
     errors = []
     for index, conversation in enumerate(conversations):
@@ -124,7 +189,10 @@ def selected_records(conversations, allowlist):
         if cid not in allowlist:
             continue
         try:
-            records.append(extract_conversation(conversation))
+            records.append(extract_conversation(
+                conversation,
+                include_alternative_branches=include_alternative_branches,
+            ))
         except Exception as exc:
             errors.append({"index": index, "conversation_id": cid, "error": str(exc)})
     found = {r["conversation_id"] for r in records}
@@ -175,6 +243,10 @@ def main():
     parser.add_argument("--db", type=Path, default=Path("data/auren.sqlite"))
     parser.add_argument("--apply", action="store_true",
                         help="Write selected conversations into the private AUREN database")
+    parser.add_argument(
+        "--include-alternative-branches", action="store_true",
+        help="Import all observable user-visible branches instead of current_node ancestry",
+    )
     args = parser.parse_args()
 
     if args.apply and not args.allowlist:
@@ -201,7 +273,10 @@ def main():
     if not isinstance(ids, list) or not all(isinstance(x, str) and x.strip() for x in ids):
         raise ValueError("allowlist must be a JSON array of non-empty conversation ID strings")
     allowlist = set(ids)
-    records, errors, missing = selected_records(conversations, allowlist)
+    records, errors, missing = selected_records(
+        conversations, allowlist,
+        include_alternative_branches=args.include_alternative_branches,
+    )
     result = {
         "status": "SELECTED_PREVIEW" if not args.apply else "IMPORTED",
         "selected_count": len(records),

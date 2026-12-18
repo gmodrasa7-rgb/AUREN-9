@@ -139,7 +139,14 @@ def extract_conversation(conversation, include_alternative_branches=False):
                     "and explicitly select --include-alternative-branches only after review"
                 )
     else:
-        nodes = active_path(conversation)
+        messages = conversation.get("messages")
+        if not isinstance(messages, list):
+            raise ValueError("Conversation has neither a mapping graph nor a flat messages list")
+        nodes = [
+            (str(message.get("id") or f"message-index-{index}"), {"message": message})
+            for index, message in enumerate(messages)
+            if isinstance(message, dict)
+        ]
         path_mode = "FLAT_MESSAGES"
     for node_id, node in nodes:
         if not isinstance(node, dict):

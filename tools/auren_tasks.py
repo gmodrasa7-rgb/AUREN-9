@@ -214,6 +214,46 @@ def show_task(a):
     result["receipts"] = [dict(x) for x in receipts]
     return result
 
+def next_task(a):
+    """Return the next evidence-gated action for pending work."""
+    next_steps = {
+        "PROPOSED": ("INVESTIGATED", "inspect prior work and primary sources", "INVESTIGATION"),
+        "INVESTIGATED": ("DESIGNED", "freeze acceptance criteria, competing hypothesis, and falsification test", "DESIGN"),
+        "DESIGNED": ("IMPLEMENTED", "make the smallest authorized change", "IMPLEMENTATION"),
+        "IMPLEMENTED": ("TESTED", "run focused and regression tests; retain immutable output", "TEST"),
+        "TESTED": ("VERIFIED", "obtain independent verification against every acceptance criterion", "VERIFICATION"),
+        "VERIFIED": ("COMMITTED", "commit the verified change", "COMMIT"),
+        "COMMITTED": ("PERSISTED", "read back the remote object and compare its digest", "PERSISTENCE"),
+        "BLOCKED": (None, "resolve the recorded blocker, then resume only to the saved state", None),
+    }
+    terminal = {"PERSISTED", "FAILED", "CANCELLED"}
+    with connect(a.db) as con:
+        if a.task:
+            rows = con.execute("SELECT * FROM execution_tasks WHERE task_id=?", (a.task,)).fetchall()
+        else:
+            rows = con.execute(
+                "SELECT * FROM execution_tasks WHERE state NOT IN ('PERSISTED','FAILED','CANCELLED') ORDER BY updated_at, created_at"
+            ).fetchall()
+        tasks = []
+        for row in rows:
+            item = dict(row)
+            item["acceptance"] = json.loads(item.pop("acceptance_json"))
+            state = item["state"]
+            if state in terminal:
+                item.update(next_state=None, next_action="terminal; no automatic continuation", required_receipt_stage=None)
+            else:
+                target, action, stage = next_steps[state]
+                item.update(next_state=target, next_action=action, required_receipt_stage=stage)
+            if state == "BLOCKED":
+                block = con.execute(
+                    "SELECT resume_state,blocker FROM execution_task_blocks WHERE task_id=?",
+                    (item["task_id"],),
+                ).fetchone()
+                item["resume_state"] = block["resume_state"] if block else None
+                item["blocker"] = block["blocker"] if block else item.get("last_error")
+            tasks.append(item)
+    return {"count": len(tasks), "tasks": tasks}
+
 def build_parser():
     p = argparse.ArgumentParser(description=__doc__); sub = p.add_subparsers(dest="cmd", required=True)
     q = sub.add_parser("init"); q.add_argument("--db", default="data/auren.sqlite")
@@ -221,6 +261,7 @@ def build_parser():
     q = sub.add_parser("receipt"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--stage", required=True, choices=["INVESTIGATION","DESIGN","IMPLEMENTATION","TEST","VERIFICATION","COMMIT","PERSISTENCE","FAILURE"]); q.add_argument("--payload-json", required=True)
     q = sub.add_parser("transition"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True); q.add_argument("--to-state", required=True, choices=sorted(STATES)); q.add_argument("--evidence-json", default="{}")
     q = sub.add_parser("show"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", required=True)
+    q = sub.add_parser("next"); q.add_argument("--db", default="data/auren.sqlite"); q.add_argument("--task", default="")
     return p
 
 def main():
@@ -229,6 +270,7 @@ def main():
     elif a.cmd == "create": result = create_task(a)
     elif a.cmd == "receipt": result = add_receipt(a)
     elif a.cmd == "transition": result = transition(a)
+    elif a.cmd == "next": result = next_task(a)
     else: result = show_task(a)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

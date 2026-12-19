@@ -61,7 +61,11 @@ def audit_task(db_path: str, task_id: str) -> dict:
         if not task:
             return {"task_id": task_id, "verdict": "FAIL", "structural_status": "FAIL", "findings": ["task not found"], "warnings": []}
 
-        acceptance = json.loads(task["acceptance_json"])
+        try:
+            acceptance = json.loads(task["acceptance_json"])
+        except (TypeError, json.JSONDecodeError) as exc:
+            findings.append(f"task acceptance_json: invalid JSON ({exc})")
+            acceptance = []
         if not isinstance(acceptance, list) or not acceptance or any(not isinstance(x, str) or not x.strip() for x in acceptance):
             findings.append("acceptance criteria must be a non-empty array of non-empty strings")
             acceptance = []
@@ -165,7 +169,11 @@ def audit_task(db_path: str, task_id: str) -> dict:
                     if payload.get("receipt_sha256") != stored["payload_sha256"]:
                         findings.append(f"event {event['sequence']}: receipt digest reference does not match stored receipt")
                     embedded = payload.get("evidence")
-                    stored_payload = json.loads(stored["payload_json"])
+                    stored_payload = _json_object(
+                        stored["payload_json"],
+                        f"receipt {receipt_id} payload",
+                        findings,
+                    )
                     if embedded != stored_payload:
                         findings.append(f"event {event['sequence']}: embedded evidence differs from stored receipt")
 

@@ -34,6 +34,16 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['structural_status'],'PASS')
   self.assertEqual(result['verdict'],'INDETERMINATE')
   self.assertEqual(result['findings'],[])
+ def test_malformed_receipt_json_returns_fail_instead_of_crashing(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_receipts_no_update')
+  con.execute("UPDATE execution_receipts SET payload_json='{' WHERE task_id=? AND stage='TEST'",(self.task,))
+  con.commit(); con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('invalid JSON' in x for x in result['findings']))
+
  def test_receipt_tampering_is_detected(self):
   self.complete()
   con=sqlite3.connect(self.db)

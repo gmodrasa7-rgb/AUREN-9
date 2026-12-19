@@ -1,0 +1,43 @@
+# Cross-repository archive manifest
+
+## Purpose
+
+This private archive index records a dated, machine-readable inventory of the three AUREN research repositories. It is an index and provenance aid, not a substitute for source files, experiment artifacts, evidence ledgers, or Git history.
+
+## Files
+
+- `archive_manifest.schema.json`: JSON Schema Draft 2020-12 validation contract.
+- `snapshots/2026-12-20.open-pull-requests.json`: point-in-time GitHub REST API inventory.
+
+## Evidence and provenance model
+
+The manifest follows the core W3C PROV distinction:
+
+- Entity: repository, commit, pull request, research record, experiment artifact.
+- Activity: discovery, transformation, review, experiment, publication, backup, restore.
+- Agent: person, organization, automation or model responsible for an activity.
+
+Use RO-Crate 1.1 / JSON-LD when packaging complete research objects. Use FAIR principles for discoverability, access conditions, interoperability and reuse. Keep the manifest compact and link to canonical artifacts rather than copying them.
+
+## Disposition contract
+
+- `UNADJUDICATED`: inventory metadata only; no merge recommendation.
+- `KEEP`: canonical or unique history to preserve.
+- `STACKED`: depends on another PR/branch and must be reconciled in dependency order.
+- `SUPERSEDED`: only after unique commits, diffs, evidence and failure history are preserved.
+- `BLOCKED`: missing evidence, failing checks, policy gap or unresolved conflict.
+- `READY`: only after exact-head CI, ancestry/diff review, independent approval, read-back and rollback path.
+
+Never infer `READY` from a green aggregate check. GitHub explicitly treats skipped jobs as successful for required-check purposes. Validate that each mandatory job actually ran on the exact head SHA.
+
+## Privacy boundary
+
+This archive lives in private AUREN-9. Do not copy this manifest, private repository metadata, raw conversations, family/health/financial/employment information, credentials, tokens, or private Drive identifiers to AUREN-All. Public exports must be separately generated from an explicit allowlist and independently checked for secrets and personal data.
+
+## Refresh and verification
+
+Regenerate the snapshot from GitHub's live API before any release decision. Validate it against the JSON Schema, compare exact head/base SHAs, inspect changed-file overlap and commit ancestry, retrieve check runs for each exact head, and record reviewer identity and read-back evidence. Preserve each snapshot as immutable dated history; create a new snapshot rather than overwriting a previous one.
+
+## Known scope limitation
+
+The 2026-12-20 snapshot contains open PR metadata only. It does not yet include all issues, closed/superseded PR lineage, source/evidence/experiment graph, full check-run payloads, or automated diff/dependency adjudication. All PR dispositions therefore remain `UNADJUDICATED`.

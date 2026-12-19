@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/gmodrasa7-rgb/AUREN-9/blob/main/archive/archive_manifest.schema.json",
+  "title": "AUREN Cross-Repository Archive Manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "generated_by",
+    "source",
+    "scope",
+    "repositories",
+    "inventory_summary",
+    "pull_requests",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date"
+    },
+    "generated_by": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "string"
+    },
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "visibility",
+          "role",
+          "canonical_branch"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "canonical_branch": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "inventory_summary": {
+      "type": "object",
+      "required": [
+        "total_open_pull_requests",
+        "by_repository",
+        "draft_count",
+        "ready_for_review_count",
+        "disposition_policy"
+      ],
+      "properties": {
+        "total_open_pull_requests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_repository": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "draft_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ready_for_review_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disposition_policy": {
+          "type": "string"
+        }
+      }
+    },
+    "pull_requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "repository",
+          "number",
+          "title",
+          "state",
+          "draft",
+          "head_ref",
+          "head_sha",
+          "base_ref",
+          "base_sha",
+          "updated_at",
+          "html_url",
+          "disposition",
+          "disposition_reason"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "head_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "head_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([0-9a-f]{40})$"
+          },
+          "base_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "base_sha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([0-9a-f]{40})$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "html_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "disposition": {
+            "enum": [
+              "UNADJUDICATED",
+              "KEEP",
+              "STACKED",
+              "SUPERSEDED",
+              "BLOCKED",
+              "READY"
+            ]
+          },
+          "disposition_reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

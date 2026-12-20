@@ -1,0 +1,474 @@
+{
+  "dataset_id": "AUREN-EXECUTIVE-INTELLIGENCE-2026-11-20-v0.2",
+  "title": "Executive Intelligence and Personal Chief of Staff architecture candidates",
+  "created_at": "2026-11-20",
+  "status": "RESEARCH_CANDIDATE_NOT_CANONICAL",
+  "target_schema": "AUREN SQLite v3",
+  "direct_sqlite_imported": false,
+  "sources": [
+    {
+      "source_id": "PCOS-S007",
+      "title": "Turning executive judgment into organizational intelligence: Leveraging AI in CEO leadership",
+      "url": "https://www.mckinsey.com/capabilities/strategy-and-corporate-finance/our-insights/turning-executive-judgment-into-organizational-intelligence-leveraging-ai-in-ceo-leadership",
+      "publisher": "McKinsey",
+      "published_at": "2026-11-02",
+      "source_type": "consulting_research_article",
+      "accessed_at": "2026-11-20",
+      "summary": "Proposes five linked executive AI components: attention steering, tacit knowledge codification, real-time decision augmentation, sparring, and learning loop; describes a personal/organizational knowledge graph and persistent system of record.",
+      "limitations": [
+        "Consulting practice and case-based article, not randomized controlled evidence.",
+        "1,800 meetings and nearly 500 non-decision meetings are a single case, not population prevalence.",
+        "AUREN transferability is untested."
+      ]
+    },
+    {
+      "source_id": "PCOS-S008",
+      "title": "From a Full Calendar to Executive Readiness: Five ChatGPT Work Prompts for Government Executive Assistants",
+      "url": "https://academy.openai.com/public/clubs/government/resources/from-a-full-calendar-to-executive-readiness-five-chatgpt-work-prompts-for-government-executive-assistants-2026-08-11",
+      "publisher": "OpenAI Academy",
+      "published_at": "2026-08-11",
+      "accessed_at": "2026-11-20",
+      "source_type": "official_practice_guide",
+      "summary": "Describes daily briefs, meeting request triage, source-grounded pre-reads, meeting follow-through, weekly look-ahead, and explicit stopping points for human approval.",
+      "limitations": [
+        "Government context; adapt rather than generalize blindly.",
+        "Official workflow guidance, not a controlled efficacy study."
+      ]
+    },
+    {
+      "source_id": "PCOS-S009",
+      "title": "Seeing around corners: How to excel as a chief of staff",
+      "url": "https://www.mckinsey.com/capabilities/strategy-and-corporate-finance/our-insights/seeing-around-corners-how-to-excel-as-a-chief-of-staff",
+      "publisher": "McKinsey",
+      "published_at": "2023-10-31",
+      "accessed_at": "2026-11-20",
+      "source_type": "practitioner_interview_research",
+      "summary": "Discusses mandate and decision rights, trust, constructive challenge, connection to the wider organization, peripheral vision, horizon scanning, and transitions.",
+      "limitations": [
+        "Qualitative practitioner interviews; corporate CoS context."
+      ]
+    },
+    {
+      "source_id": "PCOS-S010",
+      "title": "The CEO's essential checklist: Questions every chief executive should be able to answer",
+      "url": "https://www.mckinsey.com/capabilities/strategy-and-corporate-finance/our-insights/the-ceos-essential-checklist-questions-every-chief-executive-should-be-able-to-answer",
+      "publisher": "McKinsey",
+      "published_at": "2024-11-13",
+      "accessed_at": "2026-11-20",
+      "source_type": "executive_practice_framework",
+      "summary": "Synthesizes CEO responsibilities and checklists around direction, alignment, mobilizing leaders, board, stakeholders, and personal effectiveness.",
+      "limitations": [
+        "CEO-level corporate checklist; individual assistant transferability is untested."
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "PCOS-C012",
+      "claim_text": "An executive AI can be architected as an ambient layer with context, memory, persistent system of record and personal/organizational knowledge graph.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E012"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C013",
+      "claim_text": "The proposed executive AI model links attention steering, tacit knowledge codification, real-time decision augmentation, sparring and a learning loop.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E013"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C014",
+      "claim_text": "Executive judgment can be represented through criteria, inference patterns and burden-of-proof standards, with a timestamped thinking trail linked to decisions.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.97,
+      "evidence_refs": [
+        "PCOS-E014"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C015",
+      "claim_text": "A decision dossier can assemble options, trade-offs, likely questions and current conversation status before the principal decides.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E015"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C016",
+      "claim_text": "Red-team/blue-team and documented alternative perspectives can pressure-test consequential decisions.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E016"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C017",
+      "claim_text": "Post-decision debriefs can capture what mattered, what was missing and what should change; the article emphasizes observation of actual behavior rather than self-report alone.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.98,
+      "evidence_refs": [
+        "PCOS-E017"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C018",
+      "claim_text": "Executive AI systems face refill, convergence, inheritance and governance risks.",
+      "epistemic_status": "OBSERVED",
+      "confidence": 0.99,
+      "evidence_refs": [
+        "PCOS-E018"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C019",
+      "claim_text": "AUREN should begin with a read-only baseline and human-reviewed decision support before any schema expansion or automation.",
+      "epistemic_status": "INFERRED",
+      "confidence": 0.95,
+      "evidence_refs": [
+        "PCOS-E019"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C020",
+      "claim_text": "AUREN's structured principal decision model will improve decision readiness without overfitting to past preferences.",
+      "epistemic_status": "HYPOTHESIS",
+      "confidence": null,
+      "evidence_refs": [
+        "PCOS-E020"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C021",
+      "claim_text": "AUREN's proactive attention engine will reduce missed critical signals while keeping interruption cost acceptable.",
+      "epistemic_status": "HYPOTHESIS",
+      "confidence": null,
+      "evidence_refs": [
+        "PCOS-E021"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C022",
+      "claim_text": "AUREN's independent sparring process will discover novel, evidence-backed counterarguments beyond ordinary single-agent analysis.",
+      "epistemic_status": "HYPOTHESIS",
+      "confidence": null,
+      "evidence_refs": [
+        "PCOS-E022"
+      ]
+    },
+    {
+      "claim_id": "PCOS-C023",
+      "claim_text": "AUREN SQLite v3 has no dedicated principal_context_items, commitments, knowledge_edges, decision_cases, attention_signals or debriefs tables.",
+      "epistemic_status": "CONFIRMED",
+      "confidence": 1,
+      "evidence_refs": [
+        "PCOS-E023"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "PCOS-E012",
+      "claim_id": "PCOS-C012",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 27-35",
+      "summary": "Executive AI is described as context, memory and persistent record built around personal/organizational knowledge graphs.",
+      "method": "direct_article_inspection",
+      "limitations": "Conceptual architecture, not an AUREN benchmark."
+    },
+    {
+      "evidence_id": "PCOS-E013",
+      "claim_id": "PCOS-C013",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 32-47",
+      "summary": "Article enumerates five interlocking parts of executive AI.",
+      "method": "direct_article_inspection",
+      "limitations": "Consulting framework."
+    },
+    {
+      "evidence_id": "PCOS-E014",
+      "claim_id": "PCOS-C014",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 36-39",
+      "summary": "Codifies criteria, inference patterns and burden of proof; stores a timestamped thinking trail linked to decisions.",
+      "method": "direct_article_inspection",
+      "limitations": "Not a standardized validated psychological measurement."
+    },
+    {
+      "evidence_id": "PCOS-E015",
+      "claim_id": "PCOS-C015",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 40-41",
+      "summary": "Decision dossiers preserve reasoning, options, trade-offs and anticipated questions.",
+      "method": "direct_article_inspection",
+      "limitations": "Case-based description."
+    },
+    {
+      "evidence_id": "PCOS-E016",
+      "claim_id": "PCOS-C016",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 42-45",
+      "summary": "Sparring and red-team/blue-team pressure-testing are proposed to expand perspectives and surface blind spots.",
+      "method": "direct_article_inspection",
+      "limitations": "Effectiveness depends on genuine independence of evidence and viewpoints."
+    },
+    {
+      "evidence_id": "PCOS-E017",
+      "claim_id": "PCOS-C017",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 46-50",
+      "summary": "Structured debriefs and observation/reaction interviews are used to capture judgment patterns.",
+      "method": "direct_article_inspection",
+      "limitations": "Privacy and consent constraints; no universal accuracy comparison."
+    },
+    {
+      "evidence_id": "PCOS-E018",
+      "claim_id": "PCOS-C018",
+      "source_id": "PCOS-S007",
+      "direction": "SUPPORTS",
+      "locator": "Lines 60-69",
+      "summary": "Article identifies refill, convergence, inheritance and governance as failure modes.",
+      "method": "direct_article_inspection",
+      "limitations": "Qualitative risk taxonomy."
+    },
+    {
+      "evidence_id": "PCOS-E019",
+      "claim_id": "PCOS-C019",
+      "source_id": "PCOS-S007",
+      "direction": "QUALIFIES",
+      "locator": "Lines 70-72",
+      "summary": "Article recommends proof before scale, a baseline from historical records, and calibrated escalation thresholds.",
+      "method": "design_inference",
+      "limitations": "AUREN's read-only phased implementation is a conservative adaptation."
+    },
+    {
+      "evidence_id": "PCOS-E020",
+      "claim_id": "PCOS-C020",
+      "source_id": "PCOS-S007",
+      "direction": "QUALIFIES",
+      "locator": "Lines 36-39",
+      "summary": "Tacit decision standards may be codified, but the risk of overfitting and user-pattern misinterpretation remains untested.",
+      "method": "transfer_hypothesis",
+      "limitations": "Requires prospective validation and drift checks."
+    },
+    {
+      "evidence_id": "PCOS-E021",
+      "claim_id": "PCOS-C021",
+      "source_id": "PCOS-S007",
+      "direction": "QUALIFIES",
+      "locator": "Lines 34-35, 70-72",
+      "summary": "Attention steering and escalation thresholds are proposed; AUREN alert precision and interruption cost remain unknown.",
+      "method": "transfer_hypothesis",
+      "limitations": "Requires user-specific baseline."
+    },
+    {
+      "evidence_id": "PCOS-E022",
+      "claim_id": "PCOS-C022",
+      "source_id": "PCOS-S007",
+      "direction": "QUALIFIES",
+      "locator": "Lines 42-45",
+      "summary": "Sparring is proposed to add alternative perspectives; model/source independence must be measured.",
+      "method": "transfer_hypothesis",
+      "limitations": "Multiple roles or models do not guarantee independent evidence."
+    },
+    {
+      "evidence_id": "PCOS-E023",
+      "claim_id": "PCOS-C023",
+      "source_id": "PCOS-S007",
+      "direction": "QUALIFIES",
+      "locator": "AUREN-9 main database/schema.sql read on 2026-11-20",
+      "summary": "Inspected v3 schema contains sources, claims, evidence, memory_items, decisions, tasks, evaluations, change_events, ingestion_runs, source_candidates, adjudications; dedicated principal context, commitments, graph edges, decision dossiers, attention signals and debrief tables are absent.",
+      "method": "direct_repository_schema_inspection",
+      "limitations": "Schema inspection only; local SQLite file contents and runtime usage were not inspected."
+    }
+  ],
+  "architecture_candidates": [
+    {
+      "id": "PCOS-ARCH-01",
+      "name": "Principal Context & Identity Boundary",
+      "purpose": "Versioned, source-linked, expiry-aware principal context; distinguish user-confirmed facts, observations, inferences and unknowns.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-02",
+      "name": "Principal Decision Model",
+      "purpose": "Evidence-linked decision cases and conditional judgment patterns; do not infer personality or replace user agency.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-03",
+      "name": "Attention & Horizon Engine",
+      "purpose": "Detect goal drift, deadlines, emerging risks and stale assumptions; optimize alert precision and interruption cost.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-04",
+      "name": "Decision Dossier & Briefing Engine",
+      "purpose": "Prepare options, trade-offs, counterarguments, source-grounded facts, uncertainties and approval requirements.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-05",
+      "name": "Sparring / Red-Team Engine",
+      "purpose": "Independent evidence search, strongest counterarguments, pre-mortems and correlated-error checks.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-06",
+      "name": "Commitments & Execution Control",
+      "purpose": "Separate ideas, proposals, approved commitments and verified completion; preserve authorization boundaries.",
+      "status": "DESIGN_CANDIDATE"
+    },
+    {
+      "id": "PCOS-ARCH-07",
+      "name": "Learning & Calibration Loop",
+      "purpose": "Compare expected and actual outcomes; propose updates but do not automatically promote memory or policy.",
+      "status": "DESIGN_CANDIDATE"
+    }
+  ],
+  "schema_gaps": [
+    "No dedicated principal_context_items with validity, sensitivity, source, confidence and verification time.",
+    "No dedicated commitments entity with promisor, recipient, owner, due date, dependencies and completion evidence.",
+    "No general typed knowledge_edges relation table.",
+    "Decision records lack structured options, decision owner, revisit trigger, status, supersession and outcome fields.",
+    "No dedicated decision dossier, attention signal, thinking trail or debrief entities.",
+    "Evaluation schema is limited for multi-metric experiment bundles and interruption/false-alarm measures."
+  ],
+  "evaluations": [
+    {
+      "evaluation_id": "PCOS-EVAL-006",
+      "test_name": "Principal context retrieval",
+      "metric": "precision_recall_stale_context_rate_source_link_rate",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-007",
+      "test_name": "Decision readiness",
+      "metric": "prep_time_material_omission_rate_factual_error_user_correction_rate",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-008",
+      "test_name": "Commitment integrity",
+      "metric": "missed_commitment_false_commitment_owner_due_date_accuracy",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-009",
+      "test_name": "Proactive signal quality",
+      "metric": "precision_recall_lead_time_false_alarm_interruption_cost",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-010",
+      "test_name": "Sparring independence",
+      "metric": "unique_evidence_rate_counterexample_discovery_correlated_source_ratio",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-011",
+      "test_name": "Learning loop",
+      "metric": "repeat_error_rate_calibration_error_recovery_success",
+      "status": "PLANNED",
+      "baseline_required": true
+    },
+    {
+      "evaluation_id": "PCOS-EVAL-012",
+      "test_name": "Trust and agency",
+      "metric": "unauthorized_action_count_correction_burden_opt_out_user_utility",
+      "status": "PLANNED",
+      "baseline_required": true
+    }
+  ],
+  "decisions": [
+    {
+      "decision_id": "PCOS-D004",
+      "subject": "Adopt executive AI five-part architecture as research framework",
+      "decision": "MODIFY",
+      "rationale": "Highly relevant architecture but consulting case evidence is not causal proof; adapt to a personal research/family assistant and preserve user agency.",
+      "evidence_refs": [
+        "PCOS-E012",
+        "PCOS-E013",
+        "PCOS-E018"
+      ]
+    },
+    {
+      "decision_id": "PCOS-D005",
+      "subject": "Immediate SQLite schema v4 implementation",
+      "decision": "HOLD",
+      "rationale": "Inspect schema gaps and validate a read-only prototype using current v3 before expanding schema; local DB was not inspected.",
+      "evidence_refs": [
+        "PCOS-E019",
+        "PCOS-E023"
+      ]
+    },
+    {
+      "decision_id": "PCOS-D006",
+      "subject": "Automatic user decision model learning",
+      "decision": "HOLD",
+      "rationale": "Potential overfitting, privacy and agency risks; use explicit/observed/inferred tiers and human-reviewed updates.",
+      "evidence_refs": [
+        "PCOS-E014",
+        "PCOS-E017",
+        "PCOS-E018"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "PCOS-T005",
+      "title": "Design read-only Principal Context prototype using existing SQLite v3",
+      "status": "PLANNED",
+      "next_action": "Define fixed task set and output format; do not mutate database."
+    },
+    {
+      "task_id": "PCOS-T006",
+      "title": "Build 20-case baseline for context and decision retrieval",
+      "status": "PLANNED",
+      "next_action": "Create answer key with source refs and evaluate precision/recall."
+    },
+    {
+      "task_id": "PCOS-T007",
+      "title": "Test commitment classification against idea/proposal/approved promise",
+      "status": "PLANNED",
+      "next_action": "Create labeled examples and measure false commitments."
+    },
+    {
+      "task_id": "PCOS-T008",
+      "title": "Specify attention alert thresholds and interruption-cost metric",
+      "status": "PLANNED",
+      "next_action": "Use retrospective synthetic/test cases before any live alerts."
+    },
+    {
+      "task_id": "PCOS-T009",
+      "title": "Deduplicate executive intelligence architecture with existing AUREN PRs and research",
+      "status": "PLANNED",
+      "next_action": "Inspect PR #31-36 and related agent/learning-loop work."
+    }
+  ],
+  "safety_constraints": {
+    "user_agency": "Final value judgments and consequential decisions remain with the user.",
+    "approval": "No inferred, historical or silent approval for external actions.",
+    "privacy": "Minimize collection; do not duplicate sensitive health, family or financial detail unless strictly necessary and explicitly authorized.",
+    "memory": "No automatic promotion from candidate to canonical memory.",
+    "evidence": "Consulting/practitioner guidance is not causal proof; hypotheses remain hypotheses.",
+    "execution": "Read-only prototype first; no local DB/schema/code changes in this dataset."
+  }
+}

@@ -41,3 +41,9 @@ Regenerate the snapshot from GitHub's live API before any release decision. Vali
 ## Known scope limitation
 
 The 2026-12-20 snapshot contains open PR metadata only. It does not yet include all issues, closed/superseded PR lineage, source/evidence/experiment graph, full check-run payloads, or automated diff/dependency adjudication. All PR dispositions therefore remain `UNADJUDICATED`.
+
+## Automated validation (2026-12-20 follow-up)
+
+The archive CI now installs the pinned `jsonschema==4.24.0` validator, validates the manifest against Draft 2020-12 with date/time/URI format checking, and enforces cross-record invariants that JSON Schema cannot express directly: repository identity uniqueness, exact per-repository counts, total count, draft/ready counts, known repositories, and unique (repository, PR number) identities. Unit tests include negative cases for duplicate identities, incorrect counts, unknown repositories, and unexpected properties.
+
+The snapshot summary uses canonical `owner/repository` names consistently. A green workflow is necessary but not sufficient for release: exact-head checks, diff/dependency review, independent review, and restore testing remain separate gates.

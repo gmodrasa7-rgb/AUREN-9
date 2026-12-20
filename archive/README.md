@@ -47,3 +47,13 @@ The 2026-12-20 snapshot contains open PR metadata only. It does not yet include 
 The archive CI now installs the pinned `jsonschema==4.24.0` validator, validates the manifest against Draft 2020-12 with date/time/URI format checking, and enforces cross-record invariants that JSON Schema cannot express directly: repository identity uniqueness, exact per-repository counts, total count, draft/ready counts, known repositories, and unique (repository, PR number) identities. Unit tests include negative cases for duplicate identities, incorrect counts, unknown repositories, and unexpected properties.
 
 The snapshot summary uses canonical `owner/repository` names consistently. A green workflow is necessary but not sufficient for release: exact-head checks, diff/dependency review, independent review, and restore testing remain separate gates.
+
+## PR relationship audit (2026-12-20)
+
+See `audits/2026-12-20-pr-relationship-audit.json`. Branch-stack edges were derived across the 146-record snapshot by exact `base_ref == another open PR head_ref`. Changed-file overlap was inspected for nine priority PRs only; this is explicitly not a complete 146-PR diff audit.
+
+Confirmed branch-stack metadata:
+- AUREN-All #4 → #5 → #6.
+- Project Intersection #404 → #403.
+
+The nine-PR path audit identifies shared paths requiring coordinated review. A shared path is a conflict candidate, not proof of semantic conflict. No PR disposition or merge decision is inferred.

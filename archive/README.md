@@ -57,3 +57,5 @@ Confirmed branch-stack metadata:
 - Project Intersection #404 → #403.
 
 The nine-PR path audit identifies shared paths requiring coordinated review. A shared path is a conflict candidate, not proof of semantic conflict. No PR disposition or merge decision is inferred.
+
+The validator is executed by `.github/workflows/tests.yml` on pull requests to `main` and on pushes to the archive validation branch. The run must be inspected at the exact PR head SHA; a successful historical run is not evidence for a later commit.

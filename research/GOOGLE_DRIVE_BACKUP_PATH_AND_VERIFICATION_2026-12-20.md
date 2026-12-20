@@ -70,3 +70,8 @@ A one-click-oriented Colab notebook was generated and syntax/JSON-structure chec
 4. Independently verify that the generated ZIPs and manifest are visible in Drive and that the read-back SHA-256 matches.
 5. Only after successful live execution, update this record to `DRIVE_BACKUP_VERIFIED` with date, commit SHAs, file hashes, and the exact verification evidence.
 6. Design a separate full-history backup if preservation of Git history, PRs, Issues, and workflow evidence is required. Do not mislabel ZIP snapshots as full backups.
+
+
+## Scope correction — canonical Project Intersection mirror
+
+The first notebook draft listed `project-intersection-public` but omitted the separately tracked `rgbm-lab` repository named in the user's canonical research map. Notebook v2 adds `gmodrasa7-rgb/rgbm-lab` as an additional target while retaining `project-intersection-public`; both are attempted independently and access failures are reported separately. The corrected notebook is stored at `/AUREN/AUREN_Google_Drive_Backup_v2.ipynb` in ChatGPT Library (9,577 bytes; read-back verified). The earlier notebook remains an obsolete draft and should not be used.

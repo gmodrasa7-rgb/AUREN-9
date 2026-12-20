@@ -1,7 +1,7 @@
 name: AUREN-9 tests
 on:
   push:
-    branches: [main]
+    branches: [main, fix/archive-manifest-validation-20261220]
   pull_request:
     branches: [main]
   workflow_dispatch:

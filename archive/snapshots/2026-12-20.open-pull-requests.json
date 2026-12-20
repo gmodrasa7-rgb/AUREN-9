@@ -30,9 +30,9 @@
   "inventory_summary": {
     "total_open_pull_requests": 146,
     "by_repository": {
-      "AUREN-9": 72,
-      "AUREN-All": 3,
-      "project-intersection-public": 71
+      "gmodrasa7-rgb/AUREN-9": 72,
+      "gmodrasa7-rgb/AUREN-All": 3,
+      "gmodrasa7-rgb/project-intersection-public": 71
     },
     "draft_count": 126,
     "ready_for_review_count": 20,

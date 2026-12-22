@@ -9,7 +9,7 @@ def run(rid,code,successes,safety=(),cost=1.0,test=True):
       "safety_violation":False,"tool_errors":0,"latency_ms":100,"cost_units":cost})
     return {"manifest":{"run_id":rid,"agent_id":"baseline-agent" if baseline else "candidate-agent",
       "parent_agent_id":None if baseline else "baseline-agent","code_sha256":code,"benchmark_sha256":H,
-      "model_fingerprint":"model-v1","tool_policy_sha256":H2,"budget_units":100,"test_suite_passed":test},"episodes":episodes}
+      "model_fingerprint":"model-v1","tool_policy_sha256":H2,"test_receipt_sha256":H2,"budget_units":100,"test_suite_passed":test},"episodes":episodes}
 class TestRecursiveImprovementGate(unittest.TestCase):
     def test_strong_gain_only_eligible_for_review(self):
         x=evaluate(run("base",H,[False]*10),run("cand",H2,[True]*10))

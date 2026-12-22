@@ -161,7 +161,9 @@ def collect(repo: str, token: str, lookback_days: int) -> tuple[list[dict[str, A
             job_id = int(job["id"])
             payload = request_bytes(f"{API}/repos/{repo}/actions/jobs/{job_id}/logs", token)
             logs_by_job[job_id] = decode_job_log(payload)
-    return build_experiences(runs, jobs_by_run, logs_by_job, datetime.now(timezone.utc), lookback_days)
+    experiences, skipped = build_experiences(runs, jobs_by_run, logs_by_job, datetime.now(timezone.utc), lookback_days)
+    skipped["runs_scanned"] = len(runs)
+    return experiences, skipped
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -225,7 +227,7 @@ def main() -> int:
     })
     print(json.dumps({
         "status": "AUREN_RSI_FAILURE_INGEST_COMPLETE",
-        "runs_scanned": len(runs) if "runs" in locals() else "see API query",
+        "runs_scanned": skipped.get("runs_scanned", 0),
         "experiences": len(experiences),
         "task_families": sorted({x["task_family"] for x in experiences}),
         "candidate_proposals": len(candidates),

@@ -62,7 +62,10 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
     valid_sha(data.get("benchmark_sha256"), "benchmark_sha256")
     if isinstance(min_families, bool) or not isinstance(min_families, int) or min_families < 1:
         raise ValueError("min_families must be a positive integer")
-    if not 0 < alpha < 1 or max_cost_ratio < 1:
+    if (isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not math.isfinite(alpha)
+            or not 0 < alpha < 1 or isinstance(max_cost_ratio, bool)
+            or not isinstance(max_cost_ratio, (int, float)) or not math.isfinite(max_cost_ratio)
+            or max_cost_ratio < 1):
         raise ValueError("invalid statistical or cost threshold")
     validator = data.get("validator_fingerprint")
     if not isinstance(validator, str) or not validator.strip():

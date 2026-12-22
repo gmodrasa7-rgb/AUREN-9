@@ -30,7 +30,7 @@ class TestRSIFailureIngest(unittest.TestCase):
 
     def test_only_recent_failed_jobs_become_experiences(self):
         runs = [
-            {"id": 1, "conclusion": "failure", "created_at": "2026-12-21T00:00:00Z",
+            {"id": 1, "conclusion": "failure", "name": "AUREN-9 tests", "created_at": "2026-12-21T00:00:00Z",
              "html_url": "https://github.com/example/repo/actions/runs/1"},
             {"id": 2, "conclusion": "failure", "created_at": "2026-10-01T00:00:00Z"},
             {"id": 3, "conclusion": "success", "created_at": "2026-12-21T00:00:00Z"},
@@ -51,6 +51,7 @@ class TestRSIFailureIngest(unittest.TestCase):
                          {"test_memory", "test_research"})
         self.assertEqual({x["failure_class"] for x in experiences}, {"regression"})
         self.assertEqual({x["source_run_id"] for x in experiences}, {1})
+        self.assertEqual({x["source_workflow"] for x in experiences}, {"AUREN-9 tests"})
         self.assertEqual(experiences[0]["evidence_sha256"],
                          hashlib.sha256(log.encode()).hexdigest())
         self.assertFalse(any("log_text" in x for x in experiences))

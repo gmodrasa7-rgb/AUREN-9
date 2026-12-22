@@ -18,6 +18,8 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (tools/auren_memory_eval.py) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- Event-driven research worker (`tools/auren_event_loop.py`) with durable event deduplication, bounded retries, and six-hour recovery sweep.
+- Integrated RSI pipeline components: CI failure evidence ingestion, diversity-preserving successor policy proposals, attested paired editor evaluation, and held-out candidate selection gates. Proposals remain unexecuted until a separately isolated runner and independent attester are available.
 - Repository-level agent execution contract in AGENTS.md.
 
 ## Not implemented

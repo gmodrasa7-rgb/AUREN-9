@@ -8,7 +8,7 @@
 - A cumulative SQLite research database on the same dedicated state branch. Source candidates and ingestion-run history survive ephemeral runner shutdowns; provider IDs are deduplicated by the database. The workflow initializes the database before processing, checks SQLite integrity/foreign keys, and commits both the ledger and database together.
 - Bounded worker execution (at most three due tasks per wake-up), three attempts, exponential retry delay, terminal failure records, and artifact receipts.
 - Event text is treated as untrusted input. URLs, markup, control characters, and command punctuation are stripped; event content is used only as a public metadata search query. No event-supplied code or shell command is executed.
-- Research actions currently call the existing bounded community-discovery CLI across GitHub issues, GitHub repositories, Hacker News, and Stack Overflow.
+- Research actions currently call the existing bounded community-discovery CLI across arXiv, GitHub issues, GitHub repositories, Hacker News, and Stack Overflow.
 
 ## Wake-up and persistence model
 

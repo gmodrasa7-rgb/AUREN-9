@@ -1,0 +1,15 @@
+{
+  "schema": "auren-rsi-population-seed-v1",
+  "population": [
+    {
+      "candidate_id": "auren-baseline-policy-v1",
+      "generation": 0,
+      "policy": {
+        "search_strategy": "breadth_first",
+        "memory_strategy": "recent_only",
+        "verification_strategy": "single_check",
+        "planning_strategy": "linear"
+      }
+    }
+  ]
+}

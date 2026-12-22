@@ -22,6 +22,29 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(rows[0]["provider_id"], "123")
         self.assertEqual(rows[0]["title"], "Agent memory")
 
+    def test_arxiv_provider_parses_atom_metadata(self):
+        xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+          <entry>
+            <id>https://arxiv.org/abs/2612.12345v1</id>
+            <updated>2026-12-20T12:00:00Z</updated>
+            <published>2026-12-19T12:00:00Z</published>
+            <title>  Recursive Agent Learning  </title>
+            <summary> A study of persistent agent skill acquisition. </summary>
+            <author><name>Researcher One</name></author>
+            <category term="cs.AI"/>
+            <arxiv:comment>Conference submission</arxiv:comment>
+          </entry>
+        </feed>"""
+        with patch.object(discovery, "get_text", return_value=xml):
+            rows = discovery.arxiv("recursive agent learning", 5, 5)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["provider"], "arxiv")
+        self.assertEqual(rows[0]["provider_id"], "2612.12345v1")
+        self.assertEqual(rows[0]["title"], "Recursive Agent Learning")
+        self.assertIn("skill acquisition", rows[0]["abstract"])
+        self.assertEqual(rows[0]["raw"]["categories"], ["cs.AI"])
+
     def test_discovery_inserts_pending_and_deduplicates(self):
         with tempfile.TemporaryDirectory() as temp:
             db = str(Path(temp) / "auren.sqlite")

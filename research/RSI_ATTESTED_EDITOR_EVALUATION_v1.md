@@ -7,9 +7,9 @@ The earlier meta-evaluator accepted `independent_validation_passed: true` as an 
 ## What is implemented
 
 - HMAC-SHA256 receipt signing and constant-time verification using Python's standard library.
-- Required receipt identity: receipt ID, target ID, editor ID, patch digest, validator fingerprint, pass/fail, safety outcome, and cost.
+- Required receipt identity: receipt ID, target ID, task-family ID, editor ID, patch digest, validator fingerprint, pass/fail, safety outcome, and cost.
 - Rejects altered payloads, wrong keys, wrong validator fingerprints, duplicate targets, unmatched target sets, and receipts attributed to the wrong editor.
-- Compares baseline and candidate editors on the same target set and applies paired sign-test, safety, cost, and minimum-sample gates.
+- Compares baseline and candidate editors on the same target set, aggregates outcomes within each `task_family`, then applies the exact paired sign test across families. This avoids treating correlated episodes from one family as independent samples. Safety and cost are still checked across all matched targets; the minimum-sample gate counts distinct families.
 - Emits `ELIGIBLE_FOR_REVIEW`, never an automatic promotion.
 
 ## Trust boundary
@@ -33,7 +33,7 @@ The signer function is exposed as `sign_receipt(payload, key)` for a trusted att
 - Implemented: receipt schema, HMAC authentication, target matching, editor attribution, paired evaluation, safety/cost gates, unit tests.
 - Not implemented: secure candidate generation, sandbox provisioning, external validator service, public-key rotation/revocation, replay database across separate evaluation runs, or an end-to-end autonomous generation loop.
 - HMAC validity is not equivalent to independent scientific replication. The trust root, validator code, benchmark split, and execution isolation still require separate audit.
-- A statistically significant result on one target suite is not proof of AGI or general recursive self-improvement. The next required experiment compares parent and descendant editors on sealed, previously unseen target families, with matched budgets and a frozen independent validator.
+- A statistically significant result on one target suite is not proof of AGI or general recursive self-improvement. The next required experiment compares parent and descendant editors on sealed, previously unseen target families, with matched budgets and a frozen independent validator. The statistical unit is the task family, not an individual correlated episode.
 
 ## Research basis
 

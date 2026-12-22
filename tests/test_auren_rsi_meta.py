@@ -65,7 +65,7 @@ class TestRSIMeta(unittest.TestCase):
             append_lineage(p,root)
             row=json.loads(p.read_text())
             row["status"]="TAMPERED"
-            p.write_text(json.dumps(row)+"\\n")
+            p.write_text(json.dumps(row)+"\n")
             child={"parent_id":root["node_id"],"kind":"candidate","artifact_sha256":P,"status":"TESTED"}
             child["node_id"]=digest(child)
             with self.assertRaisesRegex(ValueError,"digest mismatch"):

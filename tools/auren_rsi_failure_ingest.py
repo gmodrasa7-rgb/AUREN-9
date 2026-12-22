@@ -19,6 +19,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+# Direct execution sets sys.path[0] to tools/, so add the repository root
+# before importing the sibling RSI engine.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from tools.auren_rsi_cycle import propose_generation
 
 API = "https://api.github.com"

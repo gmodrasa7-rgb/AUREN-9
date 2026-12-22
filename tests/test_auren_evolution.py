@@ -48,6 +48,13 @@ class EvolutionArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parent_id"):
             append_candidate(self.archive, candidate("orphan", parent="missing"))
 
+    def test_reject_cross_benchmark_parent(self):
+        append_candidate(self.archive, candidate("root"))
+        child = candidate("child", parent="root")
+        child["benchmark_id"] = "bench-v2"
+        with self.assertRaisesRegex(ValueError, "same benchmark_id"):
+            append_candidate(self.archive, child)
+
     def test_reject_duplicate_id(self):
         item = candidate("root")
         append_candidate(self.archive, item)

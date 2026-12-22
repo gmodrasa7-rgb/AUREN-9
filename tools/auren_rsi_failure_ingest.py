@@ -31,9 +31,9 @@ PATTERNS = (
     ("invalid_output", re.compile(r"JSONDecodeError|invalid json|malformed json|schema validation", re.I)),
     ("retrieval_miss", re.compile(r"retrieval miss|no relevant results|hit@\d+[^\n]*0(?:\.0+)?", re.I)),
     ("tool_error", re.compile(r"ModuleNotFoundError|ImportError|ConnectionError|tool call failed|HTTPError", re.I)),
-    ("regression", re.compile(r"^FAIL:|^ERROR:|FAILED \\((?:failures|errors)=|AssertionError", re.I | re.M)),
+    ("regression", re.compile(r"^FAIL:|^ERROR:|FAILED \((?:failures|errors)=|AssertionError", re.I | re.M)),
 )
-TEST_FAMILY = re.compile(r"^(?:FAIL|ERROR):.*?\\(([A-Za-z_][A-Za-z0-9_.]*)\\)", re.M)
+TEST_FAMILY = re.compile(r"^(?:FAIL|ERROR):.*?\(([A-Za-z_][A-Za-z0-9_.]*)\)", re.M)
 
 
 def classify_failure(log_text: str) -> str | None:

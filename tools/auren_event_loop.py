@@ -39,7 +39,7 @@ def stable_id(event_name, payload):
     if event_name == "issues":
         item = payload.get("issue", {})
         material = [event_name, payload.get("action"), item.get("id"), item.get("updated_at")]
-    elif event_name == "pull_request":
+    elif event_name in {"pull_request", "pull_request_target"}:
         item = payload.get("pull_request", {})
         material = [event_name, payload.get("action"), item.get("id"), item.get("updated_at"),
                     (item.get("head") or {}).get("sha")]
@@ -77,7 +77,7 @@ def derive_query(event_name, payload):
     if event_name == "issues" and action in {"opened", "edited", "reopened"}:
         issue = payload.get("issue", {})
         return clean_query((issue.get("title", "") + " " + issue.get("body", ""))[:MAX_QUERY])
-    if event_name == "pull_request" and action in {"opened", "synchronize", "reopened", "ready_for_review"}:
+    if event_name in {"pull_request", "pull_request_target"} and action in {"opened", "synchronize", "reopened", "ready_for_review"}:
         pr = payload.get("pull_request", {})
         return clean_query((pr.get("title", "") + " " + pr.get("body", ""))[:MAX_QUERY])
     if event_name == "issue_comment" and action == "created":

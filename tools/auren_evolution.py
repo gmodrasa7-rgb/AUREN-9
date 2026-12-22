@@ -113,8 +113,12 @@ def append_candidate(path: str | Path, candidate: dict[str, Any]) -> dict[str, s
     rows = read_archive(p)
     if any(row["candidate_id"] == candidate["candidate_id"] for row in rows):
         raise ValueError("candidate_id already exists")
-    if candidate["parent_id"] is not None and not any(row["candidate_id"] == candidate["parent_id"] for row in rows):
-        raise ValueError("parent_id must reference an archived candidate")
+    if candidate["parent_id"] is not None:
+        parent = next((row for row in rows if row["candidate_id"] == candidate["parent_id"]), None)
+        if parent is None:
+            raise ValueError("parent_id must reference an archived candidate")
+        if parent["benchmark_id"] != candidate["benchmark_id"]:
+            raise ValueError("parent and child must use the same benchmark_id")
     previous = GENESIS
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():

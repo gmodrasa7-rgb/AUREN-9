@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from cryptography.exceptions import InvalidSignature
 from pathlib import Path
 from unittest.mock import patch
 
@@ -59,7 +60,13 @@ class BackupRestoreTests(unittest.TestCase):
         sign_manifest(Path(str(backup) + ".manifest.json"), self.private)
         with backup.open("ab") as stream:
             stream.write(b"tamper")
-        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+        with self.assertRaises(InvalidSignature):
+            verify_backup(backup, public_key_path=self.public)
+
+    def test_unsigned_backup_is_rejected(self):
+        backup = self.root / "unsigned.sqlite"
+        create_backup(self.source, backup)
+        with self.assertRaises(InvalidSignature):
             verify_backup(backup, public_key_path=self.public)
 
     def test_missing_manifest_is_rejected(self):

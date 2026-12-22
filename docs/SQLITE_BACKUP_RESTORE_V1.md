@@ -107,3 +107,6 @@ A key rotation must publish and independently verify the new public-key fingerpr
 - Signature verification occurs before manifest metadata and database hash checks. Unsigned, altered, or wrong-key backups are rejected.
 - The detached signature remains a separate file at `<manifest>.sig`; protect and retain it with the backup, but store the trusted public-key fingerprint independently.
 - This repository change does not execute against the user's live database and does not establish operational recoverability.
+
+
+PR #145 validation status is tracked by its GitHub Actions test run; a passing repository test suite is not a substitute for a signed backup and restore trial against the actual production database.

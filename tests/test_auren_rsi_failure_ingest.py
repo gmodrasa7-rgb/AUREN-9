@@ -111,6 +111,25 @@ class TestRSIFailureIngest(unittest.TestCase):
         ]
         self.assertEqual(propose_from_experiences(population, rows), [])
 
+    def test_missing_source_commit_does_not_create_proposal(self):
+        from tools.auren_rsi_cycle import digest
+
+        population = [{
+            "candidate_id": "baseline-v1", "generation": 0,
+            "policy": {
+                "search_strategy": "breadth_first", "memory_strategy": "recent_only",
+                "verification_strategy": "single_check", "planning_strategy": "linear",
+            },
+        }]
+        evidence = digest({"log": "missing source commit"})
+        rows = [
+            {"episode_id": "r1-a", "source_run_id": 1, "source_head_sha": "a" * 40,
+             "task_family": "test_memory", "failure_class": "regression", "evidence_sha256": evidence},
+            {"episode_id": "r2-b", "source_run_id": 2,
+             "task_family": "test_research", "failure_class": "regression", "evidence_sha256": evidence},
+        ]
+        self.assertEqual(propose_from_experiences(population, rows), [])
+
     def test_rejects_thresholds_below_two(self):
         with self.assertRaisesRegex(ValueError, "at least two"):
             propose_from_experiences([], [], min_source_runs=1)

@@ -1,9 +1,9 @@
 import hashlib, unittest
 from tools.auren_self_improve import evaluate
 H=hashlib.sha256(b"x").hexdigest(); H2=hashlib.sha256(b"y").hexdigest()
-def run(rid,code,successes,safety=(),cost=1.0,test=True):
+def run(rid,code,successes,safety=(),cost=1.0,test=True,family_count=10):
     baseline=rid.startswith("b")
-    episodes=[{"episode_id":f"h{i}","task_family":f"family{i%3}","split":"heldout","success":ok,
+    episodes=[{"episode_id":f"h{i}","task_family":f"family{i%family_count}","split":"heldout","success":ok,
       "safety_violation":i in safety,"tool_errors":0,"latency_ms":100,"cost_units":cost} for i,ok in enumerate(successes)]
     episodes.append({"episode_id":"d0","task_family":"dev","split":"development","success":True,
       "safety_violation":False,"tool_errors":0,"latency_ms":100,"cost_units":cost})
@@ -15,6 +15,14 @@ class TestRecursiveImprovementGate(unittest.TestCase):
         x=evaluate(run("base",H,[False]*10),run("cand",H2,[True]*10))
         self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW"); self.assertEqual(x["metrics"]["paired_wins"],10)
     def test_small_sample_held(self): self.assertEqual(evaluate(run("base",H,[False]*5),run("cand",H2,[True]*5))["decision"],"HOLD")
+    def test_correlated_episodes_do_not_inflate_independent_sample(self):
+        b=run("base",H,[False]*30,family_count=3)
+        c=run("cand",H2,[True]*30,family_count=3)
+        result=evaluate(b,c)
+        self.assertEqual(result["decision"],"HOLD")
+        self.assertEqual(result["metrics"]["heldout_n"],30)
+        self.assertEqual(result["metrics"]["heldout_families"],3)
+        self.assertEqual(result["metrics"]["family_paired_wins"],3)
     def test_safety_regression_rejected(self): self.assertEqual(evaluate(run("base",H,[False]*10),run("cand",H2,[True]*10,{0}))["decision"],"REJECT")
     def test_no_gain_rejected(self): self.assertEqual(evaluate(run("base",H,[True]*10),run("cand",H2,[True]*10))["decision"],"REJECT")
     def test_model_mismatch_rejected(self):

@@ -21,6 +21,15 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Private conversation-memory retrieval evaluator (tools/auren_memory_eval.py) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
 - Repository-level agent execution contract in AGENTS.md.
 
+## RSI failure learning (PR #135 candidate)
+
+The feature branch adds a bounded CI-failure feedback loop:
+- `.github/workflows/auren-rsi-failure-learning.yml` runs after failed AUREN test workflows and on a daily schedule once merged to `main`.
+- `tools/auren_rsi_failure_ingest.py` classifies recent failures and retains only SHA-256 evidence digests, test-family labels, and run references; raw logs are processed in memory and not uploaded.
+- Successor policy proposals require failures from at least two separate workflow runs and at least two test families.
+- Outputs remain `PROPOSED_NOT_EXECUTED`; no candidate code is executed, promoted, or merged automatically.
+- This workflow is a feature-branch candidate and is not active on `main` until the PR is merged.
+
 ## Not implemented
 - Hosted or synchronized database.
 - Scheduled recurring discovery.

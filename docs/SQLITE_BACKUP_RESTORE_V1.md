@@ -14,9 +14,9 @@ It does not connect to Google Drive, GitHub storage, a phone's local application
 From the AUREN-9 repository root, with Python 3.10+:
 
 ```bash
-python tools/auren_backup.py backup --db data/auren.sqlite --out backups/auren-20261207.sqlite
-python tools/auren_backup.py verify --backup backups/auren-20261207.sqlite
-python tools/auren_backup.py restore --backup backups/auren-20261207.sqlite --to recovery/auren-restored.sqlite
+python tools/auren_backup.py backup --db data/auren.sqlite --out backups/auren-20261207.sqlite --private-key /secure/auren-backup-ed25519-private.pem
+python tools/auren_backup.py verify --backup backups/auren-20261207.sqlite --public-key /secure/auren-backup-ed25519-public.pem
+python tools/auren_backup.py restore --backup backups/auren-20261207.sqlite --to recovery/auren-restored.sqlite --public-key /secure/auren-backup-ed25519-public.pem
 ```
 
 The backup command also creates:
@@ -34,7 +34,7 @@ The restore command refuses to overwrite an existing target. The backup command 
 - Schema `user_version` consistency with the manifest.
 - Restore to a temporary file, validation, then no-overwrite placement at the target.
 
-The JSON manifest is authenticated with an optional detached Ed25519 signature. The signature protects the manifest bytes; the manifest in turn binds the backup filename, byte length, and SHA-256. Keep the private key outside the repository and backup destination. The public key may be distributed separately. A party able to replace the database, manifest, signature, and trusted public key can still defeat verification, so pin the trusted public key through an independent channel. This feature does not encrypt the database.
+The JSON manifest is authenticated with a mandatory detached Ed25519 signature for the supported CLI backup, verify, and restore workflow. A backup without a valid signature cannot be verified or restored. The signature protects the manifest bytes; the manifest in turn binds the backup filename, byte length, and SHA-256. Keep the private key outside the repository and backup destination. The public key may be distributed separately. A party able to replace the database, manifest, signature, and trusted public key can still defeat verification, so pin the trusted public key through an independent channel. This feature does not encrypt the database.
 
 The backup database and its detached manifest are two filesystem entries, so no ordinary filesystem operation can publish both as one atomic transaction. If manifest publication fails during normal execution, the utility attempts to remove the newly published backup file. A sudden process termination or power loss in the short interval between publishing the database and publishing the manifest can still leave an orphan database file. The verifier rejects that incomplete pair because the manifest is absent. Quarantine the orphan under a different name before retrying; do not treat it as a verified backup.
 
@@ -66,6 +66,7 @@ GitHub Actions run: see PR #59. Passing CI validates the repository tests on the
 - No encryption or key-management is implemented.
 - No automatic connection to a user's current live database is implemented.
 - No backup has been run against the user's actual database.
+- The Python API now requires an explicit trusted public key for verify and restore; the CLI requires a private key for backup and a public key for verify/restore.
 - GitHub Actions artifacts are temporary execution outputs, not canonical storage. The current community-discovery workflow retains its artifact for 14 days.
 - The feature branch now pins checkout, setup-python, and upload-artifact to full commit SHAs verified against their upstream release tags. The main branch remains unchanged until review and merge.
 - Main branch is unchanged until review and explicit merge approval.
@@ -90,11 +91,19 @@ The utility refuses to overwrite existing keys. On POSIX systems it writes the p
 Sign and verify the detached manifest:
 
 ```bash
-python tools/auren_backup.py sign --manifest backups/auren-20261207.sqlite.manifest.json --private-key /secure/auren-backup-ed25519-private.pem
 python tools/auren_backup.py verify-signature --manifest backups/auren-20261207.sqlite.manifest.json --public-key /secure/auren-backup-ed25519-public.pem
-python tools/auren_backup.py verify --backup backups/auren-20261207.sqlite
 ```
 
 The default detached signature path is `<manifest>.sig`. Signing and key generation refuse to overwrite existing files. Signature verification authenticates the exact manifest bytes; backup verification separately checks the database hash and SQLite integrity. Both checks are required. Keep the trusted public key fingerprint in a separate, independently controlled record.
 
 A key rotation must publish and independently verify the new public-key fingerprint before signing new backups. Retain old public keys for as long as backups signed by them must remain verifiable. No key escrow or automated rotation is implemented.
+
+
+## Mandatory signature enforcement update (2026-12-22)
+
+- The CLI backup command now requires `--private-key` and signs the manifest immediately after backup creation.
+- The CLI verify and restore commands require `--public-key`.
+- The Python `verify_backup` and `restore_backup` APIs reject calls without an explicit trusted public key.
+- Signature verification occurs before manifest metadata and database hash checks. Unsigned, altered, or wrong-key backups are rejected.
+- The detached signature remains a separate file at `<manifest>.sig`; protect and retain it with the backup, but store the trusted public-key fingerprint independently.
+- This repository change does not execute against the user's live database and does not establish operational recoverability.

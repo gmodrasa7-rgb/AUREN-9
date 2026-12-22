@@ -116,9 +116,19 @@ def create_backup(source, destination):
             os.unlink(temp_name)
 
 
-def verify_backup(backup, manifest_path=None):
+def backup_manifest_path(backup, manifest_path=None):
+    return Path(manifest_path) if manifest_path else Path(str(backup) + ".manifest.json")
+
+
+def verify_backup(backup, manifest_path=None, public_key_path=None):
+    if public_key_path is None:
+        raise ValueError("trusted Ed25519 public key is required")
+    verify_manifest_signature(backup_manifest_path(backup, manifest_path), public_key_path)
+    if public_key_path is None:
+        raise ValueError("trusted Ed25519 public key is required")
+    verify_manifest_signature(backup_manifest_path(backup, manifest_path), public_key_path)
     backup = Path(backup)
-    manifest_path = Path(manifest_path) if manifest_path else Path(str(backup) + ".manifest.json")
+    manifest_path = backup_manifest_path(backup, manifest_path)
     if not backup.is_file() or not manifest_path.is_file():
         raise FileNotFoundError("backup file or manifest is missing")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -139,11 +149,11 @@ def verify_backup(backup, manifest_path=None):
     return {"status": "VERIFIED", "backup": str(backup), "size_bytes": size, "sha256": digest, **checks}
 
 
-def restore_backup(backup, target, manifest_path=None):
+def restore_backup(backup, target, manifest_path=None, public_key_path=None):
     backup, target = Path(backup), Path(target)
     if target.exists():
         raise FileExistsError(f"refusing to overwrite restore target: {target}")
-    verification = verify_backup(backup, manifest_path)
+    verification = verify_backup(backup, manifest_path, public_key_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=".auren-restore-", suffix=".sqlite", dir=str(target.parent))
     os.close(fd)
@@ -290,12 +300,15 @@ def main():
     backup = commands.add_parser("backup")
     backup.add_argument("--db", required=True)
     backup.add_argument("--out", required=True)
+    backup.add_argument("--private-key", required=True)
     verify = commands.add_parser("verify")
     verify.add_argument("--backup", required=True)
     verify.add_argument("--manifest")
+    verify.add_argument("--public-key", required=True)
     restore = commands.add_parser("restore")
     restore.add_argument("--backup", required=True)
     restore.add_argument("--manifest")
+    restore.add_argument("--public-key", required=True)
     restore.add_argument("--to", required=True)
     keygen = commands.add_parser("keygen", help="create an Ed25519 keypair outside the repository")
     keygen.add_argument("--private-key", required=True)
@@ -311,10 +324,11 @@ def main():
     args = parser.parse_args()
     if args.command == "backup":
         result = create_backup(args.db, args.out)
+        result["signature"] = sign_manifest(Path(str(args.out) + ".manifest.json"), args.private_key)
     elif args.command == "verify":
-        result = verify_backup(args.backup, args.manifest)
+        result = verify_backup(args.backup, args.manifest, args.public_key)
     elif args.command == "restore":
-        result = restore_backup(args.backup, args.to, args.manifest)
+        result = restore_backup(args.backup, args.to, args.manifest, args.public_key)
     elif args.command == "keygen":
         result = generate_ed25519_keypair(args.private_key, args.public_key)
     elif args.command == "sign":

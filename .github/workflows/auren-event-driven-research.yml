@@ -59,6 +59,11 @@ jobs:
           python tools/auren_event_loop.py ingest \
             --state .auren-state/.auren-state/event-ledger.json \
             --event-name "$EVENT_NAME" --event-file "$EVENT_PATH"
+      - name: Initialize cumulative research database
+        if: steps.worker.outputs.available == 'true'
+        run: |
+          python tools/auren_community_discovery.py list \
+            --db .auren-state/.auren-state/auren.sqlite --status PENDING --limit 1
       - name: Execute bounded research and retry due work
         if: steps.worker.outputs.available == 'true'
         run: |

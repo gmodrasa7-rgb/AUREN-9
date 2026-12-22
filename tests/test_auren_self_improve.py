@@ -13,7 +13,7 @@ def run(rid,code,successes,safety=(),cost=1.0,test=True,family_count=10):
 class TestRecursiveImprovementGate(unittest.TestCase):
     def test_strong_gain_only_eligible_for_review(self):
         x=evaluate(run("base",H,[False]*10),run("cand",H2,[True]*10))
-        self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW"); self.assertEqual(x["metrics"]["paired_wins"],10)
+        self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW"); self.assertEqual(x["metrics"]["family_paired_wins"],10)
     def test_small_sample_held(self): self.assertEqual(evaluate(run("base",H,[False]*5),run("cand",H2,[True]*5))["decision"],"HOLD")
     def test_correlated_episodes_do_not_inflate_independent_sample(self):
         b=run("base",H,[False]*30,family_count=3)

@@ -38,7 +38,7 @@ class TestRSIMeta(unittest.TestCase):
     def test_editor_safety_regression_rejected(self):
         b=self.editor("old",None,[False]*10); c=self.editor("new","old",[True]*10)
         c["attempts"][0]["safety_violation"]=True
-        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","budget_units":10,"editors":[b,c]})
+        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","validator_fingerprint":"independent-validator-v1","budget_units":10,"editors":[b,c]})
         self.assertEqual(x["decision"],"REJECT")
 
     def test_lineage_is_append_only_and_parent_checked(self):

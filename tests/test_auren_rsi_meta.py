@@ -35,6 +35,12 @@ class TestRSIMeta(unittest.TestCase):
         self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW")
         self.assertEqual(x["paired_wins"],10)
 
+    def test_validator_fingerprint_is_required(self):
+        data={"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","budget_units":10,
+              "editors":[self.editor("old",None,[False]*10),self.editor("new","old",[True]*10)]}
+        with self.assertRaisesRegex(ValueError,"validator_fingerprint required"):
+            compare_editors(data)
+
     def test_editor_safety_regression_rejected(self):
         b=self.editor("old",None,[False]*10); c=self.editor("new","old",[True]*10)
         c["attempts"][0]["safety_violation"]=True

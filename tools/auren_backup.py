@@ -124,9 +124,6 @@ def verify_backup(backup, manifest_path=None, public_key_path=None):
     if public_key_path is None:
         raise ValueError("trusted Ed25519 public key is required")
     verify_manifest_signature(backup_manifest_path(backup, manifest_path), public_key_path)
-    if public_key_path is None:
-        raise ValueError("trusted Ed25519 public key is required")
-    verify_manifest_signature(backup_manifest_path(backup, manifest_path), public_key_path)
     backup = Path(backup)
     manifest_path = backup_manifest_path(backup, manifest_path)
     if not backup.is_file() or not manifest_path.is_file():

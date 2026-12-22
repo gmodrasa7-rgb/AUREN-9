@@ -108,7 +108,10 @@ def load_state(path):
     return data
 
 def save_state(path, state):
-    state["events"] = state["events"][-MAX_EVENTS:]
+    # Preserve the complete event history. Capacity is enforced at ingestion;
+    # old evidence is never silently truncated during persistence.
+    if len(state["events"]) > MAX_EVENTS:
+        raise ValueError(f"event ledger exceeds capacity ({MAX_EVENTS}); archive explicitly before saving")
     state["updated_at"] = iso(utcnow())
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -120,6 +123,8 @@ def ingest(state, event_name, payload):
     query = derive_query(event_name, payload)
     if not query:
         return {"status": "IGNORED", "reason": "event is not a research trigger"}
+    if len(state["events"]) >= MAX_EVENTS:
+        return {"status": "BLOCKED_CAPACITY", "reason": "event ledger is full; archive explicitly before accepting new events"}
     event_id = stable_id(event_name, payload)
     if any(item.get("event_id") == event_id for item in state["events"]):
         return {"status": "DUPLICATE", "event_id": event_id}
@@ -129,6 +134,40 @@ def ingest(state, event_name, payload):
         "next_attempt_at": iso(utcnow()), "result": None, "last_error": None,
     })
     return {"status": "QUEUED", "event_id": event_id, "query": query}
+
+def verify_discovery_output(path):
+    """Verify the discovery summary before recording worker success."""
+    artifact = Path(path)
+    if not artifact.is_file():
+        raise RuntimeError("discovery artifact missing")
+    raw = artifact.read_bytes()
+    try:
+        summary = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("discovery artifact is not valid UTF-8 JSON") from exc
+    if not isinstance(summary, dict) or not isinstance(summary.get("runs"), list):
+        raise RuntimeError("discovery artifact lacks a runs array")
+    expected = {"github_issues", "github_repositories", "hackernews", "stackoverflow"}
+    runs = summary["runs"]
+    if len(runs) != len(expected) or any(not isinstance(row, dict) for row in runs):
+        raise RuntimeError("discovery artifact has an incomplete or malformed provider list")
+    providers = [row.get("provider") for row in runs]
+    if set(providers) != expected or len(set(providers)) != len(expected):
+        raise RuntimeError("discovery artifact provider identities are missing, duplicated, or unexpected")
+    if any(row.get("status") not in {"SUCCEEDED", "FAILED"} for row in runs):
+        raise RuntimeError("discovery artifact contains an unknown provider status")
+    succeeded = sum(row["status"] == "SUCCEEDED" for row in runs)
+    failed = len(runs) - succeeded
+    status = "SUCCEEDED" if failed == 0 else ("PARTIAL" if succeeded else "FAILED")
+    return {
+        "artifact": str(artifact),
+        "artifact_sha256": hashlib.sha256(raw).hexdigest(),
+        "provider_results": sorted(runs, key=lambda row: row["provider"]),
+        "provider_successes": succeeded,
+        "provider_failures": failed,
+        "discovery_status": status,
+    }
+
 
 def run_due(state, db, output_dir, limit=3, runner=subprocess.run):
     now = utcnow()
@@ -151,9 +190,22 @@ def run_due(state, db, output_dir, limit=3, runner=subprocess.run):
             result = runner(command, check=False, capture_output=True, text=True, timeout=100)
             if result.returncode != 0:
                 raise RuntimeError((result.stderr or result.stdout or "discovery failed")[-1200:])
-            event["status"] = "SUCCEEDED"
-            event["result"] = {"artifact": artifact, "returncode": result.returncode}
-            event["last_error"] = None
+            verified = verify_discovery_output(artifact)
+            event["result"] = {"returncode": result.returncode, **verified}
+            if verified["discovery_status"] == "SUCCEEDED":
+                event["status"] = "SUCCEEDED"
+                event["last_error"] = None
+            elif verified["discovery_status"] == "PARTIAL":
+                failed = [row["provider"] for row in verified["provider_results"] if row["status"] == "FAILED"]
+                event["last_error"] = "partial provider failure: " + ", ".join(failed)
+                if event["attempts"] >= MAX_ATTEMPTS:
+                    event["status"] = "PARTIAL"
+                else:
+                    event["status"] = "RETRY"
+                    delay = min(3600, 60 * (2 ** (event["attempts"] - 1)))
+                    event["next_attempt_at"] = iso(utcnow() + timedelta(seconds=delay))
+            else:
+                raise RuntimeError("all discovery providers failed")
         except Exception as exc:
             event["last_error"] = type(exc).__name__ + ": " + str(exc)[:1200]
             if event["attempts"] >= MAX_ATTEMPTS:

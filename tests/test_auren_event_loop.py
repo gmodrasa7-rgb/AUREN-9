@@ -51,6 +51,11 @@ class TestAurenEventLoop(unittest.TestCase):
             calls=[]
             def fake(command,**kwargs):
                 calls.append(command)
+                output = Path(command[command.index("--output") + 1])
+                output.write_text(json.dumps({"runs":[
+                    {"provider": name, "status":"SUCCEEDED", "fetched":1, "new_candidates":1, "error":""}
+                    for name in ("github_issues", "github_repositories", "hackernews", "stackoverflow")
+                ]}), encoding="utf-8")
                 return FakeResult()
             result=run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=fake)
             self.assertEqual(result[0]["status"],"SUCCEEDED")
@@ -72,6 +77,41 @@ class TestAurenEventLoop(unittest.TestCase):
             event["attempts"]=2
             run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=fail)
             self.assertEqual(event["status"],"FAILED")
+
+    def test_partial_provider_results_are_retried_not_marked_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"schema":"auren-event-ledger-v1","events":[]}
+            ingest(state,"schedule",{})
+            def partial(command,**kwargs):
+                output=Path(command[command.index("--output") + 1])
+                output.write_text(json.dumps({"runs":[
+                    {"provider": name, "status": ("FAILED" if name=="stackoverflow" else "SUCCEEDED"),
+                     "fetched":0, "new_candidates":0, "error":("timeout" if name=="stackoverflow" else "")}
+                    for name in ("github_issues", "github_repositories", "hackernews", "stackoverflow")
+                ]}), encoding="utf-8")
+                return FakeResult()
+            result=run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=partial)
+            self.assertEqual(result[0]["status"],"RETRY")
+            self.assertEqual(state["events"][0]["result"]["discovery_status"],"PARTIAL")
+            self.assertEqual(state["events"][0]["result"]["provider_failures"],1)
+            self.assertEqual(len(state["events"][0]["result"]["artifact_sha256"]),64)
+
+    def test_missing_discovery_artifact_cannot_be_marked_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state={"schema":"auren-event-ledger-v1","events":[]}
+            ingest(state,"schedule",{})
+            result=run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=lambda *a,**k: FakeResult())
+            self.assertEqual(result[0]["status"],"RETRY")
+            self.assertIn("artifact missing",state["events"][0]["last_error"])
+
+    def test_event_capacity_blocks_without_deleting_history(self):
+        state={"schema":"auren-event-ledger-v1","events":[
+            {"event_id":str(i),"status":"SUCCEEDED"} for i in range(2000)
+        ]}
+        result=ingest(state,"schedule",{})
+        self.assertEqual(result["status"],"BLOCKED_CAPACITY")
+        self.assertEqual(len(state["events"]),2000)
+        self.assertEqual(state["events"][0]["event_id"],"0")
 
     def test_ledger_schema_mismatch_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

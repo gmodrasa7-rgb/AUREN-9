@@ -51,6 +51,6 @@ class TestRSIMeta(unittest.TestCase):
             child["node_id"]=digest(child)
             append_lineage(p,child)
             self.assertEqual(len(p.read_text().splitlines()),2)
-            with self.assertRaisesRegex(ValueError,"already exist"): append_lineage(p,child)
+            with self.assertRaisesRegex(ValueError,"duplicate lineage node"): append_lineage(p,child)
 
 if __name__=="__main__": unittest.main()

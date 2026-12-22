@@ -51,6 +51,32 @@ class TestRSIMeta(unittest.TestCase):
             child["node_id"]=digest(child)
             append_lineage(p,child)
             self.assertEqual(len(p.read_text().splitlines()),2)
+            from tools.auren_rsi_meta import verify_lineage
+            audit=verify_lineage(p)
+            self.assertTrue(audit["valid"])
+            self.assertEqual(audit["archive_records"],2)
             with self.assertRaisesRegex(ValueError,"duplicate lineage node"): append_lineage(p,child)
+
+    def test_tampered_existing_lineage_blocks_append(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"lineage.jsonl"
+            root={"parent_id":None,"kind":"baseline","artifact_sha256":H,"status":"BASELINE"}
+            root["node_id"]=digest(root)
+            append_lineage(p,root)
+            row=json.loads(p.read_text())
+            row["status"]="TAMPERED"
+            p.write_text(json.dumps(row)+"\\n")
+            child={"parent_id":root["node_id"],"kind":"candidate","artifact_sha256":P,"status":"TESTED"}
+            child["node_id"]=digest(child)
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                append_lineage(p,child)
+
+    def test_lineage_rejects_empty_kind_and_status(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"lineage.jsonl"
+            row={"parent_id":None,"kind":" ","artifact_sha256":H,"status":"BASELINE"}
+            row["node_id"]=digest(row)
+            with self.assertRaisesRegex(ValueError,"kind"):
+                append_lineage(p,row)
 
 if __name__=="__main__": unittest.main()

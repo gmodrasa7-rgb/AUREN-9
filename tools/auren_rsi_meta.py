@@ -111,24 +111,60 @@ def compare_editors(data,min_targets=10,alpha=0.05,max_cost_ratio=1.05):
       "benchmark_sha256":data["benchmark_sha256"],"target_suite_sha256":data["target_suite_sha256"],
       "model_fingerprint":data["model_fingerprint"],"validator_fingerprint":data["validator_fingerprint"],"budget_units":data["budget_units"]}
 
+def verify_lineage(path):
+    """Verify every archived node and its parent-before-child ordering."""
+    p=Path(path)
+    if not p.exists():
+        return {"valid":True,"archive_records":0,"node_ids":[]}
+    ids=set()
+    count=0
+    for line_number,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
+        if not line.strip():
+            continue
+        try:
+            row=json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid lineage JSON at line {line_number}") from exc
+        required=("node_id","parent_id","kind","artifact_sha256","status")
+        if not isinstance(row,dict) or any(k not in row for k in required):
+            raise ValueError(f"lineage record missing fields at line {line_number}")
+        if not isinstance(row["kind"],str) or not row["kind"].strip():
+            raise ValueError(f"invalid lineage kind at line {line_number}")
+        if not isinstance(row["status"],str) or not row["status"].strip():
+            raise ValueError(f"invalid lineage status at line {line_number}")
+        valid_sha(row["artifact_sha256"],"artifact_sha256")
+        expected=digest({k:v for k,v in row.items() if k!="node_id"})
+        if row["node_id"]!=expected:
+            raise ValueError(f"lineage node digest mismatch at line {line_number}")
+        if row["node_id"] in ids:
+            raise ValueError(f"duplicate lineage node at line {line_number}")
+        if row["parent_id"] is not None and row["parent_id"] not in ids:
+            raise ValueError(f"lineage parent missing or appears after child at line {line_number}")
+        ids.add(row["node_id"])
+        count+=1
+    return {"valid":True,"archive_records":count,"node_ids":sorted(ids)}
+
 def append_lineage(path,record):
     required=("node_id","parent_id","kind","artifact_sha256","status")
-    if any(k not in record for k in required): raise ValueError("lineage record missing required fields")
+    if not isinstance(record,dict) or any(k not in record for k in required):
+        raise ValueError("lineage record missing required fields")
+    if not isinstance(record["kind"],str) or not record["kind"].strip():
+        raise ValueError("lineage kind must be a non-empty string")
+    if not isinstance(record["status"],str) or not record["status"].strip():
+        raise ValueError("lineage status must be a non-empty string")
     valid_sha(record["artifact_sha256"],"artifact_sha256")
     expected=digest({k:v for k,v in record.items() if k!="node_id"})
     if record["node_id"]!=expected: raise ValueError("node_id digest mismatch")
-    p=Path(path); existing=[]
-    if p.exists():
-        for line in p.read_text(encoding="utf-8").splitlines():
-            if line.strip(): existing.append(json.loads(line))
-    ids={x["node_id"] for x in existing}
+    p=Path(path)
+    archive=verify_lineage(p)
+    ids=set(archive["node_ids"])
     if record["node_id"] in ids: raise ValueError("duplicate lineage node")
     if record["parent_id"] is not None and record["parent_id"] not in ids:
         raise ValueError("parent node must already exist in lineage archive")
     p.parent.mkdir(parents=True,exist_ok=True)
     with p.open("a",encoding="utf-8") as f:
         f.write(json.dumps(record,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\n")
-    return {"appended":True,"node_id":record["node_id"],"archive_records":len(existing)+1}
+    return {"appended":True,"node_id":record["node_id"],"archive_records":archive["archive_records"]+1}
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)

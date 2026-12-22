@@ -65,8 +65,21 @@ jobs:
           mkdir -p artifacts
           python tools/auren_event_loop.py run \
             --state .auren-state/.auren-state/event-ledger.json \
-            --db artifacts/auren.sqlite \
+            --db .auren-state/.auren-state/auren.sqlite \
             --output-dir artifacts/event-research --limit 3
+      - name: Verify persistent research database integrity
+        if: steps.worker.outputs.available == 'true'
+        run: |
+          python - <<'PY'
+          import sqlite3
+          path = ".auren-state/.auren-state/auren.sqlite"
+          with sqlite3.connect(path) as con:
+              result = con.execute("PRAGMA integrity_check").fetchone()[0]
+              violations = con.execute("PRAGMA foreign_key_check").fetchall()
+          if result != "ok" or violations:
+              raise SystemExit(f"research DB integrity failure: {result}; foreign-key violations={len(violations)}")
+          print(f"research DB integrity: {result}; foreign-key violations: {len(violations)}")
+          PY
       - name: Persist event ledger
         if: steps.worker.outputs.available == 'true'
         env:
@@ -75,7 +88,7 @@ jobs:
         run: |
           git -C .auren-state config user.name "auren-event-worker"
           git -C .auren-state config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C .auren-state add .auren-state/event-ledger.json
+          git -C .auren-state add .auren-state/event-ledger.json .auren-state/auren.sqlite
           if ! git -C .auren-state diff --cached --quiet; then
             git -C .auren-state commit -m "chore(state): persist event research progress"
             git -C .auren-state push origin auren-event-ledger

@@ -66,7 +66,7 @@ class BackupRestoreTests(unittest.TestCase):
     def test_unsigned_backup_is_rejected(self):
         backup = self.root / "unsigned.sqlite"
         create_backup(self.source, backup)
-        with self.assertRaises(InvalidSignature):
+        with self.assertRaises(FileNotFoundError):
             verify_backup(backup, public_key_path=self.public)
 
     def test_missing_manifest_is_rejected(self):

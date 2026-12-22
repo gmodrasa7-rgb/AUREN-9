@@ -66,6 +66,12 @@ class EvolutionGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "duplicate task_id"):
             compare(self.base, self.candidate, min_pairs=1)
 
+    def test_rejects_malformed_dataset_digest(self):
+        self.write_run(self.base, "base-1", [False])
+        self.write_run(self.candidate, "cand-1", [True], dataset_sha="not-a-sha")
+        with self.assertRaisesRegex(ValueError, "64-character hexadecimal SHA-256"):
+            compare(self.base, self.candidate, min_pairs=1)
+
     def test_rejects_same_run_id(self):
         self.write_run(self.base, "same", [False])
         self.write_run(self.candidate, "same", [True])

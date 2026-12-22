@@ -44,6 +44,9 @@ def load_run(path: Path) -> tuple[dict[str, bool], dict]:
             current = {key: row[key] for key in ("run_id", "evaluator_version", "dataset_sha256")}
             if any(not isinstance(value, str) or not value.strip() for value in current.values()):
                 raise ValueError(f"{path}:{line_no}: run metadata must be non-empty strings")
+            digest = current["dataset_sha256"].lower()
+            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+                raise ValueError(f"{path}:{line_no}: dataset_sha256 must be a 64-character hexadecimal SHA-256")
             if metadata is None:
                 metadata = current
             elif current != metadata:

@@ -51,3 +51,7 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+
+## IVS-0R response and research continuity
+For substantive user requests, also follow [IVS-0R Response and Research Continuity v1.1](research/IVS-0R_RESPONSE_AND_RESEARCH_CONTINUITY_v1_1.md). Recover the actual objective and available prior context before answering; preserve the user's terminology; distinguish observed/source-reported/calculated/inferred/hypothesis/unknown; use competing hypotheses and discriminating falsification tests when uncertainty matters; answer the actual question before adjacent explanation; and do not substitute generic templates, meta-documentation, or a roadmap for executable work. Deeper analysis is warranted when it can change a decision, expose a failure, or improve an outcome—not merely to increase response length. Keep harness and governance work subordinate to the underlying research objective.

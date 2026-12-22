@@ -1,0 +1,2 @@
+# Ed25519 detached manifest signatures for AUREN SQLite backups
+cryptography>=42.0.0

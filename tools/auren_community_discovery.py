@@ -37,6 +37,47 @@ def get_json(url, timeout):
         return json.loads(response.read().decode("utf-8"))
 
 
+def get_text(url, timeout):
+    request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/atom+xml, application/xml"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read().decode("utf-8")
+
+
+def arxiv(query, limit, timeout):
+    params = urllib.parse.urlencode({
+        "search_query": 'all:"' + query + '"',
+        "start": 0,
+        "max_results": limit,
+        "sortBy": "lastUpdatedDate",
+        "sortOrder": "descending",
+    })
+    xml_text = get_text("https://export.arxiv.org/api/query?" + params, timeout)
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text)
+    ns = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+    results = []
+    for entry in root.findall("atom:entry", ns):
+        url = (entry.findtext("atom:id", default="", namespaces=ns) or "").strip()
+        if not url:
+            continue
+        title = " ".join((entry.findtext("atom:title", default="", namespaces=ns) or "").split())
+        abstract = " ".join((entry.findtext("atom:summary", default="", namespaces=ns) or "").split())
+        authors = ", ".join(
+            (author.findtext("atom:name", default="", namespaces=ns) or "").strip()
+            for author in entry.findall("atom:author", ns)
+        )
+        arxiv_id = url.rstrip("/").rsplit("/", 1)[-1]
+        results.append(candidate(
+            "arxiv", arxiv_id, title, url,
+            entry.findtext("atom:updated", default="", namespaces=ns),
+            authors, abstract,
+            {"published": entry.findtext("atom:published", default="", namespaces=ns),
+             "categories": [item.attrib.get("term", "") for item in entry.findall("atom:category", ns)],
+             "comment": entry.findtext("arxiv:comment", default="", namespaces=ns)},
+        ))
+    return [item for item in results if item]
+
+
 def clean_text(value, limit=12000):
     if not isinstance(value, str):
         return ""
@@ -166,6 +207,7 @@ def discourse(query, limit, timeout, base_url):
 
 
 PROVIDERS = {
+    "arxiv": arxiv,
     "github_issues": github_issues,
     "github_repositories": github_repositories,
     "hackernews": hackernews,

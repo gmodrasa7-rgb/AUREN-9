@@ -17,7 +17,8 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Local Python CLIs: knowledge-base operations, bounded source discovery, backup/restore verification, and evidence-gated task lifecycle.
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
-- Meta-level RSI primitives (`tools/auren_rsi_meta.py`): derive falsifiable hypotheses from repeated, SHA-bound failure evidence; compare candidate editors on identical targets using independent validation, paired outcomes, safety and cost gates; append lineage records with parent checks. This measures whether an improver improves, not merely whether its edited target scores higher.\n- Paired held-out recursive self-improvement evaluator (`tools/auren_self_improve.py`): compares matched baseline/candidate runs, checks lineage, benchmark/model/tool/budget parity, test status, exact paired success evidence, safety regressions and cost; outputs REJECT/HOLD/ELIGIBLE_FOR_REVIEW. It never auto-promotes or executes candidate patches.
+- Meta-level RSI primitives (`tools/auren_rsi_meta.py`): derive falsifiable hypotheses from repeated, SHA-bound failure evidence; compare candidate editors on identical targets using independent validation, paired outcomes, safety and cost gates; append lineage records with parent checks. This measures whether an improver improves, not merely whether its edited target scores higher.
+- Paired held-out recursive self-improvement evaluator (`tools/auren_self_improve.py`): compares matched baseline/candidate runs, checks lineage, benchmark/model/tool/budget parity, test status, exact paired success evidence, safety regressions and cost; outputs REJECT/HOLD/ELIGIBLE_FOR_REVIEW. It never auto-promotes or executes candidate patches.
 - Private conversation-memory retrieval evaluator (tools/auren_memory_eval.py) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
 - Repository-level agent execution contract in AGENTS.md.
 
@@ -57,7 +58,8 @@ python tools/auren_discovery.py discover --query "agent memory" --provider all -
 python tools/auren_discovery.py list --status PENDING
 python tools/auren_kb.py search --query "memory"
 python tools/auren_memory_eval.py --db /private/path/auren.sqlite --dataset /private/path/auren-memory-qrels.jsonl --k 10 --output /private/path/results.json
-python tools/auren_self_improve.py evaluate --baseline baseline-run.json --candidate candidate-run.json --output decision.json\npython tools/auren_rsi_meta.py propose --input failures.json --output hypotheses.json\npython tools/auren_rsi_meta.py compare-editors --input editor-runs.json --output editor-decision.json
+python tools/auren_self_improve.py evaluate --baseline baseline-run.json --candidate candidate-run.json --output decision.json
+python tools/auren_rsi_meta.py propose --input failures.json --output hypotheses.json\npython tools/auren_rsi_meta.py compare-editors --input editor-runs.json --output editor-decision.json
 python -m unittest discover -s tests -v
 ```
 

@@ -64,6 +64,8 @@ def build_experiences(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
+    if isinstance(lookback_days, bool) or not isinstance(lookback_days, int) or lookback_days < 1:
+        raise ValueError("lookback_days must be a positive integer")
     cutoff = now.astimezone(timezone.utc) - timedelta(days=lookback_days)
     experiences: list[dict[str, Any]] = []
     skipped = {"non_failure_runs": 0, "old_runs": 0, "non_failure_jobs": 0, "unknown_failures": 0}
@@ -143,9 +145,14 @@ def decode_job_log(payload: bytes) -> str:
 
 def collect(repo: str, token: str, lookback_days: int) -> tuple[list[dict[str, Any]], dict[str, int]]:
     runs_data = request_json(f"{API}/repos/{repo}/actions/runs?per_page=100&status=completed", token)
-    runs = runs_data.get("workflow_runs", [])[:MAX_RUNS]
+    cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
+    runs = [
+        run for run in runs_data.get("workflow_runs", [])
+        if run.get("conclusion") == "failure" and parse_time(run["created_at"]) >= cutoff
+    ][:MAX_RUNS]
     jobs_by_run: dict[int, list[dict[str, Any]]] = {}
     logs_by_job: dict[int, str] = {}
+    unavailable_logs = 0
     for run in runs:
         if run.get("conclusion") != "failure":
             continue
@@ -159,10 +166,17 @@ def collect(repo: str, token: str, lookback_days: int) -> tuple[list[dict[str, A
             if job.get("conclusion") != "failure":
                 continue
             job_id = int(job["id"])
-            payload = request_bytes(f"{API}/repos/{repo}/actions/jobs/{job_id}/logs", token)
-            logs_by_job[job_id] = decode_job_log(payload)
+            try:
+                payload = request_bytes(f"{API}/repos/{repo}/actions/jobs/{job_id}/logs", token)
+                logs_by_job[job_id] = decode_job_log(payload)
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (404, 410):
+                    raise
+                logs_by_job[job_id] = ""
+                unavailable_logs += 1
     experiences, skipped = build_experiences(runs, jobs_by_run, logs_by_job, datetime.now(timezone.utc), lookback_days)
     skipped["runs_scanned"] = len(runs)
+    skipped["job_logs_unavailable"] = unavailable_logs
     return experiences, skipped
 
 

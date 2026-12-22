@@ -1,6 +1,8 @@
 name: AUREN RSI failure learning
 
 on:
+  pull_request:
+    branches: [main]
   workflow_run:
     workflows: ["AUREN-9 tests"]
     types: [completed]

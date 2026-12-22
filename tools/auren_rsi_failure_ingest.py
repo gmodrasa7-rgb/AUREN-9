@@ -101,6 +101,7 @@ def build_experiences(
                 seen.add(failure_id)
                 experiences.append({
                     "episode_id": failure_id,
+                    "source_run_id": run_id,
                     "task_family": family,
                     "failure_class": failure_class,
                     "evidence_sha256": evidence_sha,
@@ -111,6 +112,27 @@ def build_experiences(
                 })
     experiences.sort(key=lambda row: (row["failure_class"], row["task_family"], row["episode_id"]))
     return experiences, skipped
+
+
+def propose_from_experiences(
+    population: list[dict[str, Any]],
+    experiences: list[dict[str, Any]],
+    min_source_runs: int = 2,
+    min_task_families: int = 2,
+) -> list[dict[str, Any]]:
+    """Require repeated failures across runs and task families before proposing."""
+    if min_source_runs < 2 or min_task_families < 2:
+        raise ValueError("minimum source runs and task families must both be at least two")
+    source_runs = {row.get("source_run_id") for row in experiences if row.get("source_run_id") is not None}
+    task_families = {row.get("task_family") for row in experiences if row.get("task_family")}
+    if len(source_runs) < min_source_runs or len(task_families) < min_task_families:
+        return []
+    return propose_generation(
+        population,
+        experiences,
+        max_candidates=8,
+        min_distinct_families=min_task_families,
+    )
 
 
 def request_bytes(url: str, token: str) -> bytes:
@@ -223,14 +245,14 @@ def main() -> int:
     generation_input = {
         "population": population,
         "experiences": [
-            {k: row[k] for k in ("episode_id", "task_family", "failure_class", "evidence_sha256")}
+            {k: row[k] for k in ("episode_id", "source_run_id", "task_family", "failure_class", "evidence_sha256")}
             for row in experiences
         ],
         "min_distinct_families": 2,
     }
     write_json(output_dir / "generation_input.json", generation_input)
-    candidates = propose_generation(population, generation_input["experiences"],
-                                    max_candidates=8, min_distinct_families=2)
+    candidates = propose_from_experiences(population, experiences,
+                                          min_source_runs=2, min_task_families=2)
     write_json(output_dir / "candidate_proposals.json", {
         "schema": "auren-rsi-ci-proposals-v1",
         "candidate_count": len(candidates),

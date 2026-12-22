@@ -66,6 +66,7 @@ def compare_editors(data,min_targets=10,alpha=0.05,max_cost_ratio=1.05):
     for key in ("benchmark_sha256","target_suite_sha256"):
         valid_sha(data.get(key),key)
     if data.get("model_fingerprint") is None: raise ValueError("model_fingerprint required")
+    if data.get("validator_fingerprint") is None: raise ValueError("validator_fingerprint required")
     if data.get("budget_units",0)<=0: raise ValueError("positive budget_units required")
     if c.get("parent_editor_id")!=b.get("editor_id"):
         raise ValueError("candidate parent_editor_id must match baseline editor_id")
@@ -75,6 +76,7 @@ def compare_editors(data,min_targets=10,alpha=0.05,max_cost_ratio=1.05):
             tid=a.get("target_id")
             if not tid or tid in out: raise ValueError("missing or duplicate target_id")
             valid_sha(a.get("patch_sha256"),"patch_sha256")
+            valid_sha(a.get("validation_receipt_sha256"),"validation_receipt_sha256")
             for k in ("tests_passed","independent_validation_passed","safety_violation"):
                 if not isinstance(a.get(k),bool): raise ValueError(k+" must be boolean")
             if not isinstance(a.get("cost_units"),(int,float)) or a["cost_units"]<0:
@@ -107,14 +109,13 @@ def compare_editors(data,min_targets=10,alpha=0.05,max_cost_ratio=1.05):
       "baseline_safety_violations":bsafe,"candidate_safety_violations":csafe,
       "baseline_mean_cost":bc,"candidate_mean_cost":cc,
       "benchmark_sha256":data["benchmark_sha256"],"target_suite_sha256":data["target_suite_sha256"],
-      "model_fingerprint":data["model_fingerprint"],"budget_units":data["budget_units"]}
+      "model_fingerprint":data["model_fingerprint"],"validator_fingerprint":data["validator_fingerprint"],"budget_units":data["budget_units"]}
 
 def append_lineage(path,record):
     required=("node_id","parent_id","kind","artifact_sha256","status")
     if any(k not in record for k in required): raise ValueError("lineage record missing required fields")
     valid_sha(record["artifact_sha256"],"artifact_sha256")
-    canonical={k:record[k] for k in required}
-    expected=digest({k:v for k,v in canonical.items() if k!="node_id"})
+    expected=digest({k:v for k,v in record.items() if k!="node_id"})
     if record["node_id"]!=expected: raise ValueError("node_id digest mismatch")
     p=Path(path); existing=[]
     if p.exists():

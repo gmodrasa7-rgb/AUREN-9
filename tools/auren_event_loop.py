@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -50,6 +51,10 @@ def stable_id(event_name, payload):
     elif event_name == "workflow_run":
         item = payload.get("workflow_run", {})
         material = [event_name, item.get("id"), item.get("run_attempt"), item.get("conclusion")]
+    elif event_name in {"schedule", "workflow_dispatch"}:
+        # GitHub run IDs make timer/manual wake-ups distinct while preserving retry deduplication.
+        material = [event_name, os.environ.get("GITHUB_RUN_ID", ""),
+                    payload.get("repository", {}).get("full_name")]
     else:
         material = [event_name, payload.get("repository", {}).get("full_name"),
                     payload.get("after"), payload.get("action")]

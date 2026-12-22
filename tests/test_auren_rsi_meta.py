@@ -25,12 +25,12 @@ class TestRSIMeta(unittest.TestCase):
 
     def editor(self,eid,parent,success):
         return {"editor_id":eid,"parent_editor_id":parent,"attempts":[
-          {"target_id":f"t{i}","patch_sha256":P,"tests_passed":ok,
+          {"target_id":f"t{i}","patch_sha256":P,"validation_receipt_sha256":E,"tests_passed":ok,
            "independent_validation_passed":ok,"safety_violation":False,"cost_units":1.0}
           for i,ok in enumerate(success)]}
 
     def test_editor_must_improve_editor_ability(self):
-        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","budget_units":10,
+        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","validator_fingerprint":"independent-validator-v1","budget_units":10,
           "editors":[self.editor("old",None,[False]*10),self.editor("new","old",[True]*10)]})
         self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW")
         self.assertEqual(x["paired_wins"],10)

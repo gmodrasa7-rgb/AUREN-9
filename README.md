@@ -18,6 +18,7 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Execution ledger: idempotent task creation, explicit state transitions, append-only event history, SHA-256 receipts, and evidence gates.
 - GitHub Actions CI for unit tests, Python compilation, and a reproducible SQLite/FTS5 performance baseline with retained JSON artifacts.
 - Private conversation-memory retrieval evaluator (tools/auren_memory_eval.py) with Hit@k, Precision@k, Recall@k, MRR, nDCG@k, category breakdowns, and reproducible dataset/database SHA-256 digests.
+- Paired held-out evolution gate (tools/auren_evolution_gate.py) comparing baseline and candidate outcomes on an identical frozen task set, with exact one-sided sign testing, run/evaluator/dataset identity checks, and regression rejection. It evaluates supplied outcomes; it does not execute agents or authenticate the evaluator.
 - Repository-level agent execution contract in AGENTS.md.
 
 ## Not implemented

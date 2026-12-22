@@ -250,9 +250,9 @@ def sign_manifest(manifest_path, private_key_path, signature_path=None):
     serialization, _, _ = _load_crypto()
     manifest_path, private_key_path = Path(manifest_path), Path(private_key_path)
     signature_path = Path(signature_path) if signature_path else Path(str(manifest_path) + ".sig")
+    _assert_private_key_outside_repo(private_key_path)
     if not manifest_path.is_file() or not private_key_path.is_file():
         raise FileNotFoundError("manifest or private key is missing")
-    _assert_private_key_outside_repo(private_key_path)
     if os.name == "posix" and (private_key_path.stat().st_mode & 0o077):
         raise PermissionError("private key permissions must be 0600 or stricter")
     key = serialization.load_pem_private_key(private_key_path.read_bytes(), password=None)

@@ -37,10 +37,10 @@ class ColabDriveBridgeTests(unittest.TestCase):
   self.assertEqual(result2["status"],"RESTORED_AND_VERIFIED")
   self.assertTrue(restored.is_file())
  def test_restore_refuses_overwrite(self):
-  self.run_bridge("backup","--db",self.db,"--drive-root",self.drive)
+  self.run_bridge("backup","--db",self.db,"--drive-root",self.drive,"--private-key",self.private,"--public-key",self.public)
   self.run_bridge("restore","--db",self.db,"--drive-root",self.drive,"--public-key",self.public,ok=False)
  def test_restore_fails_closed_on_tampered_latest_snapshot(self):
-  self.run_bridge("backup","--db",self.db,"--drive-root",self.drive)
+  self.run_bridge("backup","--db",self.db,"--drive-root",self.drive,"--private-key",self.private,"--public-key",self.public)
   snap=next((self.drive/"snapshots").iterdir())
   with (snap/"auren.sqlite").open("ab") as f: f.write(b"tamper")
   target=self.tmp/"restore"/"auren.sqlite"

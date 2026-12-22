@@ -34,7 +34,7 @@ The restore command refuses to overwrite an existing target. The backup command 
 - Schema `user_version` consistency with the manifest.
 - Restore to a temporary file, validation, then no-overwrite placement at the target.
 
-The manifest is not cryptographically signed. A party able to replace both the database and manifest could replace the recorded hash too. Store a copy of the manifest independently from the backup, and use encrypted storage plus separately protected credentials for sensitive data.
+The JSON manifest is authenticated with an optional detached Ed25519 signature. The signature protects the manifest bytes; the manifest in turn binds the backup filename, byte length, and SHA-256. Keep the private key outside the repository and backup destination. The public key may be distributed separately. A party able to replace the database, manifest, signature, and trusted public key can still defeat verification, so pin the trusted public key through an independent channel. This feature does not encrypt the database.
 
 The backup database and its detached manifest are two filesystem entries, so no ordinary filesystem operation can publish both as one atomic transaction. If manifest publication fails during normal execution, the utility attempts to remove the newly published backup file. A sudden process termination or power loss in the short interval between publishing the database and publishing the manifest can still leave an orphan database file. The verifier rejects that incomplete pair because the manifest is absent. Quarantine the orphan under a different name before retrying; do not treat it as a verified backup.
 
@@ -69,3 +69,32 @@ GitHub Actions run: see PR #59. Passing CI validates the repository tests on the
 - GitHub Actions artifacts are temporary execution outputs, not canonical storage. The current community-discovery workflow retains its artifact for 14 days.
 - The feature branch now pins checkout, setup-python, and upload-artifact to full commit SHAs verified against their upstream release tags. The main branch remains unchanged until review and merge.
 - Main branch is unchanged until review and explicit merge approval.
+
+
+## Ed25519 detached manifest signatures
+
+Install the declared dependency:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Create keys in a directory outside the repository and outside the backup destination:
+
+```bash
+python tools/auren_backup.py keygen --private-key /secure/auren-backup-ed25519-private.pem --public-key /secure/auren-backup-ed25519-public.pem
+```
+
+The utility refuses to overwrite existing keys. On POSIX systems it writes the private key with mode 0600. The generated private key is unencrypted PEM; protect it with OS-level disk encryption, access controls, and an independently secured offline copy. Do not commit it, upload it with backups, or place it in GitHub Actions artifacts.
+
+Sign and verify the detached manifest:
+
+```bash
+python tools/auren_backup.py sign --manifest backups/auren-20261207.sqlite.manifest.json --private-key /secure/auren-backup-ed25519-private.pem
+python tools/auren_backup.py verify-signature --manifest backups/auren-20261207.sqlite.manifest.json --public-key /secure/auren-backup-ed25519-public.pem
+python tools/auren_backup.py verify --backup backups/auren-20261207.sqlite
+```
+
+The default detached signature path is `<manifest>.sig`. Signing and key generation refuse to overwrite existing files. Signature verification authenticates the exact manifest bytes; backup verification separately checks the database hash and SQLite integrity. Both checks are required. Keep the trusted public key fingerprint in a separate, independently controlled record.
+
+A key rotation must publish and independently verify the new public-key fingerprint before signing new backups. Retain old public keys for as long as backups signed by them must remain verifiable. No key escrow or automated rotation is implemented.

@@ -108,6 +108,7 @@ def build_experiences(
                 experiences.append({
                     "episode_id": failure_id,
                     "source_run_id": run_id,
+                    "source_head_sha": run.get("head_sha", ""),
                     "source_workflow": run.get("name", ""),
                     "task_family": family,
                     "failure_class": failure_class,
@@ -125,14 +126,16 @@ def propose_from_experiences(
     population: list[dict[str, Any]],
     experiences: list[dict[str, Any]],
     min_source_runs: int = 2,
+    min_source_commits: int = 2,
     min_task_families: int = 2,
 ) -> list[dict[str, Any]]:
-    """Require repeated failures across runs and task families before proposing."""
-    if min_source_runs < 2 or min_task_families < 2:
-        raise ValueError("minimum source runs and task families must both be at least two")
+    """Require repeated failures across runs, commits and task families before proposing."""
+    if min_source_runs < 2 or min_source_commits < 2 or min_task_families < 2:
+        raise ValueError("minimum source runs, source commits and task families must each be at least two")
     source_runs = {row.get("source_run_id") for row in experiences if row.get("source_run_id") is not None}
+    source_commits = {row.get("source_head_sha") for row in experiences if row.get("source_head_sha")}
     task_families = {row.get("task_family") for row in experiences if row.get("task_family")}
-    if len(source_runs) < min_source_runs or len(task_families) < min_task_families:
+    if len(source_runs) < min_source_runs or len(source_commits) < min_source_commits or len(task_families) < min_task_families:
         return []
     return propose_generation(
         population,
@@ -249,19 +252,19 @@ def main() -> int:
         "raw_logs_persisted": False,
     })
 
-    # Two distinct test families are the minimum evidence floor. A lone failure
-    # or a repeated failure in one module cannot generate a successor policy.
+    # Require distinct failed runs, distinct source commits, and distinct test
+    # families. Re-running one commit cannot manufacture independent evidence.
     generation_input = {
         "population": population,
         "experiences": [
-            {k: row[k] for k in ("episode_id", "source_run_id", "task_family", "failure_class", "evidence_sha256")}
+            {k: row[k] for k in ("episode_id", "source_run_id", "source_head_sha", "task_family", "failure_class", "evidence_sha256")}
             for row in experiences
         ],
         "min_distinct_families": 2,
     }
     write_json(output_dir / "generation_input.json", generation_input)
     candidates = propose_from_experiences(population, experiences,
-                                          min_source_runs=2, min_task_families=2)
+                                          min_source_runs=2, min_source_commits=2, min_task_families=2)
     write_json(output_dir / "candidate_proposals.json", {
         "schema": "auren-rsi-ci-proposals-v1",
         "candidate_count": len(candidates),

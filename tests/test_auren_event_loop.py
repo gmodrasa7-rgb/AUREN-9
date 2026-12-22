@@ -55,7 +55,7 @@ class TestAurenEventLoop(unittest.TestCase):
             result=run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=fake)
             self.assertEqual(result[0]["status"],"SUCCEEDED")
             self.assertEqual(len(calls),1)
-            self.assertIn("auren_community_discovery.py",calls[0][2])
+            self.assertIn("auren_community_discovery.py",calls[0][1])
 
     def test_failed_work_retries_with_backoff_then_dead_letters(self):
         with tempfile.TemporaryDirectory() as tmp:

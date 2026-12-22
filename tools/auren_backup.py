@@ -174,6 +174,104 @@ def restore_backup(backup, target, manifest_path=None):
             os.unlink(temp_name)
 
 
+
+def _load_crypto():
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+    except ImportError as exc:
+        raise RuntimeError("Ed25519 support requires: python -m pip install -r requirements.txt") from exc
+    return serialization, Ed25519PrivateKey, Ed25519PublicKey
+
+
+def _write_new_file(path, data, mode=0o600):
+    path = Path(path)
+    if path.exists():
+        raise FileExistsError(f"refusing to overwrite: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".auren-key-", dir=str(path.parent))
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp_name, path)
+        if hasattr(os, "chmod"):
+            os.chmod(path, mode)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+
+def generate_ed25519_keypair(private_key_path, public_key_path):
+    serialization, PrivateKey, _ = _load_crypto()
+    private_path, public_path = Path(private_key_path), Path(public_key_path)
+    if private_path.resolve() == public_path.resolve():
+        raise ValueError("private and public key paths must differ")
+    if private_path.exists() or public_path.exists():
+        raise FileExistsError("refusing to overwrite an existing key")
+    key = PrivateKey.generate()
+    private_bytes = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    public_bytes = key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    _write_new_file(private_path, private_bytes, 0o600)
+    try:
+        _write_new_file(public_path, public_bytes, 0o644)
+    except BaseException:
+        try:
+            private_path.unlink()
+        except OSError:
+            pass
+        raise
+    return {"status": "KEYPAIR_CREATED", "private_key": str(private_path), "public_key": str(public_path),
+            "private_key_mode": "0600", "algorithm": "Ed25519"}
+
+
+def sign_manifest(manifest_path, private_key_path, signature_path=None):
+    serialization, _, _ = _load_crypto()
+    manifest_path, private_key_path = Path(manifest_path), Path(private_key_path)
+    signature_path = Path(signature_path) if signature_path else Path(str(manifest_path) + ".sig")
+    if not manifest_path.is_file() or not private_key_path.is_file():
+        raise FileNotFoundError("manifest or private key is missing")
+    if os.name == "posix" and (private_key_path.stat().st_mode & 0o077):
+        raise PermissionError("private key permissions must be 0600 or stricter")
+    key = serialization.load_pem_private_key(private_key_path.read_bytes(), password=None)
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError("private key is not Ed25519")
+    payload = manifest_path.read_bytes()
+    signature = key.sign(payload)
+    _write_new_file(signature_path, signature, 0o644)
+    return {"status": "SIGNED", "algorithm": "Ed25519", "manifest": str(manifest_path),
+            "signature": str(signature_path), "signature_bytes": len(signature),
+            "manifest_sha256": hashlib.sha256(payload).hexdigest()}
+
+
+def verify_manifest_signature(manifest_path, public_key_path, signature_path=None):
+    serialization, _, PublicKey = _load_crypto()
+    manifest_path, public_key_path = Path(manifest_path), Path(public_key_path)
+    signature_path = Path(signature_path) if signature_path else Path(str(manifest_path) + ".sig")
+    if not manifest_path.is_file() or not public_key_path.is_file() or not signature_path.is_file():
+        raise FileNotFoundError("manifest, public key, or signature is missing")
+    key = serialization.load_pem_public_key(public_key_path.read_bytes())
+    if not isinstance(key, PublicKey):
+        raise ValueError("public key is not Ed25519")
+    payload, signature = manifest_path.read_bytes(), signature_path.read_bytes()
+    if len(signature) != 64:
+        raise ValueError("Ed25519 signature must be exactly 64 bytes")
+    key.verify(signature, payload)
+    return {"status": "SIGNATURE_VERIFIED", "algorithm": "Ed25519", "manifest": str(manifest_path),
+            "signature": str(signature_path), "manifest_sha256": hashlib.sha256(payload).hexdigest()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -187,13 +285,30 @@ def main():
     restore.add_argument("--backup", required=True)
     restore.add_argument("--manifest")
     restore.add_argument("--to", required=True)
+    keygen = commands.add_parser("keygen", help="create an Ed25519 keypair outside the repository")
+    keygen.add_argument("--private-key", required=True)
+    keygen.add_argument("--public-key", required=True)
+    sign = commands.add_parser("sign", help="sign a detached backup manifest")
+    sign.add_argument("--manifest", required=True)
+    sign.add_argument("--private-key", required=True)
+    sign.add_argument("--signature")
+    verify_sig = commands.add_parser("verify-signature", help="verify a detached manifest signature")
+    verify_sig.add_argument("--manifest", required=True)
+    verify_sig.add_argument("--public-key", required=True)
+    verify_sig.add_argument("--signature")
     args = parser.parse_args()
     if args.command == "backup":
         result = create_backup(args.db, args.out)
     elif args.command == "verify":
         result = verify_backup(args.backup, args.manifest)
-    else:
+    elif args.command == "restore":
         result = restore_backup(args.backup, args.to, args.manifest)
+    elif args.command == "keygen":
+        result = generate_ed25519_keypair(args.private_key, args.public_key)
+    elif args.command == "sign":
+        result = sign_manifest(args.manifest, args.private_key, args.signature)
+    else:
+        result = verify_manifest_signature(args.manifest, args.public_key, args.signature)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

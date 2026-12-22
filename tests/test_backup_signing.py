@@ -52,6 +52,11 @@ class Ed25519ManifestTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             sign_manifest(self.manifest, self.private)
 
+    def test_private_key_inside_repository_is_rejected(self):
+        repo_key = Path(__file__).resolve().parents[1] / "tests" / ".temporary-private-key.pem"
+        with self.assertRaisesRegex(ValueError, "outside the repository"):
+            sign_manifest(self.manifest, repo_key)
+
     def test_insecure_private_key_permissions_are_rejected(self):
         if os.name != "posix":
             self.skipTest("POSIX permission check")

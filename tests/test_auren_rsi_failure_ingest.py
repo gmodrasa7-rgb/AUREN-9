@@ -31,7 +31,7 @@ class TestRSIFailureIngest(unittest.TestCase):
     def test_only_recent_failed_jobs_become_experiences(self):
         runs = [
             {"id": 1, "conclusion": "failure", "name": "AUREN-9 tests", "created_at": "2026-12-21T00:00:00Z",
-             "html_url": "https://github.com/example/repo/actions/runs/1"},
+             "html_url": "https://github.com/example/repo/actions/runs/1", "head_sha": "a" * 40},
             {"id": 2, "conclusion": "failure", "created_at": "2026-10-01T00:00:00Z"},
             {"id": 3, "conclusion": "success", "created_at": "2026-12-21T00:00:00Z"},
         ]
@@ -52,6 +52,7 @@ class TestRSIFailureIngest(unittest.TestCase):
         self.assertEqual({x["failure_class"] for x in experiences}, {"regression"})
         self.assertEqual({x["source_run_id"] for x in experiences}, {1})
         self.assertEqual({x["source_workflow"] for x in experiences}, {"AUREN-9 tests"})
+        self.assertEqual({x["source_head_sha"] for x in experiences}, {"a" * 40})
         self.assertEqual(experiences[0]["evidence_sha256"],
                          hashlib.sha256(log.encode()).hexdigest())
         self.assertFalse(any("log_text" in x for x in experiences))
@@ -74,21 +75,41 @@ class TestRSIFailureIngest(unittest.TestCase):
         }]
         evidence = digest({"log": "same regression"})
         one_run = [
-            {"episode_id": "r1-a", "source_run_id": 1, "task_family": "test_memory",
+            {"episode_id": "r1-a", "source_run_id": 1, "source_head_sha": "a" * 40, "task_family": "test_memory",
              "failure_class": "regression", "evidence_sha256": evidence},
-            {"episode_id": "r1-b", "source_run_id": 1, "task_family": "test_research",
+            {"episode_id": "r1-b", "source_run_id": 1, "source_head_sha": "a" * 40, "task_family": "test_research",
              "failure_class": "regression", "evidence_sha256": evidence},
         ]
         self.assertEqual(propose_from_experiences(population, one_run), [])
 
         two_runs = [
             dict(one_run[0]),
-            {"episode_id": "r2-b", "source_run_id": 2, "task_family": "test_research",
+            {"episode_id": "r2-b", "source_run_id": 2, "source_head_sha": "b" * 40, "task_family": "test_research",
              "failure_class": "regression", "evidence_sha256": evidence},
         ]
         candidates = propose_from_experiences(population, two_runs)
         self.assertEqual(len(candidates), 1)
         self.assertEqual(candidates[0]["status"], "PROPOSED_NOT_EXECUTED")
+
+
+    def test_repeated_runs_of_same_commit_do_not_count_as_new_evidence(self):
+        from tools.auren_rsi_cycle import digest
+
+        population = [{
+            "candidate_id": "baseline-v1", "generation": 0,
+            "policy": {
+                "search_strategy": "breadth_first", "memory_strategy": "recent_only",
+                "verification_strategy": "single_check", "planning_strategy": "linear",
+            },
+        }]
+        evidence = digest({"log": "repeat"})
+        rows = [
+            {"episode_id": "r1-a", "source_run_id": 1, "source_head_sha": "a" * 40,
+             "task_family": "test_memory", "failure_class": "regression", "evidence_sha256": evidence},
+            {"episode_id": "r2-b", "source_run_id": 2, "source_head_sha": "a" * 40,
+             "task_family": "test_research", "failure_class": "regression", "evidence_sha256": evidence},
+        ]
+        self.assertEqual(propose_from_experiences(population, rows), [])
 
     def test_rejects_thresholds_below_two(self):
         with self.assertRaisesRegex(ValueError, "at least two"):

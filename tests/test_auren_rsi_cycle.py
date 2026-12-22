@@ -30,8 +30,7 @@ class TestRSICycle(unittest.TestCase):
         self.assertEqual(out[0]["mutation_reason"],"retrieval_miss")
         self.assertEqual(out[0]["support_count"],3)
         self.assertEqual(out[0]["supporting_task_families"],["code","math","science"])
-        self.assertEqual(out[0]["supporting_episode_ids"],["e1","e3","e2"] if False else
-                         sorted(out[0]["supporting_episode_ids"]))
+        self.assertEqual(out[0]["supporting_episode_ids"],["e1","e3","e2"])
 
     def test_candidate_budget_prioritizes_repeated_failure_class(self):
         rows=[exp(1,"z","timeout"),exp(2,"a","retrieval_miss"),

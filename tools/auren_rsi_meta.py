@@ -126,7 +126,7 @@ def append_lineage(path,record):
         raise ValueError("parent node must already exist in lineage archive")
     p.parent.mkdir(parents=True,exist_ok=True)
     with p.open("a",encoding="utf-8") as f:
-        f.write(json.dumps(record,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\\n")
+        f.write(json.dumps(record,sort_keys=True,ensure_ascii=False,separators=(",",":"))+"\n")
     return {"appended":True,"node_id":record["node_id"],"archive_records":len(existing)+1}
 
 def main():
@@ -141,7 +141,7 @@ def main():
     else:
         if a.min_targets<1 or not 0<a.alpha<1: ap.error("invalid editor evaluation parameters")
         result=compare_editors(json.loads(Path(a.input).read_text(encoding="utf-8")),a.min_targets,a.alpha)
-    Path(a.output).write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+"\\n",encoding="utf-8")
+    Path(a.output).write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2))
     return 0 if result.get("decision")=="ELIGIBLE_FOR_REVIEW" or result.get("proposals") else 2
 

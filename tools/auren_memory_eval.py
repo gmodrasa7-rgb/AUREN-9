@@ -157,7 +157,7 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         "metrics": metrics,
         "by_category": {
             name: {
-                **aggregate([row["metrics"] for row in rows]),
+                **aggregate(rows),
                 "retrieval_errors": sum(row["error"] is not None for row in all_rows if row["category"] == name),
             }
             for name, rows in sorted(categories.items())

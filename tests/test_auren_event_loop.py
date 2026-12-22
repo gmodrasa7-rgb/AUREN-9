@@ -20,6 +20,16 @@ class TestAurenEventLoop(unittest.TestCase):
         self.assertEqual(second["status"],"DUPLICATE")
         self.assertIn("durable agent recovery",first["query"])
 
+    def test_pull_request_target_event_queued_and_deduplicated(self):
+        state={"schema":"auren-event-ledger-v1","events":[]}
+        payload={"action":"opened","pull_request":{"id":77,"updated_at":"2026-12-22T01:00:00Z",
+            "head":{"sha":"a"*40},"title":"Improve research recovery","body":"Compare checkpoint replay."}}
+        first=ingest(state,"pull_request_target",payload)
+        second=ingest(state,"pull_request_target",payload)
+        self.assertEqual(first["status"],"QUEUED")
+        self.assertEqual(second["status"],"DUPLICATE")
+        self.assertIn("Improve research recovery",first["query"])
+
     def test_unrelated_comment_is_ignored_and_explicit_command_is_queued(self):
         state={"schema":"auren-event-ledger-v1","events":[]}
         payload={"action":"created","comment":{"id":1,"body":"thanks"}}

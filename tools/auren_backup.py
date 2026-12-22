@@ -184,6 +184,16 @@ def _load_crypto():
     return serialization, Ed25519PrivateKey, Ed25519PublicKey
 
 
+def _assert_private_key_outside_repo(path):
+    path = Path(path).resolve()
+    repo_root = Path(__file__).resolve().parents[1]
+    try:
+        path.relative_to(repo_root)
+    except ValueError:
+        return
+    raise ValueError("private key must be stored outside the repository")
+
+
 def _write_new_file(path, data, mode=0o600):
     path = Path(path)
     if path.exists():
@@ -208,6 +218,7 @@ def _write_new_file(path, data, mode=0o600):
 def generate_ed25519_keypair(private_key_path, public_key_path):
     serialization, PrivateKey, _ = _load_crypto()
     private_path, public_path = Path(private_key_path), Path(public_key_path)
+    _assert_private_key_outside_repo(private_path)
     if private_path.resolve() == public_path.resolve():
         raise ValueError("private and public key paths must differ")
     if private_path.exists() or public_path.exists():
@@ -241,6 +252,7 @@ def sign_manifest(manifest_path, private_key_path, signature_path=None):
     signature_path = Path(signature_path) if signature_path else Path(str(manifest_path) + ".sig")
     if not manifest_path.is_file() or not private_key_path.is_file():
         raise FileNotFoundError("manifest or private key is missing")
+    _assert_private_key_outside_repo(private_key_path)
     if os.name == "posix" and (private_key_path.stat().st_mode & 0o077):
         raise PermissionError("private key permissions must be 0600 or stricter")
     key = serialization.load_pem_private_key(private_key_path.read_bytes(), password=None)

@@ -2,7 +2,10 @@
 """Dependency-free SQLite CLI for the AUREN-9 knowledge base."""
 import argparse, hashlib, json, sqlite3, uuid
 from pathlib import Path
-from auren_search import search_research_fts
+try:
+    from .auren_search import search_research_fts
+except ImportError:
+    from auren_search import search_research_fts
 ROOT=Path(__file__).resolve().parents[1]
 SCHEMA=ROOT/'database'/'schema.sql'
 def connect(path):
@@ -41,7 +44,6 @@ def check(a):
         counts={t:con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in tables}
     print(json.dumps({'integrity_check':integrity,'foreign_key_violations':fk,'counts':counts},ensure_ascii=False,indent=2))
     if integrity!='ok' or fk: raise SystemExit(1)
-
 def adjudicate(a):
     aid='adj_'+uuid.uuid4().hex[:20]
     with connect(a.db) as con:
@@ -75,7 +77,6 @@ def review_adjudication(a):
         if cur.rowcount!=1: raise SystemExit('adjudication not found or not PROPOSED')
         con.execute('INSERT INTO change_events(event_id,entity_type,entity_id,action,after_json,reason) VALUES(?,?,?,?,?,?)',('evt_'+uuid.uuid4().hex[:20],'adjudication',a.id,a.decision,json.dumps({'review_state':a.decision}),a.reason))
     print(json.dumps({'adjudication_id':a.id,'review_state':a.decision},ensure_ascii=False))
-
 def main():
     p=argparse.ArgumentParser(description=__doc__); s=p.add_subparsers(required=True)
     q=s.add_parser('init'); q.add_argument('--db',default='data/auren.sqlite'); q.set_defaults(func=init_db)

@@ -60,7 +60,7 @@ class BackupRestoreTests(unittest.TestCase):
         sign_manifest(Path(str(backup) + ".manifest.json"), self.private)
         with backup.open("ab") as stream:
             stream.write(b"tamper")
-        with self.assertRaises(InvalidSignature):
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
             verify_backup(backup, public_key_path=self.public)
 
     def test_unsigned_backup_is_rejected(self):
@@ -75,7 +75,7 @@ class BackupRestoreTests(unittest.TestCase):
         sign_manifest(Path(str(backup) + ".manifest.json"), self.private)
         Path(str(backup) + ".manifest.json").unlink()
         with self.assertRaises(FileNotFoundError):
-            verify_backup(backup)
+            verify_backup(backup, public_key_path=self.public)
 
     def test_existing_backup_and_restore_targets_are_never_overwritten(self):
         backup = self.root / "backup.sqlite"

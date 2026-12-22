@@ -102,6 +102,7 @@ def build_experiences(
                 experiences.append({
                     "episode_id": failure_id,
                     "source_run_id": run_id,
+                    "source_workflow": run.get("name", ""),
                     "task_family": family,
                     "failure_class": failure_class,
                     "evidence_sha256": evidence_sha,
@@ -170,7 +171,9 @@ def collect(repo: str, token: str, lookback_days: int) -> tuple[list[dict[str, A
     cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
     runs = [
         run for run in runs_data.get("workflow_runs", [])
-        if run.get("conclusion") == "failure" and parse_time(run["created_at"]) >= cutoff
+        if run.get("name") == "AUREN-9 tests"
+        and run.get("conclusion") == "failure"
+        and parse_time(run["created_at"]) >= cutoff
     ][:MAX_RUNS]
     jobs_by_run: dict[int, list[dict[str, Any]]] = {}
     logs_by_job: dict[int, str] = {}

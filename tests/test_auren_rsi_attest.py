@@ -51,7 +51,7 @@ class TestAttestedRSI(unittest.TestCase):
         self.assertEqual(result["reason"],"insufficient independent task families")
 
     def test_family_aggregation_counts_one_vote_per_family(self):
-        base=[receipt("a1","base",PATCH_A,False,"A"),receipt("a2","base",PATCH_A,False,"A"),
+        base=[receipt("a1","base",PATCH_A,False,"A"),receipt("a2","base",PATCH_A,True,"A"),
               receipt("b1","base",PATCH_A,True,"B")]
         cand=[receipt("a1","cand",PATCH_B,True,"A"),receipt("a2","cand",PATCH_B,False,"A"),
               receipt("b1","cand",PATCH_B,False,"B")]

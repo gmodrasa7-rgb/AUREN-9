@@ -29,8 +29,9 @@ class ResearchBridgeTests(unittest.TestCase):
   with sqlite3.connect(self.db) as sender, sqlite3.connect(receiver) as recv:
    sender.row_factory=sqlite3.Row; recv.row_factory=sqlite3.Row
    # Receiver tables are initialized by the same explicit schema function.
-   from tools.auren_research_bridge import ensure_schema
-   ensure_schema(recv)
+   from tools.auren_research_bridge import ensure_receiver_schema
+   ensure_receiver_schema(recv)
+   self.assertEqual(recv.execute("PRAGMA foreign_key_check").fetchall(), [])
    events=claim_batch(sender,target_id="test-receiver",limit=1)
    self.assertEqual(len(events),1)
    receipt=receive_event(recv,events[0],consumer_id="test-receiver")

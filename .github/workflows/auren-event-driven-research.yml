@@ -25,6 +25,11 @@ permissions:
 
 jobs:
   research:
+    if: |
+      (github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
+      (github.event_name == 'pull_request_target' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) ||
+      (github.event_name == 'issue_comment' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+      !contains(fromJSON('["issues","pull_request_target","issue_comment"]'), github.event_name)
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

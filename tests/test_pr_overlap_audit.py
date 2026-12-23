@@ -32,6 +32,15 @@ class PullRequestOverlapAuditTests(unittest.TestCase):
         self.assertEqual(result["overlapping_open_prs"][0]["pr"], 12)
         self.assertEqual(result["overlapping_open_prs"][0]["paths"], ["tools/auren_tasks.py"])
 
+    def test_distinct_scope_overlap_requires_explicit_label(self):
+        body = BODY + "\nThis PR has distinct-scope #12 because the existing PR changes a separate lifecycle.\n"
+        result = audit_overlap(
+            140, body, ["tools/auren_tasks.py"],
+            [{"number": 12, "title": "Adjacent task work"}, {"number": 140}],
+            {12: ["tools/auren_tasks.py"]},
+        )
+        self.assertEqual(result["overlapping_open_prs"][0]["disposition"], "distinct-scope #12")
+
     def test_missing_duplication_audit_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "Duplication audit"):
             audit_overlap(140, "## Summary\nChange code", ["x.py"], [], {})

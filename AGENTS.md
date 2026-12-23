@@ -18,6 +18,7 @@ This file is the repository-level execution contract. Apply it to every task and
 ## Duplicate-development control
 
 - Before creating a new module, determine whether the capability already exists in AUREN-9, AUREN-All, or a related canonical project. Prefer extending the existing owner and data model over creating a parallel subsystem.
+- Do not create parallel task, experience, or evaluation databases when `auren_tasks.py`, `auren_rsi_cycle.py`, `auren_self_improve.py`, `auren_rsi_attest.py`, and `ivs0r_audit.py` already provide the canonical lifecycle; extend their existing schemas and evidence path.
 - For every PR, complete the `Duplication audit` section in `.github/pull_request_template.md`: list the existing components inspected and relevant open/closed PRs. Explain each executable-file overlap as integration, supersession, or a genuinely distinct scope.
 - CI checks changed Python modules, SQL schemas, and workflow files against other open PRs. An overlap without an explicit disposition blocks the PR.
 - When an integration PR subsumes earlier PRs, preserve their evidence and history, verify all unique code/tests are present, then close the superseded PRs only after exact-head CI passes. Never silently discard stronger validation, security controls, or tests while reconciling versions.

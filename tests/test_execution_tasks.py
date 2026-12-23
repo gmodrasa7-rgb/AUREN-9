@@ -57,7 +57,9 @@ class ExecutionTaskTests(unittest.TestCase):
   self.run_cli('transition','--task',t,'--to-state','DESIGNED',ok=False)
  def test_verifier_must_be_distinct_and_persistence_digest_must_match(self):
   t=self.create()
-  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'NOT_FOUND','search_completed':True,'searched_sources':['canonical repository'],
+    'record_state':'NONE','retrieval_method':'repository search','scope_match':True}})
   self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'fail a write','competing_hypothesis':'write success implies durability'})
   self.advance(t,'IMPLEMENTED',{'changed_paths':['x.py'],'change_summary':'implementation'})
   self.advance(t,'TESTED',{'command':'unit tests','exit_code':0,'environment':'Python','output_sha256':'a'*64,'output_reference':'CI'})

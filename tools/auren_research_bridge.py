@@ -75,6 +75,27 @@ def ensure_schema(con: sqlite3.Connection) -> None:
       quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
       UNIQUE(consumer_id,event_id,payload_sha256)
     );
+    CREATE TRIGGER IF NOT EXISTS sync_outbox_event_immutable
+      BEFORE UPDATE ON sync_outbox
+      WHEN NEW.event_id IS NOT OLD.event_id OR NEW.event_type IS NOT OLD.event_type
+        OR NEW.schema_version IS NOT OLD.schema_version OR NEW.aggregate_type IS NOT OLD.aggregate_type
+        OR NEW.aggregate_id IS NOT OLD.aggregate_id OR NEW.aggregate_version IS NOT OLD.aggregate_version
+        OR NEW.event_json IS NOT OLD.event_json OR NEW.payload_sha256 IS NOT OLD.payload_sha256
+      BEGIN SELECT RAISE(ABORT,'outbox event content is immutable'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_outbox_no_delete BEFORE DELETE ON sync_outbox
+      BEGIN SELECT RAISE(ABORT,'sync_outbox is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_inbox_no_update BEFORE UPDATE ON sync_inbox
+      BEGIN SELECT RAISE(ABORT,'sync_inbox is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_inbox_no_delete BEFORE DELETE ON sync_inbox
+      BEGIN SELECT RAISE(ABORT,'sync_inbox is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_receipts_no_update BEFORE UPDATE ON sync_receipts
+      BEGIN SELECT RAISE(ABORT,'sync_receipts is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_receipts_no_delete BEFORE DELETE ON sync_receipts
+      BEGIN SELECT RAISE(ABORT,'sync_receipts is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_update BEFORE UPDATE ON sync_quarantine
+      BEGIN SELECT RAISE(ABORT,'sync_quarantine is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_delete BEFORE DELETE ON sync_quarantine
+      BEGIN SELECT RAISE(ABORT,'sync_quarantine is append-only'); END;
     INSERT OR IGNORE INTO schema_migrations(version,description)
       VALUES(6,'Add task-linked research sessions, discovery queries and transactional sync receipts');
     """)
@@ -100,6 +121,18 @@ def ensure_receiver_schema(con: sqlite3.Connection) -> None:
       quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
       UNIQUE(consumer_id,event_id,payload_sha256)
     );
+    CREATE TRIGGER IF NOT EXISTS sync_inbox_no_update BEFORE UPDATE ON sync_inbox
+      BEGIN SELECT RAISE(ABORT,'sync_inbox is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_inbox_no_delete BEFORE DELETE ON sync_inbox
+      BEGIN SELECT RAISE(ABORT,'sync_inbox is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_receipts_no_update BEFORE UPDATE ON sync_receipts
+      BEGIN SELECT RAISE(ABORT,'sync_receipts is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_receipts_no_delete BEFORE DELETE ON sync_receipts
+      BEGIN SELECT RAISE(ABORT,'sync_receipts is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_update BEFORE UPDATE ON sync_quarantine
+      BEGIN SELECT RAISE(ABORT,'sync_quarantine is append-only'); END;
+    CREATE TRIGGER IF NOT EXISTS sync_quarantine_no_delete BEFORE DELETE ON sync_quarantine
+      BEGIN SELECT RAISE(ABORT,'sync_quarantine is append-only'); END;
     """)
     con.commit()
 

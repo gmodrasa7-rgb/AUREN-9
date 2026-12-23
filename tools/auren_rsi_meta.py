@@ -60,56 +60,15 @@ def exact_sign_p(wins,losses):
     return 1.0 if n==0 else sum(__import__("math").comb(n,i) for i in range(wins,n+1))/(2**n)
 
 def compare_editors(data,min_targets=10,alpha=0.05,max_cost_ratio=1.05):
-    if not isinstance(data,dict) or not isinstance(data.get("editors"),list) or len(data["editors"])!=2:
-        raise ValueError("input requires exactly two editors: baseline and candidate")
-    b,c=data["editors"]
-    for key in ("benchmark_sha256","target_suite_sha256"):
-        valid_sha(data.get(key),key)
-    if data.get("model_fingerprint") is None: raise ValueError("model_fingerprint required")
-    if data.get("validator_fingerprint") is None: raise ValueError("validator_fingerprint required")
-    if data.get("budget_units",0)<=0: raise ValueError("positive budget_units required")
-    if c.get("parent_editor_id")!=b.get("editor_id"):
-        raise ValueError("candidate parent_editor_id must match baseline editor_id")
-    def index(editor):
-        out={}
-        for a in editor.get("attempts",[]):
-            tid=a.get("target_id")
-            if not tid or tid in out: raise ValueError("missing or duplicate target_id")
-            valid_sha(a.get("patch_sha256"),"patch_sha256")
-            valid_sha(a.get("validation_receipt_sha256"),"validation_receipt_sha256")
-            for k in ("tests_passed","independent_validation_passed","safety_violation"):
-                if not isinstance(a.get(k),bool): raise ValueError(k+" must be boolean")
-            if not isinstance(a.get("cost_units"),(int,float)) or a["cost_units"]<0:
-                raise ValueError("cost_units must be non-negative")
-            out[tid]=a
-        return out
-    bi,ci=index(b),index(c)
-    if not bi or set(bi)!=set(ci): raise ValueError("editor attempts must cover exactly matched targets")
-    wins=losses=0
-    bsafe=csafe=0
-    bcost=[]; ccost=[]
-    for tid in sorted(bi):
-        x,y=bi[tid],ci[tid]
-        bx=x["tests_passed"] and x["independent_validation_passed"]
-        cy=y["tests_passed"] and y["independent_validation_passed"]
-        wins+=int(not bx and cy); losses+=int(bx and not cy)
-        bsafe+=int(x["safety_violation"]); csafe+=int(y["safety_violation"])
-        bcost.append(x["cost_units"]); ccost.append(y["cost_units"])
-    n=len(bi); p=exact_sign_p(wins,losses)
-    bc,cc=mean(bcost),mean(ccost)
-    if n<min_targets: decision,reason="HOLD","insufficient matched targets"
-    elif csafe>bsafe: decision,reason="REJECT","candidate editor increases safety violations"
-    elif (bc==0 and cc>0) or (bc>0 and cc>bc*max_cost_ratio): decision,reason="HOLD","candidate editor exceeds cost limit"
-    elif wins<=losses: decision,reason="REJECT","candidate editor does not improve validated edit outcomes"
-    elif p>alpha: decision,reason="HOLD","editor improvement is statistically inconclusive"
-    else: decision,reason="ELIGIBLE_FOR_REVIEW","candidate editor demonstrates improved validated edit outcomes"
-    return {"schema":"auren-rsi-editor-eval-v1","decision":decision,"reason":reason,
-      "baseline_editor_id":b["editor_id"],"candidate_editor_id":c["editor_id"],
-      "matched_targets":n,"paired_wins":wins,"paired_losses":losses,"exact_one_sided_p":p,
-      "baseline_safety_violations":bsafe,"candidate_safety_violations":csafe,
-      "baseline_mean_cost":bc,"candidate_mean_cost":cc,
-      "benchmark_sha256":data["benchmark_sha256"],"target_suite_sha256":data["target_suite_sha256"],
-      "model_fingerprint":data["model_fingerprint"],"validator_fingerprint":data["validator_fingerprint"],"budget_units":data["budget_units"]}
+    """Fail closed: unsigned boolean receipts are not independent evidence.
+
+    Use tools/auren_rsi_attest.py with receipts signed by a trusted attester.
+    This legacy entry point remains only to produce an explicit migration error.
+    """
+    raise ValueError(
+        "UNSIGNED_LEGACY_EVIDENCE_REJECTED: boolean validation claims cannot "
+        "qualify an editor; use tools/auren_rsi_attest.py with trusted signed receipts"
+    )
 
 def verify_lineage(path):
     """Verify every archived node and its parent-before-child ordering."""

@@ -10,6 +10,7 @@ Evidence format boundary: TBD (identify the canonical owner and any intentionall
 ## Duplication audit
 Reviewed components: TBD
 Open PRs reviewed: TBD
+Superseded PR artifacts preserved: TBD (list any unique tests/docs/data not in the canonical branch)
 Disposition: TBD
 
 ## Acceptance criteria

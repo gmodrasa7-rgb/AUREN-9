@@ -30,13 +30,13 @@ def audit_overlap(current_pr, body, current_paths, open_prs, files_by_pr):
         if not paths:
             continue
         disposition = re.search(
-            r"\b(?:integrates|supersedes|replaces|distinct[- ]scope)\s+#?" + str(number) + r"\b",
+            r"\b(?:integrates|supersedes|replaces|distinct[- ]scope|partial[- ]overlap)\s+#?" + str(number) + r"\b",
             body, re.I,
         )
         if not disposition:
             raise ValueError(
                 "overlapping open PR #" + str(number) +
-                " requires an explicit 'integrates #', 'supersedes #', or 'distinct-scope #' disposition; paths: " +
+                " requires an explicit 'integrates #', 'supersedes #', or 'distinct-scope #' or 'partial-overlap #' disposition; paths: " +
                 ", ".join(paths[:20])
             )
         overlaps.append({"pr": number, "title": pr.get("title", ""),

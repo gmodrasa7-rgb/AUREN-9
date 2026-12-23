@@ -84,6 +84,13 @@ def clean_text(value, limit=12000):
     return value[:limit]
 
 
+class DiscoveryResults(list):
+    """Normalized candidates plus provider-level completeness warnings."""
+    def __init__(self, items=(), warnings=()):
+        super().__init__(items)
+        self.warnings = list(warnings)
+
+
 def candidate(provider, provider_id, title, url, published="", authors="", abstract="", raw=None, doi=None):
     if not provider_id or not title or not url:
         return None
@@ -101,7 +108,7 @@ def candidate(provider, provider_id, title, url, published="", authors="", abstr
 
 
 def github_issues(query, limit, timeout):
-    params = urllib.parse.urlencode({"q": query + " is:issue", "sort": "updated", "order": "desc", "per_page": limit})
+    params = urllib.parse.urlencode({"q": query + " type:issue", "sort": "updated", "order": "desc", "per_page": limit})
     data = get_json("https://api.github.com/search/issues?" + params, timeout)
     results = []
     for item in data.get("items", []):
@@ -114,7 +121,8 @@ def github_issues(query, limit, timeout):
             {"state": item.get("state"), "labels": [x.get("name") for x in item.get("labels", [])],
              "comments": item.get("comments"), "repository_url": repo_url, "raw_url": item.get("url")}
         ))
-    return [x for x in results if x]
+    warnings = ["GitHub Search API marked results incomplete"] if data.get("incomplete_results") is True else []
+    return DiscoveryResults((x for x in results if x), warnings)
 
 
 def github_repositories(query, limit, timeout):
@@ -130,7 +138,8 @@ def github_repositories(query, limit, timeout):
              "language": item.get("language"), "license": (item.get("license") or {}).get("spdx_id"),
              "archived": item.get("archived"), "default_branch": item.get("default_branch")}
         ))
-    return [x for x in results if x]
+    warnings = ["GitHub Search API marked results incomplete"] if data.get("incomplete_results") is True else []
+    return DiscoveryResults((x for x in results if x), warnings)
 
 
 def hackernews(query, limit, timeout):
@@ -232,6 +241,7 @@ def run(args):
             )
         try:
             items = PROVIDERS[provider](args.query, args.limit, args.timeout)
+            warnings = getattr(items, "warnings", [])
             fetched = len(items)
             with connect(args.db) as con:
                 for item in items:
@@ -247,7 +257,8 @@ def run(args):
                          item["abstract"], json.dumps(item["raw"], ensure_ascii=False))
                     )
                     inserted += cur.rowcount
-            status = "SUCCEEDED"
+            status = "PARTIAL" if warnings else "SUCCEEDED"
+            error = "; ".join(warnings)
         except Exception as exc:
             error = type(exc).__name__ + ": " + str(exc)[:500]
             status = "FAILED"

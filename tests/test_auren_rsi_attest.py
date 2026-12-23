@@ -9,6 +9,8 @@ VALIDATOR="trusted-validator-2026-12"
 EVALUATION="eval-2026-12-23-001"
 MODEL="model-fingerprint-v1"
 TOOL_POLICY=hashlib.sha256(b"tool-policy-v1").hexdigest()
+ENVIRONMENT=hashlib.sha256(b"runner-image-v1").hexdigest()
+BUDGET=100.0
 
 def receipt(target, editor, patch, passed, family=None):
     family = family or ("family-" + target)
@@ -17,12 +19,14 @@ def receipt(target, editor, patch, passed, family=None):
         "target_input_sha256":hashlib.sha256(target.encode()).hexdigest(),
         "task_family":family,"editor_id":editor,"patch_sha256":patch,
         "validator_fingerprint":VALIDATOR,"benchmark_sha256":BENCH,
-        "model_fingerprint":MODEL,"tool_policy_sha256":TOOL_POLICY,"passed":passed,
+        "model_fingerprint":MODEL,"tool_policy_sha256":TOOL_POLICY,
+        "environment_sha256":ENVIRONMENT,"budget_units":BUDGET,"passed":passed,
         "safety_violation":False,"cost_units":1.0},KEY)
 
 def compare(base, cand, min_families=10):
     return compare_attested_editors({"benchmark_sha256":BENCH,"evaluation_id":EVALUATION,
         "model_fingerprint":MODEL,"tool_policy_sha256":TOOL_POLICY,
+        "environment_sha256":ENVIRONMENT,"budget_units":BUDGET,
         "validator_fingerprint":VALIDATOR,
         "editors":[{"editor_id":"base","receipts":base},
                    {"editor_id":"cand","parent_editor_id":"base","receipts":cand}]},

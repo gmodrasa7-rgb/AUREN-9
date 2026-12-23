@@ -11,7 +11,7 @@ def receipt(target, editor, patch, passed, family=None):
     family = family or ("family-" + target)
     return sign_receipt({"receipt_id":editor+"-"+target,"target_id":target,
         "task_family":family,"editor_id":editor,"patch_sha256":patch,
-        "validator_fingerprint":VALIDATOR,"passed":passed,
+        "validator_fingerprint":VALIDATOR,"benchmark_sha256":BENCH,"passed":passed,
         "safety_violation":False,"cost_units":1.0},KEY)
 
 def compare(base, cand, min_families=10):
@@ -65,6 +65,13 @@ class TestAttestedRSI(unittest.TestCase):
         r=receipt("t1","base",PATCH_A,False)
         with self.assertRaisesRegex(ValueError,"duplicate"):
             compare([r,r],[receipt("t1","cand",PATCH_B,True)])
+
+    def test_wrong_benchmark_rejected(self):
+        r=receipt("t1","base",PATCH_A,False)
+        r["payload"]["benchmark_sha256"]=hashlib.sha256(b"other-benchmark").hexdigest()
+        r=sign_receipt(r["payload"],KEY)
+        with self.assertRaisesRegex(ValueError,"benchmark fingerprint"):
+            compare([r],[receipt("t1","cand",PATCH_B,True)],min_families=1)
 
     def test_wrong_validator_rejected(self):
         r=receipt("t1","base",PATCH_A,False)

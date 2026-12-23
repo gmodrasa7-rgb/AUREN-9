@@ -5,9 +5,9 @@ What observable outcome does this PR deliver?
 Which existing module, workflow, database, and task lifecycle owns this capability?
 
 ## Duplication audit
-Reviewed components: [list exact paths, symbols, APIs, state stores, and workflows inspected]
-Open PRs reviewed: [list relevant PR numbers and state; include closed/recent PRs when relevant]
-Disposition: [state whether each overlap integrates, supersedes, or has a distinct scope; explain why]
+Reviewed components: TBD
+Open PRs reviewed: TBD
+Disposition: TBD
 
 ## Acceptance criteria
 - [ ] Observable criterion 1

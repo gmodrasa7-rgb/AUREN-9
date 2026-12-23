@@ -11,7 +11,7 @@ class ResearchBridgeTests(unittest.TestCase):
   self.db=str(Path(self.tmp.name)/"sender.sqlite")
   initialize(self.db)
   self.task=create_task(argparse.Namespace(db=self.db,objective="research test",implementer_id="test",
-    idempotency_key="research-test-key",repo="",base_ref="main",base_sha="",acceptance_json="[]"))["task_id"]
+    idempotency_key="research-test-key",repo="",base_ref="main",base_sha="",acceptance_json='["bridge test"]'))["task_id"]
  def tearDown(self): self.tmp.cleanup()
  def test_task_links_one_session_one_query_and_one_outbox_event(self):
   first=link_task(self.db,self.task,"compare durable research agents")

@@ -75,6 +75,13 @@ def main():
     if not repo or not token or not pr_number:
         raise ValueError("GITHUB_REPOSITORY, GH_TOKEN, and PR_NUMBER are required")
     open_prs = github_pages(repo, "pulls?state=open", token)
+    current_pr = next((pr for pr in open_prs if int(pr["number"]) == int(pr_number)), None)
+    if current_pr is None:
+        raise ValueError("current PR was not present in the open-PR inventory")
+    base_ref = (current_pr.get("base") or {}).get("ref")
+    if not base_ref:
+        raise ValueError("current PR base ref is unavailable")
+    open_prs = [pr for pr in open_prs if (pr.get("base") or {}).get("ref") == base_ref]
     current_files = github_pages(repo, "pulls/" + pr_number + "/files", token)
     files_by_pr = {}
     for pr in open_prs:

@@ -23,6 +23,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - For RSI comparisons, aggregate correlated episodes by task family before inferential testing; do not count multiple episodes from one family as independent samples.
 - Public community discovery is metadata-only: do not persist user-authored issue bodies, comments, or story text as trusted research abstracts. Preserve canonical URLs and metadata; any later content extraction needs its own trust, licensing, and sanitization gate.
 - IVS-0R must verify append-only and state-transition triggers by inspecting definitions and behavior on an in-memory database snapshot; never mutate the source evidence database during an audit.
+- Every evidence receipt must be referenced by exactly the appropriate task transition or RECEIPT_RECORDED ledger event; orphan rows and mismatched event-to-receipt digests are integrity failures.
 - A shared CI/test configuration file can overlap without duplicating the underlying feature; classify that as distinct-scope only after inspecting the actual changed source paths and behavior, not from the PR title alone.
 - When a distinct feature extends a canonical shared module or schema, stack/rebase it on the current canonical integration branch; never merge a stale sibling branch that would overwrite newer task gates, audit checks, or schema migrations.
 - Purpose-drift/PAG-0 controls belong inside the canonical task transition gate and must bind to the exact task, scope, and stage evidence; do not create a second purpose or task lifecycle.

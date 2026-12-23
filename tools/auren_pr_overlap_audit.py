@@ -11,7 +11,7 @@ import urllib.request
 def audit_overlap(current_pr, body, current_paths, open_prs, files_by_pr):
     if not isinstance(body, str) or not re.search(r"^##\s+Duplication audit\s*$", body, re.I | re.M):
         raise ValueError("PR body must include a Duplication audit section")
-    for field in ("Reviewed components:", "Open PRs reviewed:"):
+    for field in ("Reviewed components:", "Open PRs reviewed:", "Disposition:"):
         match = re.search(r"^" + re.escape(field) + r"\s*(.+)$", body, re.I | re.M)
         if not match or match.group(1).strip().lower() in {"", "tbd", "todo", "none", "n/a"}:
             raise ValueError("Duplication audit must populate " + field)

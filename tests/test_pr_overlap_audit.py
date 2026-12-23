@@ -4,6 +4,7 @@ from tools.auren_pr_overlap_audit import audit_overlap
 BODY = """## Duplication audit
 Reviewed components: tools/auren_tasks.py, tools/auren_event_loop.py, IVS-0R ledger
 Open PRs reviewed: #135, #139; both superseded by this integration
+Disposition: supersedes #135 and #139
 """
 
 

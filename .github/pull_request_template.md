@@ -16,7 +16,9 @@ Disposition: TBD
 - [ ] Observable criterion 1
 - [ ] Observable criterion 2
 
-## Verification
+## Action pin review: TBD (verify every workflow action full SHA and upstream version)
+
+Verification
 - Tests and exact command:
 - CI run / commit SHA:
 - Independent read-back:

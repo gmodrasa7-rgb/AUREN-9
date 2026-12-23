@@ -22,6 +22,37 @@ class CommunityDiscoveryTests(unittest.TestCase):
         self.assertEqual(rows[0]["provider_id"], "123")
         self.assertEqual(rows[0]["title"], "Agent memory")
 
+    def test_provider_parsers_do_not_ingest_user_authored_bodies(self):
+        with patch.object(discovery, "get_json", return_value={
+            "items": [{"number": 7, "title": "Issue title", "html_url": "https://github.com/example/repo/issues/7",
+                       "updated_at": "2026-01-01T00:00:00Z", "user": {"login": "author"},
+                       "body": "UNTRUSTED ISSUE BODY", "repository_url": "https://api.github.com/repos/example/repo",
+                       "labels": [], "comments": 0}]
+        }):
+            issue = discovery.github_issues("agent memory", 5, 5)[0]
+        self.assertEqual(issue["abstract"], "")
+        self.assertNotIn("UNTRUSTED ISSUE BODY", json.dumps(issue))
+
+        with patch.object(discovery, "get_json", return_value={
+            "hits": [{"objectID": "123", "title": "Story title", "url": "https://example.org/story",
+                      "created_at": "2026-01-01T00:00:00Z", "author": "author",
+                      "story_text": "UNTRUSTED STORY BODY", "comment_text": "UNTRUSTED COMMENT BODY"}]
+        }):
+            story = discovery.hackernews("agent memory", 5, 5)[0]
+        self.assertEqual(story["abstract"], "")
+        self.assertNotIn("UNTRUSTED STORY BODY", json.dumps(story))
+        self.assertNotIn("UNTRUSTED COMMENT BODY", json.dumps(story))
+
+        with patch.object(discovery, "get_json", return_value={
+            "items": [{"question_id": 9, "title": "Question title", "link": "https://stackoverflow.com/q/9",
+                       "creation_date": 1767225600, "owner": {"display_name": "author"},
+                       "body": "UNTRUSTED QUESTION BODY", "tags": [], "score": 1,
+                       "answer_count": 0, "is_answered": False}]
+        }):
+            question = discovery.stackoverflow("agent memory", 5, 5)[0]
+        self.assertEqual(question["abstract"], "")
+        self.assertNotIn("UNTRUSTED QUESTION BODY", json.dumps(question))
+
     def test_arxiv_provider_parses_atom_metadata(self):
         xml = """<?xml version="1.0" encoding="UTF-8"?>
         <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">

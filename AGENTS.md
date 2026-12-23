@@ -27,6 +27,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - A shared CI/test configuration file can overlap without duplicating the underlying feature; classify that as distinct-scope only after inspecting the actual changed source paths and behavior, not from the PR title alone.
 - When a distinct feature extends a canonical shared module or schema, stack/rebase it on the current canonical integration branch; never merge a stale sibling branch that would overwrite newer task gates, audit checks, or schema migrations.
 - Sync/outbox extensions must publish canonical task and discovery events atomically with the existing SQLite transaction; they must not introduce a second task queue or bypass evidence-gated state transitions.
+- Authorization/identity checks must execute before every protected write and bind actor, action, resource, parameters, and time; a sync-outbox addition must not bypass those checks or reintroduce untrusted provider bodies.
 - Purpose-drift/PAG-0 controls belong inside the canonical task transition gate and must bind to the exact task, scope, and stage evidence; do not create a second purpose or task lifecycle.
 - Keep separate safety assessment/action-guard subsystems separate from the research task loop unless a documented interface requires integration; shared test configuration alone is not a reason to merge feature scope.
 - Keep execution-contract compliance auditing and duplicate-development overlap auditing as separate CI checks with separate acceptance criteria; do not replace one with the other.

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Bounded metadata-only discovery from OpenAlex and Crossref into AUREN's review queue."""
 import argparse, hashlib, json, os, sqlite3, time, urllib.parse, urllib.request, uuid
+from email.utils import parsedate_to_datetime
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -11,9 +13,42 @@ def connect(path):
 def ensure_db(path):
     Path(path).parent.mkdir(parents=True,exist_ok=True)
     with connect(path) as con: con.executescript(SCHEMA.read_text(encoding='utf-8'))
-def get_json(url,timeout):
-    req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
-    with urllib.request.urlopen(req,timeout=timeout) as res: return json.loads(res.read().decode('utf-8'))
+def _retry_after_seconds(value, attempt):
+    """Return a bounded Retry-After delay, or exponential fallback."""
+    fallback=min(2 ** attempt, 8)
+    if not value:
+        return fallback
+    try:
+        delay=float(value)
+    except (TypeError, ValueError):
+        try:
+            retry_at=parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at=retry_at.replace(tzinfo=timezone.utc)
+            delay=(retry_at-datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            return fallback
+    return max(0.0, min(delay, 10.0))
+
+
+def get_json(url,timeout,retries=2):
+    """Fetch JSON with bounded retries for transient HTTP/network failures."""
+    retryable_statuses={429,500,502,503,504}
+    for attempt in range(retries+1):
+        req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
+        try:
+            with urllib.request.urlopen(req,timeout=timeout) as res:
+                return json.loads(res.read().decode('utf-8'))
+        except HTTPError as exc:
+            if exc.code not in retryable_statuses or attempt>=retries:
+                raise
+            delay=_retry_after_seconds(exc.headers.get('Retry-After') if exc.headers else None,attempt)
+        except (URLError,TimeoutError) as exc:
+            if attempt>=retries:
+                raise
+            delay=_retry_after_seconds(None,attempt)
+        time.sleep(delay)
+    raise RuntimeError('unreachable retry state')
 def abstract_from_inverted(inv):
     if not isinstance(inv,dict): return ''
     words={}

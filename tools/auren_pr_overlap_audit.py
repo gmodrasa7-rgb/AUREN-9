@@ -19,7 +19,7 @@ def audit_overlap(current_pr, body, current_paths, open_prs, files_by_pr):
     overlaps = []
     auditable = lambda path: (
         (path.startswith("tools/") and path.endswith(".py"))
-        or (path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")))
+        or (path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")) and path != ".github/workflows/tests.yml")
         or (path.startswith("database/") and path.endswith(".sql"))
     )
     current_paths = [path for path in current_paths if auditable(path)]

@@ -246,7 +246,7 @@ def show_task(a):
 def next_task(a):
     """Return the next evidence-gated action for pending work."""
     next_steps = {
-        "PROPOSED": ("INVESTIGATED", "inspect prior work and primary sources", "INVESTIGATION"),
+        "PROPOSED": ("INVESTIGATED", "recover prior work; verify context freshness, scope, and primary sources", "INVESTIGATION"),
         "INVESTIGATED": ("DESIGNED", "freeze acceptance criteria, competing hypothesis, and falsification test", "DESIGN"),
         "DESIGNED": ("IMPLEMENTED", "make the smallest authorized change", "IMPLEMENTATION"),
         "IMPLEMENTED": ("TESTED", "run focused and regression tests; retain immutable output", "TEST"),

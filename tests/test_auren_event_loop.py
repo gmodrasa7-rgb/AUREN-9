@@ -12,7 +12,7 @@ class FakeResult:
 class TestAurenEventLoop(unittest.TestCase):
     def test_issue_event_queued_and_deduplicated(self):
         state={"schema":"auren-event-ledger-v1","events":[]}
-        payload={"action":"opened","issue":{"id":1,"updated_at":"2026-12-22T00:00:00Z",
+        payload={"action":"opened","issue":{"id":1,"updated_at":"2026-12-22T00:00:00Z","author_association":"OWNER",
             "title":"Improve durable agent recovery","body":"Compare event sourcing and checkpointing."}}
         first=ingest(state,"issues",payload)
         second=ingest(state,"issues",payload)
@@ -23,7 +23,7 @@ class TestAurenEventLoop(unittest.TestCase):
     def test_pull_request_target_event_queued_and_deduplicated(self):
         state={"schema":"auren-event-ledger-v1","events":[]}
         payload={"action":"opened","pull_request":{"id":77,"updated_at":"2026-12-22T01:00:00Z",
-            "head":{"sha":"a"*40},"title":"Improve research recovery","body":"Compare checkpoint replay."}}
+            "head":{"sha":"a"*40},"author_association":"OWNER","title":"Improve research recovery","body":"Compare checkpoint replay."}}
         first=ingest(state,"pull_request_target",payload)
         second=ingest(state,"pull_request_target",payload)
         self.assertEqual(first["status"],"QUEUED")
@@ -32,10 +32,35 @@ class TestAurenEventLoop(unittest.TestCase):
 
     def test_unrelated_comment_is_ignored_and_explicit_command_is_queued(self):
         state={"schema":"auren-event-ledger-v1","events":[]}
-        payload={"action":"created","comment":{"id":1,"body":"thanks"}}
+        payload={"action":"created","comment":{"id":1,"body":"thanks","author_association":"OWNER"}}
         self.assertEqual(ingest(state,"issue_comment",payload)["status"],"IGNORED")
-        payload={"action":"created","comment":{"id":2,"body":"!auren research task recovery after process crash"}}
+        payload={"action":"created","comment":{"id":2,"body":"!auren research task recovery after process crash","author_association":"OWNER"}}
         self.assertEqual(ingest(state,"issue_comment",payload)["status"],"QUEUED")
+
+    def test_untrusted_issue_author_cannot_enqueue_research(self):
+        state={"schema":"auren-event-ledger-v1","events":[]}
+        payload={"action":"opened","issue":{"id":9,"updated_at":"2026-12-22T00:00:00Z",
+            "author_association":"NONE","title":"Trigger research","body":"untrusted request"}}
+        result=ingest(state,"issues",payload)
+        self.assertEqual(result["status"],"IGNORED")
+        self.assertEqual(state["events"],[])
+
+    def test_untrusted_pull_request_target_cannot_enqueue_research(self):
+        state={"schema":"auren-event-ledger-v1","events":[]}
+        payload={"action":"opened","pull_request":{"id":10,"updated_at":"2026-12-22T00:00:00Z",
+            "head":{"sha":"b"*40},"author_association":"FIRST_TIME_CONTRIBUTOR",
+            "title":"Trigger research","body":"untrusted request"}}
+        result=ingest(state,"pull_request_target",payload)
+        self.assertEqual(result["status"],"IGNORED")
+        self.assertEqual(state["events"],[])
+
+    def test_untrusted_comment_command_cannot_enqueue_research(self):
+        state={"schema":"auren-event-ledger-v1","events":[]}
+        payload={"action":"created","comment":{"id":11,"body":"!auren research run expensive scan",
+            "author_association":"CONTRIBUTOR"}}
+        result=ingest(state,"issue_comment",payload)
+        self.assertEqual(result["status"],"IGNORED")
+        self.assertEqual(state["events"],[])
 
     def test_untrusted_markup_and_urls_are_removed(self):
         query=derive_query("issues",{"action":"opened","issue":{"title":"Research <script>bad</script>",

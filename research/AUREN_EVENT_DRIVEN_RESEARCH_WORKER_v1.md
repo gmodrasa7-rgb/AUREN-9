@@ -9,6 +9,9 @@
 - Bounded worker execution (at most three due tasks per wake-up), three attempts, exponential retry delay, terminal failure records, and artifact receipts.
 - Event text is treated as untrusted input. URLs, markup, control characters, and command punctuation are stripped; event content is used only as a public metadata search query. No event-supplied code or shell command is executed.
 - Research actions currently call the existing bounded community-discovery CLI across arXiv, GitHub issues, GitHub repositories, Hacker News, and Stack Overflow.
+- Each event is also mapped idempotently into the existing SQLite `execution_tasks` ledger via `auren_tasks.py`. The JSON event ledger is limited to trigger deduplication/retry state; the SQLite execution ledger is the canonical research-task lifecycle and evidence record.
+- The workflow exports `auren_tasks.py next` as an execution-queue artifact. A completed metadata-discovery run does **not** advance a task to INVESTIGATED: prior-work recovery, context provenance, primary-source review, competing hypotheses, falsification, implementation, testing, and IVS-0R verification remain separate evidence-gated stages.
+- Scheduled wake-ups share one daily idempotency key for the same query, preventing six-hour sweeps from creating duplicate canonical tasks.
 
 ## Wake-up and persistence model
 

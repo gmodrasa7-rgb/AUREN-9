@@ -78,6 +78,29 @@ def ensure_schema(con: sqlite3.Connection) -> None:
     """)
     con.commit()
 
+def ensure_receiver_schema(con: sqlite3.Connection) -> None:
+    """Create only receiver-owned tables; do not import sender task/session foreign keys."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS sync_inbox (
+      consumer_id TEXT NOT NULL, event_id TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+      event_json TEXT NOT NULL, received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      PRIMARY KEY(consumer_id,event_id)
+    );
+    CREATE TABLE IF NOT EXISTS sync_receipts (
+      consumer_id TEXT NOT NULL, event_id TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+      outcome TEXT NOT NULL CHECK(outcome='COMMITTED'),
+      committed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      PRIMARY KEY(consumer_id,event_id)
+    );
+    CREATE TABLE IF NOT EXISTS sync_quarantine (
+      quarantine_id INTEGER PRIMARY KEY, consumer_id TEXT NOT NULL, event_id TEXT NOT NULL,
+      payload_sha256 TEXT NOT NULL, event_json TEXT NOT NULL, reason TEXT NOT NULL,
+      quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      UNIQUE(consumer_id,event_id,payload_sha256)
+    );
+    """)
+    con.commit()
+
 def link_task(db: str, task_id: str, question: str) -> dict:
     if not isinstance(task_id,str) or not task_id or not isinstance(question,str) or not question.strip():
         raise ValueError("task_id and non-empty question are required")

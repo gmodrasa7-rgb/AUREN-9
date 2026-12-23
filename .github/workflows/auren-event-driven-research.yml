@@ -83,6 +83,12 @@ jobs:
           mkdir -p artifacts
           python tools/auren_tasks.py next \
             --db .auren-state/.auren-state/auren.sqlite > artifacts/execution-queue.json
+      - name: Export canonical execution task queue
+        if: steps.worker.outputs.available == 'true'
+        run: |
+          mkdir -p artifacts
+          python tools/auren_tasks.py next \
+            --db .auren-state/.auren-state/auren.sqlite > artifacts/execution-queue.json
       - name: Verify persistent research database integrity
         if: steps.worker.outputs.available == 'true'
         run: |

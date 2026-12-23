@@ -6,12 +6,22 @@ This file is the repository-level execution contract. Apply it to every task and
 
 1. Recover the canonical prior state, related conversations/records available to the operator, open issues/PRs, prior failures, and incomplete work.
 2. Inspect the live repository and target system before proposing changes. Treat the live target as authoritative over remembered summaries.
-3. Search primary literature, official documentation, source repositories, and relevant engineering practice. Record exact URLs, versions, dates, and search failures for material technical decisions.
-4. State the acceptance criteria internally as observable outcomes. Separate observed facts, source claims, calculations, inferences, hypotheses, and unknowns.
-5. Implement the smallest end-to-end change that meets the request. Prefer a working test or a real read/write operation over another planning document.
-6. Run focused tests and regression tests. Preserve failed attempts and their causes.
-7. Independently read back the changed object from the target system and verify its identifier, revision, and content. A successful write response alone is not completion.
-8. Report only changed files/objects, exact revision identifiers, tests and outcomes, external read-back evidence, and unresolved blockers.
+3. **Run a duplication preflight before designing or adding files:** search existing symbols, interfaces, data stores, workflows, all relevant open and recently closed PRs, issues, branches, and prior failed attempts. Compare changed paths and implementations, not just titles. Identify the canonical owner of each required capability.
+4. Search primary literature, official documentation, source repositories, and relevant engineering practice. Record exact URLs, versions, dates, and search failures for material technical decisions.
+5. State the acceptance criteria internally as observable outcomes. Separate observed facts, source claims, calculations, inferences, hypotheses, and unknowns.
+6. Implement the smallest end-to-end change that meets the request. Prefer a working test or a real read/write operation over another planning document.
+7. Run focused tests and regression tests. Preserve failed attempts and their causes.
+8. Independently read back the changed object from the target system and verify its identifier, revision, and content. A successful write response alone is not completion.
+9. Report only changed files/objects, exact revision identifiers, tests and outcomes, external read-back evidence, and unresolved blockers.
+
+
+## Duplicate-development control
+
+- Before creating a new module, determine whether the capability already exists in AUREN-9, AUREN-All, or a related canonical project. Prefer extending the existing owner and data model over creating a parallel subsystem.
+- For every PR, complete the `Duplication audit` section in `.github/pull_request_template.md`: list the existing components inspected and relevant open/closed PRs. Explain each executable-file overlap as integration, supersession, or a genuinely distinct scope.
+- CI checks changed Python modules, SQL schemas, and workflow files against other open PRs. An overlap without an explicit disposition blocks the PR.
+- When an integration PR subsumes earlier PRs, preserve their evidence and history, verify all unique code/tests are present, then close the superseded PRs only after exact-head CI passes. Never silently discard stronger validation, security controls, or tests while reconciling versions.
+- A feature is not integrated merely because files share names or appear in one PR. Verify the actual call path, canonical state store, idempotency behavior, restart recovery, and end-to-end tests.
 
 ## Communication constraints
 

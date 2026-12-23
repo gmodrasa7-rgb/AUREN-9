@@ -154,6 +154,28 @@ class TestAurenEventLoop(unittest.TestCase):
             self.assertEqual(result[0]["status"],"RETRY")
             self.assertIn("artifact missing",state["events"][0]["last_error"])
 
+    def test_scheduled_wakeups_share_one_daily_canonical_task(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            query="autonomous agent durable execution event driven research self improvement evaluation"
+            state={"schema":"auren-event-ledger-v1","events":[
+                {"event_id":"schedule-a","event_name":"schedule","query":query,"status":"PENDING","attempts":0,
+                 "created_at":"2026-12-23T01:00:00Z","next_attempt_at":"2000-01-01T00:00:00Z","result":None,"last_error":None},
+                {"event_id":"schedule-b","event_name":"schedule","query":query,"status":"PENDING","attempts":0,
+                 "created_at":"2026-12-23T07:00:00Z","next_attempt_at":"2000-01-01T00:00:00Z","result":None,"last_error":None},
+            ]}
+            def fake(command,**kwargs):
+                output=Path(command[command.index("--output")+1])
+                output.write_text(json.dumps({"runs":[
+                    {"provider":name,"status":"SUCCEEDED","fetched":1,"new_candidates":1,"error":""}
+                    for name in ("github_issues","github_repositories","hackernews","stackoverflow")
+                ]}),encoding="utf-8")
+                return FakeResult()
+            db=str(Path(tmp)/"db.sqlite")
+            run_due(state,db,str(Path(tmp)/"out"),limit=2,runner=fake)
+            self.assertEqual(state["events"][0]["execution_task_id"],state["events"][1]["execution_task_id"])
+            with sqlite3.connect(db) as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM execution_tasks").fetchone()[0],1)
+
     def test_event_capacity_blocks_without_deleting_history(self):
         state={"schema":"auren-event-ledger-v1","events":[
             {"event_id":str(i),"status":"SUCCEEDED"} for i in range(2000)

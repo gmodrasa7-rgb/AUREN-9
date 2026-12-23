@@ -38,6 +38,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - Purpose-drift/PAG-0 controls belong inside the canonical task transition gate and must bind to the exact task, scope, and stage evidence; do not create a second purpose or task lifecycle.
 - Keep separate safety assessment/action-guard subsystems separate from the research task loop unless a documented interface requires integration; shared test configuration alone is not a reason to merge feature scope.
 - Keep execution-contract compliance auditing and duplicate-development overlap auditing as separate CI checks with separate acceptance criteria; do not replace one with the other.
+- Repository-wide structural self-audits and PR-overlap audits are separate tools: one audits repository invariants, the other audits concurrent change collisions.
 - Formal TLA+/model-checking artifacts are a separate evidence layer; never treat a passing Python workflow or a model-checker result as a substitute for the other.
 - Pin every GitHub Action to a verified full commit SHA and retain the version comment; the action-pin verifier is a required CI control.
 - For every PR, complete the `Duplication audit` section in `.github/pull_request_template.md`: list the existing components inspected and relevant open/closed PRs. Explain each executable-file overlap as integration, supersession, or a genuinely distinct scope.

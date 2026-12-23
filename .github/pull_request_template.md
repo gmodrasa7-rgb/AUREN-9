@@ -5,6 +5,7 @@ What observable outcome does this PR deliver?
 Which existing module, workflow, database, and task lifecycle owns this capability?
 Distinct subsystem boundary: [state whether this extends an existing owner or requires a separate subsystem, and why]
 Related evaluation/benchmark suites reviewed: TBD
+Evidence format boundary: TBD (identify the canonical owner and any intentionally separate evidence formats)
 
 ## Duplication audit
 Reviewed components: TBD

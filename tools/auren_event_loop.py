@@ -191,6 +191,32 @@ def verify_discovery_output(path):
     }
 
 
+def ensure_execution_task(db, event):
+    """Create/recover the canonical SQLite task for an event using AUREN's existing task engine."""
+    try:
+        from tools.auren_tasks import initialize, create_task
+    except ModuleNotFoundError:
+        from auren_tasks import initialize, create_task
+    initialize(db)
+    acceptance = [
+        "Review canonical AUREN work, prior failures, and unfinished tasks",
+        "Collect primary and independent sources; preserve contradictory evidence",
+        "Record competing hypotheses and a falsification test",
+        "Complete IVS-0R verification and remote persistence read-back",
+    ]
+    args = argparse.Namespace(
+        db=db,
+        objective="Research request: " + event["query"],
+        implementer_id="auren-event-worker",
+        idempotency_key="github-event:" + event["event_id"],
+        repo=os.environ.get("GITHUB_REPOSITORY", ""),
+        base_ref=os.environ.get("DEFAULT_BRANCH", "main"),
+        base_sha=os.environ.get("GITHUB_SHA", ""),
+        acceptance_json=json.dumps(acceptance, ensure_ascii=False),
+    )
+    return create_task(args)
+
+
 def run_due(state, db, output_dir, limit=3, runner=subprocess.run):
     now = utcnow()
     completed = []
@@ -209,6 +235,9 @@ def run_due(state, db, output_dir, limit=3, runner=subprocess.run):
                    "--db", db, "--query", event["query"], "--provider", "all",
                    "--limit", "5", "--timeout", "15", "--output", artifact]
         try:
+            task = ensure_execution_task(db, event)
+            event["execution_task_id"] = task["task_id"]
+            event["execution_task_status"] = task["status"]
             result = runner(command, check=False, capture_output=True, text=True, timeout=100)
             if result.returncode != 0:
                 raise RuntimeError((result.stderr or result.stdout or "discovery failed")[-1200:])

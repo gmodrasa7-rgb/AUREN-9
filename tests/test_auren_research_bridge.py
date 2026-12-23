@@ -21,6 +21,8 @@ class ResearchBridgeTests(unittest.TestCase):
   first=link_task(self.db,self.task,"compare durable research agents")
   second=link_task(self.db,self.task,"compare durable research agents")
   self.assertEqual(first,second)
+  with sqlite3.connect(self.db) as con:
+   self.assertEqual(con.execute("SELECT version FROM schema_migrations WHERE version=6").fetchone()[0],6)
   self.assertEqual(audit(self.db),{"execution_tasks":1,"research_sessions":1,"unlinked_tasks":0,
     "research_queries":1,"outbox_events":1,"pending_outbox_events":1,"status":"PASS"})
  def test_sender_receiver_receipt_ack_roundtrip_separate_databases(self):

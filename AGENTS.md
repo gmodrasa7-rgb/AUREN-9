@@ -33,6 +33,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - Keep separate safety assessment/action-guard subsystems separate from the research task loop unless a documented interface requires integration; shared test configuration alone is not a reason to merge feature scope.
 - Keep execution-contract compliance auditing and duplicate-development overlap auditing as separate CI checks with separate acceptance criteria; do not replace one with the other.
 - Formal TLA+/model-checking artifacts are a separate evidence layer; never treat a passing Python workflow or a model-checker result as a substitute for the other.
+- Pin every GitHub Action to a verified full commit SHA and retain the version comment; the action-pin verifier is a required CI control.
 - For every PR, complete the `Duplication audit` section in `.github/pull_request_template.md`: list the existing components inspected and relevant open/closed PRs. Explain each executable-file overlap as integration, supersession, or a genuinely distinct scope.
 - CI checks changed Python modules, SQL schemas, and workflow files against other open PRs. An overlap without an explicit disposition blocks the PR.
 - When an integration PR subsumes earlier PRs, preserve their evidence and history, verify all unique code/tests are present, then close the superseded PRs only after exact-head CI passes. Never silently discard stronger validation, security controls, or tests while reconciling versions.

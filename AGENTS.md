@@ -22,6 +22,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - Do not treat caller-supplied booleans as independent validation. RSI editor evidence must use signed receipts bound to the evaluation, execution, target input, benchmark, model, tool policy, environment, and budget, with replay protection.
 - For RSI comparisons, aggregate correlated episodes by task family before inferential testing; do not count multiple episodes from one family as independent samples.
 - Public community discovery is metadata-only: do not persist user-authored issue bodies, comments, or story text as trusted research abstracts. Preserve canonical URLs and metadata; any later content extraction needs its own trust, licensing, and sanitization gate.
+- Discovery completeness must be explicit: provider-declared incomplete/truncated results are PARTIAL, never SUCCEEDED. Preserve warnings, pagination state, and failed searches in the evidence record.
 - IVS-0R must verify append-only and state-transition triggers by inspecting definitions and behavior on an in-memory database snapshot; never mutate the source evidence database during an audit.
 - Every evidence receipt must be referenced by exactly the appropriate task transition or RECEIPT_RECORDED ledger event; orphan rows and mismatched event-to-receipt digests are integrity failures.
 - A shared CI/test configuration file can overlap without duplicating the underlying feature; classify that as distinct-scope only after inspecting the actual changed source paths and behavior, not from the PR title alone.

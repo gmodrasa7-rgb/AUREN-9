@@ -13,6 +13,10 @@ class ResearchBridgeTests(unittest.TestCase):
   self.task=create_task(argparse.Namespace(db=self.db,objective="research test",implementer_id="test",
     idempotency_key="research-test-key",repo="",base_ref="main",base_sha="",acceptance_json='["bridge test"]'))["task_id"]
  def tearDown(self): self.tmp.cleanup()
+ def test_audit_detects_unlinked_canonical_task(self):
+  result=audit(self.db)
+  self.assertEqual(result["unlinked_tasks"],1)
+  self.assertEqual(result["status"],"INCOMPLETE")
  def test_task_links_one_session_one_query_and_one_outbox_event(self):
   first=link_task(self.db,self.task,"compare durable research agents")
   second=link_task(self.db,self.task,"compare durable research agents")

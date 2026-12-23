@@ -44,6 +44,12 @@ class ResearchBridgeTests(unittest.TestCase):
    acknowledge(sender,receipt=durable)
    self.assertEqual(verify_sync_state(sender),[])
    self.assertEqual(sender.execute("SELECT status FROM sync_outbox").fetchone()[0],"ACKNOWLEDGED")
+   with self.assertRaises(sqlite3.IntegrityError):
+    sender.execute("DELETE FROM sync_outbox WHERE event_id=?", (linked["outbox_event_id"],))
+   with self.assertRaises(sqlite3.IntegrityError):
+    sender.execute("UPDATE sync_outbox SET event_json='{}' WHERE event_id=?", (linked["outbox_event_id"],))
+   with self.assertRaises(sqlite3.IntegrityError):
+    recv.execute("DELETE FROM sync_receipts WHERE event_id=?", (linked["outbox_event_id"],))
  def test_reused_task_cannot_be_rebound_to_different_question(self):
   link_task(self.db,self.task,"first question")
   with self.assertRaises(ValueError): link_task(self.db,self.task,"different question")

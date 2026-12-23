@@ -30,6 +30,8 @@ from tools.auren_rsi_cycle import propose_generation
 API = "https://api.github.com"
 MAX_RUNS = 30
 MAX_LOG_BYTES = 20 * 1024 * 1024
+MAX_LOG_ENTRIES = 200
+REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 PATTERNS = (
     ("safety_violation", re.compile(r"safety[_ ]violation|security violation|policy violation", re.I)),
@@ -164,18 +166,26 @@ def request_json(url: str, token: str) -> Any:
 
 
 def decode_job_log(payload: bytes) -> str:
+    if len(payload) > MAX_LOG_BYTES:
+        raise ValueError("compressed job log exceeds configured size limit")
     if zipfile.is_zipfile(io.BytesIO(payload)):
         chunks = []
+        total_uncompressed = 0
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            for name in archive.namelist():
-                if name.endswith("/") or archive.getinfo(name).file_size > MAX_LOG_BYTES:
-                    continue
-                chunks.append(archive.read(name).decode("utf-8", errors="replace"))
-        return "\n".join(chunks)
+            entries = [info for info in archive.infolist() if not info.is_dir()]
+            if len(entries) > MAX_LOG_ENTRIES:
+                raise ValueError("job log archive exceeds configured entry-count limit")
+            for info in entries:
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_LOG_BYTES:
+                    raise ValueError("job log archive exceeds cumulative uncompressed size limit")
+                chunks.append(archive.read(info).decode("utf-8", errors="replace"))
+        return "\\n".join(chunks)
     return payload.decode("utf-8", errors="replace")
 
-
 def collect(repo: str, token: str, lookback_days: int) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    if not REPO_NAME.fullmatch(repo):
+        raise ValueError("repo must be an owner/name pair")
     runs_data = request_json(f"{API}/repos/{repo}/actions/runs?per_page=100&status=completed", token)
     cutoff = datetime.now(timezone.utc) - timedelta(days=lookback_days)
     runs = [

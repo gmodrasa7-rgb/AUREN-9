@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,6 +97,14 @@ class TestAurenEventLoop(unittest.TestCase):
             self.assertEqual(result[0]["status"],"SUCCEEDED")
             self.assertEqual(len(calls),1)
             self.assertIn("auren_community_discovery.py",calls[0][1])
+            event=state["events"][0]
+            self.assertTrue(event.get("execution_task_id","").startswith("tsk_"))
+            with sqlite3.connect(Path(tmp)/"db.sqlite") as con:
+                row=con.execute("SELECT state,objective FROM execution_tasks WHERE task_id=?",
+                                (event["execution_task_id"],)).fetchone()
+                self.assertIsNotNone(row)
+                self.assertEqual(row[0],"PROPOSED")
+                self.assertIn(event["query"],row[1])
 
     def test_failed_work_retries_with_backoff_then_dead_letters(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,10 +117,16 @@ class TestAurenEventLoop(unittest.TestCase):
             self.assertEqual(result[0]["status"],"RETRY")
             self.assertEqual(event["attempts"],1)
             self.assertIsNotNone(event["next_attempt_at"])
+            first_task_id=event.get("execution_task_id")
+            self.assertTrue(first_task_id.startswith("tsk_"))
             event["next_attempt_at"]="2000-01-01T00:00:00Z"
             event["attempts"]=2
             run_due(state,str(Path(tmp)/"db.sqlite"),str(Path(tmp)/"out"),runner=fail)
             self.assertEqual(event["status"],"FAILED")
+            self.assertEqual(event["execution_task_id"],first_task_id)
+            with sqlite3.connect(Path(tmp)/"db.sqlite") as con:
+                count=con.execute("SELECT COUNT(*) FROM execution_tasks").fetchone()[0]
+                self.assertEqual(count,1)
 
     def test_partial_provider_results_are_retried_not_marked_success(self):
         with tempfile.TemporaryDirectory() as tmp:

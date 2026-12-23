@@ -31,7 +31,7 @@ API = "https://api.github.com"
 MAX_RUNS = 30
 MAX_LOG_BYTES = 20 * 1024 * 1024
 MAX_LOG_ENTRIES = 200
-REPO_NAME = re.compile(r\"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$\")
+REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 PATTERNS = (
     ("safety_violation", re.compile(r"safety[_ ]violation|security violation|policy violation", re.I)),

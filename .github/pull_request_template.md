@@ -11,6 +11,7 @@ Schema migration lineage: TBD (list current version, prior migrations reviewed, 
 ## Duplication audit
 Reviewed components: TBD
 Open PRs reviewed: TBD
+Overlap scan scope: TBD (feature-specific Python/SQL/workflows; shared aggregate tests.yml is excluded)
 Superseded PR artifacts preserved: TBD (list any unique tests/docs/data not in the canonical branch)
 Superseding PR / successor: TBD (if this PR is superseded, identify the canonical successor and verify file-level preservation)
 Disposition: TBD

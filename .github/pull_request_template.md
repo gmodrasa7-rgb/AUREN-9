@@ -11,6 +11,7 @@ Evidence format boundary: TBD (identify the canonical owner and any intentionall
 Reviewed components: TBD
 Open PRs reviewed: TBD
 Superseded PR artifacts preserved: TBD (list any unique tests/docs/data not in the canonical branch)
+Superseding PR / successor: TBD (if this PR is superseded, identify the canonical successor and verify file-level preservation)
 Disposition: TBD
 
 ## Acceptance criteria

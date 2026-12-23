@@ -75,6 +75,8 @@ def ensure_schema(con: sqlite3.Connection) -> None:
       quarantined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
       UNIQUE(consumer_id,event_id,payload_sha256)
     );
+    INSERT OR IGNORE INTO schema_migrations(version,description)
+      VALUES(6,'Add task-linked research sessions, discovery queries and transactional sync receipts');
     """)
     con.commit()
 

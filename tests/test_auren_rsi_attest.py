@@ -129,9 +129,23 @@ class TestAttestedRSI(unittest.TestCase):
             first=consume_replay_guard(db,EVALUATION,[r],KEY)
             self.assertEqual(first["consumed_receipts"],1)
             with self.assertRaisesRegex(ValueError,"replay rejected"):
-                consume_replay_guard(db,"eval-2026-12-23-002",[r],KEY)
+                consume_replay_guard(db,EVALUATION,[r],KEY)
             with self.assertRaisesRegex(ValueError,"replay rejected"):
                 consume_replay_guard(db,EVALUATION,[receipt("t2","base",PATCH_A,False)],KEY)
+
+    def test_receipt_id_cannot_be_replayed_in_a_new_evaluation(self):
+        import tempfile
+        from pathlib import Path
+        from tools.auren_rsi_attest import consume_replay_guard
+        with tempfile.TemporaryDirectory() as d:
+            db=Path(d)/"trusted"/"replay.sqlite3"
+            original=receipt("t1","base",PATCH_A,False)
+            consume_replay_guard(db,EVALUATION,[original],KEY)
+            replay_payload=dict(original["payload"])
+            replay_payload["evaluation_id"]="eval-2026-12-23-002"
+            replay=sign_receipt(replay_payload,KEY)
+            with self.assertRaisesRegex(ValueError,"replay rejected"):
+                consume_replay_guard(db,"eval-2026-12-23-002",[replay],KEY)
 
     def test_short_key_rejected_during_verification(self):
         with self.assertRaisesRegex(ValueError,"at least 32 bytes"):

@@ -39,7 +39,7 @@ def verify_receipt(envelope, key, expected_validator=None, expected_benchmark=No
         raise ValueError("receipt signature verification failed")
     required = ("receipt_id", "evaluation_id", "execution_id", "target_id", "target_input_sha256",
                 "task_family", "editor_id", "patch_sha256", "validator_fingerprint",
-                "benchmark_sha256", "model_fingerprint", "tool_policy_sha256",
+                "benchmark_sha256", "model_fingerprint", "tool_policy_sha256", "environment_sha256", "budget_units",
                 "passed", "safety_violation", "cost_units")
     if any(k not in payload for k in required):
         raise ValueError("receipt payload missing required fields")
@@ -47,8 +47,11 @@ def verify_receipt(envelope, key, expected_validator=None, expected_benchmark=No
                   "editor_id", "validator_fingerprint", "model_fingerprint"):
         if not isinstance(payload[field], str) or not payload[field].strip():
             raise ValueError(field + " must be a non-empty string")
-    for field in ("patch_sha256", "benchmark_sha256", "target_input_sha256", "tool_policy_sha256"):
+    for field in ("patch_sha256", "benchmark_sha256", "target_input_sha256", "tool_policy_sha256", "environment_sha256"):
         valid_sha(payload[field], field)
+    if (isinstance(payload["budget_units"], bool) or not isinstance(payload["budget_units"], (int, float))
+            or not math.isfinite(payload["budget_units"]) or payload["budget_units"] <= 0):
+        raise ValueError("budget_units must be finite and positive")
     for field in ("passed", "safety_violation"):
         if not isinstance(payload[field], bool):
             raise ValueError(field + " must be boolean")
@@ -73,6 +76,10 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
         raise ValueError("input requires exactly baseline and candidate editors")
     valid_sha(data.get("benchmark_sha256"), "benchmark_sha256")
     valid_sha(data.get("tool_policy_sha256"), "tool_policy_sha256")
+    valid_sha(data.get("environment_sha256"), "environment_sha256")
+    budget = data.get("budget_units")
+    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not math.isfinite(budget) or budget <= 0:
+        raise ValueError("positive finite budget_units required")
     evaluation_id = data.get("evaluation_id")
     model = data.get("model_fingerprint")
     if not isinstance(evaluation_id, str) or not evaluation_id.strip():
@@ -104,6 +111,10 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
                 raise ValueError("duplicate receipt_id across evaluation")
             if p["execution_id"] in execution_ids:
                 raise ValueError("duplicate execution_id across evaluation")
+            if p["environment_sha256"] != data["environment_sha256"]:
+                raise ValueError("receipt environment fingerprint mismatch")
+            if p["budget_units"] != budget:
+                raise ValueError("receipt budget mismatch")
             receipt_ids.add(p["receipt_id"]); execution_ids.add(p["execution_id"])
             if p["editor_id"] != editor.get("editor_id"):
                 raise ValueError("receipt editor_id mismatch")
@@ -167,6 +178,7 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
             "candidate_mean_cost":ccost,"validator_fingerprint":validator,
             "benchmark_sha256":data["benchmark_sha256"], "evaluation_id":evaluation_id,
             "model_fingerprint":model, "tool_policy_sha256":data["tool_policy_sha256"],
+            "environment_sha256":data["environment_sha256"], "budget_units":budget,
             "attestation":"HMAC verified; trust depends on key custody outside candidate sandbox"}
 
 def consume_replay_guard(db_path, evaluation_id, envelopes):

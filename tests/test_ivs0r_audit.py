@@ -1,4 +1,4 @@
-import json, sqlite3, subprocess, sys, tempfile, unittest
+import hashlib, json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
@@ -15,7 +15,9 @@ class IVS0RAuditTests(unittest.TestCase):
  def advance(self,state,evidence):
   subprocess.run([sys.executable,str(CLI),'transition','--db',self.db,'--task',self.task,'--to-state',state,'--evidence-json',json.dumps(evidence)],check=True,capture_output=True,text=True)
  def complete(self):
-  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True})
+  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'FOUND','search_completed':True,'searched_sources':['AUREN-9 README','open PRs'],
+    'source_refs':['README.md','PR#140'],'record_state':'CURRENT','retrieval_method':'repository and PR search','scope_match':True}})
   self.advance('DESIGNED',{'acceptance_criteria':['criterion A'],'falsification_test':'force regression failure','competing_hypothesis':'existing code already guarantees it'})
   self.advance('IMPLEMENTED',{'changed_paths':['tools/change.py'],'change_summary':'add verified behavior'})
   self.advance('TESTED',{'command':'python -m unittest','exit_code':0,'environment':'Python 3.11','output_sha256':'a'*64,'output_reference':'https://github.com/example/repo/actions/runs/1'})
@@ -34,6 +36,30 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['structural_status'],'PASS')
   self.assertEqual(result['verdict'],'INDETERMINATE')
   self.assertEqual(result['findings'],[])
+ def test_missing_context_provenance_is_detected_even_with_rehashed_receipt(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  con.row_factory=sqlite3.Row
+  con.execute('DROP TRIGGER execution_receipts_no_update')
+  con.execute('DROP TRIGGER execution_events_no_update')
+  receipt=con.execute("SELECT receipt_id,payload_json FROM execution_receipts WHERE task_id=? AND stage='INVESTIGATION'",(self.task,)).fetchone()
+  evidence=json.loads(receipt['payload_json'])
+  evidence.pop('context_retrieval',None)
+  raw=json.dumps(evidence,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+  digest=hashlib.sha256(raw.encode('utf-8')).hexdigest()
+  con.execute('UPDATE execution_receipts SET payload_json=?,payload_sha256=? WHERE receipt_id=?',(raw,digest,receipt['receipt_id']))
+  event=con.execute("SELECT event_id,payload_json FROM execution_events WHERE task_id=? AND action='STATE_TRANSITION' AND to_state='INVESTIGATED'",(self.task,)).fetchone()
+  payload=json.loads(event['payload_json'])
+  payload['evidence']=evidence
+  payload['receipt_sha256']=digest
+  event_raw=json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+  con.execute('UPDATE execution_events SET payload_json=? WHERE event_id=?',(event_raw,event['event_id']))
+  con.commit()
+  con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('lacks structured context_retrieval evidence' in item for item in result['findings']))
+
  def test_receipt_tampering_is_detected(self):
   self.complete()
   con=sqlite3.connect(self.db)

@@ -45,6 +45,7 @@ This file is the repository-level execution contract. Apply it to every task and
 - Pin every GitHub Action to a verified full commit SHA and retain the version comment; the action-pin verifier is a required CI control.
 - For every PR, complete the `Duplication audit` section in `.github/pull_request_template.md`: list the existing components inspected and relevant open/closed PRs. Explain each executable-file overlap as integration, supersession, or a genuinely distinct scope.
 - CI checks changed Python modules, SQL schemas, and workflow files against other open PRs. An overlap without an explicit disposition blocks the PR.
+- The shared aggregate `.github/workflows/tests.yml` is excluded from feature-overlap blocking because many independent PRs legitimately add tests there; feature-specific workflows and executable/schema files remain checked.
 - When an integration PR subsumes earlier PRs, preserve their evidence and history, verify all unique code/tests are present, then close the superseded PRs only after exact-head CI passes. Never silently discard stronger validation, security controls, or tests while reconciling versions.
 - A feature is not integrated merely because files share names or appear in one PR. Verify the actual call path, canonical state store, idempotency behavior, restart recovery, and end-to-end tests.
 

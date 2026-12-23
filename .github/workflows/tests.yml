@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, integration/task-research-sync-bridge-v1]
+    branches: [main, integration/event-driven-rsi-loop-v1]
   workflow_dispatch:
 permissions:
   contents: read

@@ -20,6 +20,7 @@ SCHEMA = "auren-event-ledger-v1"
 MAX_EVENTS = 2000
 MAX_ATTEMPTS = 3
 MAX_QUERY = 240
+TRUSTED_AUTHOR_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 
 def utcnow():
     return datetime.now(timezone.utc)
@@ -98,6 +99,25 @@ def derive_query(event_name, payload):
         return "AUREN unresolved research tasks failures and recursive improvement"
     return ""
 
+def trusted_actor_association(event_name, payload):
+    if event_name == "issues":
+        return (payload.get("issue") or {}).get("author_association")
+    if event_name in {"pull_request", "pull_request_target"}:
+        return (payload.get("pull_request") or {}).get("author_association")
+    if event_name == "issue_comment":
+        return (payload.get("comment") or {}).get("author_association")
+    return None
+
+
+def is_trusted_trigger(event_name, payload):
+    # Public issue/PR/comment events can be created by arbitrary accounts.
+    # Only repository owners, members, and collaborators may enqueue work.
+    if event_name in {"issues", "pull_request", "pull_request_target", "issue_comment"}:
+        return trusted_actor_association(event_name, payload) in TRUSTED_AUTHOR_ASSOCIATIONS
+    # Push, schedule, manual dispatch, and workflow_run originate from repo workflows.
+    return event_name in {"push", "schedule", "workflow_dispatch", "workflow_run"}
+
+
 def load_state(path):
     p = Path(path)
     if not p.exists():
@@ -120,6 +140,8 @@ def save_state(path, state):
     tmp.replace(p)
 
 def ingest(state, event_name, payload):
+    if not is_trusted_trigger(event_name, payload):
+        return {"status": "IGNORED", "reason": "actor is not an owner, member, or collaborator"}
     query = derive_query(event_name, payload)
     if not query:
         return {"status": "IGNORED", "reason": "event is not a research trigger"}

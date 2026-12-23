@@ -186,6 +186,33 @@ def audit_task(db_path: str, task_id: str) -> dict:
             if state_name in reached and stage not in by_stage:
                 findings.append(f"missing required {stage} receipt")
 
+        if current in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "PERSISTED"}:
+            investigation = by_stage.get("INVESTIGATION", {})
+            context = investigation.get("context_retrieval")
+            if not isinstance(context, dict):
+                findings.append("INVESTIGATION lacks structured context_retrieval evidence")
+            else:
+                outcome = context.get("outcome")
+                if outcome not in {"FOUND", "NOT_FOUND"}:
+                    findings.append("context retrieval outcome is not a completed FOUND/NOT_FOUND result")
+                if context.get("search_completed") is not True:
+                    findings.append("context retrieval search_completed is not true")
+                searched = context.get("searched_sources")
+                if not isinstance(searched, list) or not searched or any(not isinstance(x, str) or not x.strip() for x in searched):
+                    findings.append("context retrieval lacks searched_sources")
+                if not str(context.get("retrieval_method", "")).strip():
+                    findings.append("context retrieval lacks retrieval_method")
+                if context.get("scope_match") is not True:
+                    findings.append("context retrieval scope does not match the task")
+                if outcome == "FOUND":
+                    refs = context.get("source_refs")
+                    if not isinstance(refs, list) or not refs or any(not isinstance(x, str) or not x.strip() for x in refs):
+                        findings.append("FOUND context retrieval lacks source_refs")
+                    if context.get("record_state") != "CURRENT":
+                        findings.append("FOUND context is not adjudicated CURRENT")
+                elif outcome == "NOT_FOUND" and context.get("record_state") not in {None, "NONE"}:
+                    findings.append("NOT_FOUND context must use record_state NONE")
+
         if current in {"TESTED", "VERIFIED", "COMMITTED", "PERSISTED"}:
             test = by_stage.get("TEST", {})
             if test.get("exit_code") != 0 or isinstance(test.get("exit_code"), bool):

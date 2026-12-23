@@ -75,7 +75,9 @@ class ExecutionTaskTests(unittest.TestCase):
   c=sqlite3.connect(self.db)
   self.assertIsNone(c.execute('SELECT resume_state FROM execution_task_blocks WHERE task_id=?',(t,)).fetchone())
   c.close()
-  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+  self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'NOT_FOUND','search_completed':True,'searched_sources':['canonical repository'],
+    'record_state':'NONE','retrieval_method':'repository search','scope_match':True}})
  def test_blocked_task_can_be_cancelled_with_reason(self):
   t=self.create()
   self.advance(t,'BLOCKED',{'blocker':'unavailable dependency'})

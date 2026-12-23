@@ -42,6 +42,15 @@ class PullRequestOverlapAuditTests(unittest.TestCase):
         )
         self.assertEqual(result["overlapping_open_prs"][0]["disposition"], "distinct-scope #12")
 
+    def test_partial_overlap_is_explicitly_classified(self):
+        body = BODY + "\nDisposition: partial-overlap #12; event worker superseded, backup scope remains distinct.\n"
+        result = audit_overlap(
+            140, body, ["tools/auren_event_loop.py"],
+            [{"number": 12, "title": "Backup with copied event worker"}, {"number": 140}],
+            {12: ["tools/auren_event_loop.py"]},
+        )
+        self.assertEqual(result["overlapping_open_prs"][0]["disposition"], "partial-overlap #12")
+
     def test_missing_duplication_audit_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "Duplication audit"):
             audit_overlap(140, "## Summary\nChange code", ["x.py"], [], {})

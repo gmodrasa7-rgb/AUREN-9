@@ -88,7 +88,7 @@ def link_task(db: str, task_id: str, question: str) -> dict:
     event_id = _id("evt_", "research-session-linked:" + task_id)
     with _connect(db) as con:
         ensure_schema(con)
-        task = con.execute("SELECT task_id,objective FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
+        task = con.execute("SELECT task_id,objective,created_at FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if task is None:
             raise ValueError("canonical execution task not found")
         existing = con.execute("SELECT session_id,research_question FROM research_sessions WHERE task_id=?", (task_id,)).fetchone()
@@ -103,7 +103,7 @@ def link_task(db: str, task_id: str, question: str) -> dict:
           aggregate_type="execution_task",aggregate_id=task_id,aggregate_version=1,
           payload={"task_id":task_id,"session_id":session_id,"query_id":query_id,
                    "question_sha256":hashlib.sha256(question.encode("utf-8")).hexdigest()},
-          sensitivity="INTERNAL",access_scope="RESTRICTED")
+          sensitivity="INTERNAL",access_scope="RESTRICTED",event_time=task["created_at"],recorded_at=task["created_at"])
         enqueue_event(con,event)
     return {"task_id":task_id,"session_id":session_id,"query_id":query_id,"outbox_event_id":event_id,"status":"LINKED"}
 

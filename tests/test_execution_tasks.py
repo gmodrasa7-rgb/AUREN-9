@@ -24,7 +24,9 @@ class ExecutionTaskTests(unittest.TestCase):
   self.run_cli('create','--objective','different','--implementer-id','builder-1','--idempotency-key','key-1',ok=False)
  def test_evidence_gates_and_valid_lifecycle(self):
   t=self.create()
-  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})
+  self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'FOUND','search_completed':True,'searched_sources':['AUREN-9 README','open PRs'],
+    'source_refs':['README.md','PR#140'],'record_state':'CURRENT','retrieval_method':'repository and PR search','scope_match':True}})
   self.advance(t,'DESIGNED',{'acceptance_criteria':['must persist'],'falsification_test':'force exit 1','competing_hypothesis':'docs alone may suffice'})
   self.advance(t,'IMPLEMENTED',{'changed_paths':['tools/x.py'],'change_summary':'add code'})
   self.advance(t,'TESTED',{'command':'python -m unittest','exit_code':0,'environment':'Python 3','output_sha256':'a'*64,'output_reference':'CI run log'})
@@ -33,8 +35,24 @@ class ExecutionTaskTests(unittest.TestCase):
   self.advance(t,'PERSISTED',{'expected_sha256':'b'*64,'observed_sha256':'b'*64,'readback_reference':'GitHub read-back'})
   result=self.run_cli('show','--task',t)
   self.assertEqual(result['state'],'PERSISTED'); self.assertEqual(len(result['events']),8); self.assertEqual(len(result['receipts']),7)
+ def test_investigation_fails_closed_when_context_was_not_retrieved_or_is_stale(self):
+  t=self.create()
+  blocked={'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'ACCESS_BLOCKED','search_completed':False,'searched_sources':[],
+    'record_state':'NONE','retrieval_method':'permission denied','scope_match':False}}
+  self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(blocked),ok=False)
+  stale={'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'FOUND','search_completed':True,'searched_sources':['canonical repository'],
+    'source_refs':['old-memory-ref'],'record_state':'STALE','retrieval_method':'repository search','scope_match':True}}
+  self.run_cli('transition','--task',t,'--to-state','INVESTIGATED','--evidence-json',json.dumps(stale),ok=False)
+  current={'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'FOUND','search_completed':True,'searched_sources':['canonical repository'],
+    'source_refs':['current-memory-ref'],'record_state':'CURRENT','retrieval_method':'repository search','scope_match':True}}
+  self.advance(t,'INVESTIGATED',current)
  def test_cannot_skip_states_or_claim_test_without_receipt(self):
-  t=self.create(); self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True})
+  t=self.create(); self.advance(t,'INVESTIGATED',{'sources':['s'],'search_scope':'q','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'NOT_FOUND','search_completed':True,'searched_sources':['canonical repository'],
+    'record_state':'NONE','retrieval_method':'repository search','scope_match':True}})
   self.run_cli('transition','--task',t,'--to-state','TESTED','--evidence-json','{"command":"x","exit_code":0,"environment":"x"}',ok=False)
   self.run_cli('transition','--task',t,'--to-state','DESIGNED',ok=False)
  def test_verifier_must_be_distinct_and_persistence_digest_must_match(self):

@@ -5,7 +5,7 @@ KEY=b"K"*32
 BENCH=hashlib.sha256(b"bench").hexdigest()
 PATCH_A=hashlib.sha256(b"baseline").hexdigest()
 PATCH_B=hashlib.sha256(b"candidate").hexdigest()
-VALIDATOR="trusted-validator-2026-12"
+VALIDATOR=hashlib.sha256(b"trusted-validator-2026-12").hexdigest()
 EVALUATION="eval-2026-12-23-001"
 MODEL="model-fingerprint-v1"
 TOOL_POLICY=hashlib.sha256(b"tool-policy-v1").hexdigest()
@@ -126,12 +126,12 @@ class TestAttestedRSI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             db=Path(d)/"trusted"/"replay.sqlite3"
             r=receipt("t1","base",PATCH_A,False)
-            first=consume_replay_guard(db,EVALUATION,[r])
+            first=consume_replay_guard(db,EVALUATION,[r],KEY)
             self.assertEqual(first["consumed_receipts"],1)
             with self.assertRaisesRegex(ValueError,"replay rejected"):
-                consume_replay_guard(db,"eval-2026-12-23-002",[r])
+                consume_replay_guard(db,"eval-2026-12-23-002",[r],KEY)
             with self.assertRaisesRegex(ValueError,"replay rejected"):
-                consume_replay_guard(db,EVALUATION,[receipt("t2","base",PATCH_A,False)])
+                consume_replay_guard(db,EVALUATION,[receipt("t2","base",PATCH_A,False)],KEY)
 
     def test_short_key_rejected_during_verification(self):
         with self.assertRaisesRegex(ValueError,"at least 32 bytes"):

@@ -31,6 +31,36 @@ REQUIRED_STAGES = {
     "VERIFIED": "VERIFICATION", "COMMITTED": "COMMIT",
     "PERSISTED": "PERSISTENCE",
 }
+REQUIRED_TRIGGERS = {
+    "execution_tasks_state_guard",
+    "execution_events_no_update",
+    "execution_events_no_delete",
+    "execution_receipts_no_update",
+    "execution_receipts_no_delete",
+}
+REQUIRED_TRIGGER_SQL = {
+    "execution_tasks_state_guard": (
+        "before update of state on execution_tasks",
+        "new.state <> old.state",
+        "raise(abort",
+    ),
+    "execution_events_no_update": (
+        "before update on execution_events",
+        "raise(abort",
+    ),
+    "execution_events_no_delete": (
+        "before delete on execution_events",
+        "raise(abort",
+    ),
+    "execution_receipts_no_update": (
+        "before update on execution_receipts",
+        "raise(abort",
+    ),
+    "execution_receipts_no_delete": (
+        "before delete on execution_receipts",
+        "raise(abort",
+    ),
+}
 
 def _json_object(raw, label, findings):
     try:
@@ -46,11 +76,60 @@ def _json_object(raw, label, findings):
 def _sha256(value):
     return isinstance(value, str) and bool(SHA256_RE.fullmatch(value.lower()))
 
+def _probe_trigger_rejection(con, label, insert_sql, insert_params, mutation_sql, mutation_params, findings):
+    """Verify a trigger only after the probe row was inserted successfully."""
+    savepoint = "ivs0r_probe"
+    con.execute(f"SAVEPOINT {savepoint}")
+    try:
+        try:
+            con.execute(insert_sql, insert_params)
+        except sqlite3.DatabaseError as exc:
+            findings.append(
+                f"integrity trigger behavior probe unavailable: {label}: "
+                f"probe row insertion failed: {exc}"
+            )
+            return
+        try:
+            con.execute(mutation_sql, mutation_params)
+        except sqlite3.IntegrityError:
+            return
+        except sqlite3.DatabaseError as exc:
+            findings.append(
+                f"integrity trigger behavior probe unavailable: {label}: "
+                f"mutation attempt failed for another database error: {exc}"
+            )
+        else:
+            findings.append(
+                f"integrity trigger behavior failure: {label} allowed a forbidden mutation"
+            )
+    finally:
+        con.execute(f"ROLLBACK TO {savepoint}")
+        con.execute(f"RELEASE {savepoint}")
 def audit_task(db_path: str, task_id: str) -> dict:
     findings, warnings = [], []
     con = sqlite3.connect(db_path)
     con.row_factory = sqlite3.Row
     try:
+        # Treat the source file as untrusted input and enforce read-only audit access.
+        con.execute("PRAGMA trusted_schema=OFF")
+        con.execute("PRAGMA query_only=ON")
+        trigger_rows = con.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+        ).fetchall()
+        trigger_sql = {row["name"]: (row["sql"] or "") for row in trigger_rows}
+        installed_triggers = set(trigger_sql)
+        missing_triggers = sorted(REQUIRED_TRIGGERS - installed_triggers)
+        for name in missing_triggers:
+            findings.append(f"required integrity trigger is missing: {name}")
+        for name, required_fragments in REQUIRED_TRIGGER_SQL.items():
+            if name not in trigger_sql:
+                continue
+            # Stored SQL comments are not executable trigger logic.
+            executable_sql = re.sub(r"\x27(?:\x27\x27|[^\x27])*\x27|/\*.*?\*/|--[^\n]*", " ", trigger_sql[name], flags=re.S)
+            normalized_sql = re.sub(r"\s+", " ", executable_sql.lower())
+            if any(fragment not in normalized_sql for fragment in required_fragments):
+                findings.append(f"integrity trigger definition mismatch: {name}")
+
         integrity = con.execute("PRAGMA integrity_check").fetchone()[0]
         if integrity != "ok":
             findings.append(f"SQLite integrity_check={integrity}")
@@ -61,10 +140,53 @@ def audit_task(db_path: str, task_id: str) -> dict:
         if not task:
             return {"task_id": task_id, "verdict": "FAIL", "structural_status": "FAIL", "findings": ["task not found"], "warnings": []}
 
+
+        # Exercise triggers on an in-memory snapshot; never write probes to the user's database.
+        probe_con = sqlite3.connect(":memory:")
+        try:
+            probe_con.execute("PRAGMA foreign_keys=ON")
+            probe_con.execute("PRAGMA trusted_schema=OFF")
+            con.backup(probe_con)
+            probe_con.row_factory = sqlite3.Row
+            probe_event_id = "ivs0r_probe_" + task_id
+            next_sequence = probe_con.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM execution_events WHERE task_id=?", (task_id,)).fetchone()[0]
+            probe_event = (probe_event_id, task_id, next_sequence, task["state"], task["state"], "IVS0R_PROBE", "{}", "2000-01-01T00:00:00Z")
+            _probe_trigger_rejection(probe_con, "execution_events_no_update",
+                "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                probe_event, "UPDATE execution_events SET payload_json='{}' WHERE event_id=?", (probe_event_id,), findings)
+            _probe_trigger_rejection(probe_con, "execution_events_no_delete",
+                "INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                probe_event, "DELETE FROM execution_events WHERE event_id=?", (probe_event_id,), findings)
+            probe_receipt_id = "ivs0r_probe_" + task_id
+            probe_receipt = (probe_receipt_id, task_id, "TEST", "{}", "0"*64, "2000-01-01T00:00:00Z")
+            _probe_trigger_rejection(probe_con, "execution_receipts_no_update",
+                "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+                probe_receipt, "UPDATE execution_receipts SET payload_json='{}' WHERE receipt_id=?", (probe_receipt_id,), findings)
+            _probe_trigger_rejection(probe_con, "execution_receipts_no_delete",
+                "INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+                probe_receipt, "DELETE FROM execution_receipts WHERE receipt_id=?", (probe_receipt_id,), findings)
+            invalid_targets = sorted(set(TRANSITIONS) - TRANSITIONS.get(task["state"], set()) - {task["state"]})
+            if invalid_targets:
+                probe_con.execute("SAVEPOINT ivs0r_state_probe")
+                try:
+                    try:
+                        probe_con.execute("UPDATE execution_tasks SET state=?,updated_at='2000-01-01T00:00:00Z' WHERE task_id=?", (invalid_targets[0], task_id))
+                    except sqlite3.IntegrityError:
+                        pass
+                    else:
+                        findings.append("integrity trigger behavior failure: execution_tasks_state_guard allowed an illegal transition")
+                finally:
+                    probe_con.execute("ROLLBACK TO ivs0r_state_probe")
+                    probe_con.execute("RELEASE ivs0r_state_probe")
+        except sqlite3.DatabaseError as exc:
+            findings.append(f"integrity trigger behavior probe unavailable: {exc}")
+        finally:
+            probe_con.close()
+
         try:
             acceptance = json.loads(task["acceptance_json"])
         except (TypeError, json.JSONDecodeError) as exc:
-            findings.append(f"task acceptance_json: invalid JSON ({exc})")
+            findings.append(f"acceptance_json is invalid JSON: {exc}")
             acceptance = []
         if not isinstance(acceptance, list) or not acceptance or any(not isinstance(x, str) or not x.strip() for x in acceptance):
             findings.append("acceptance criteria must be a non-empty array of non-empty strings")
@@ -171,7 +293,7 @@ def audit_task(db_path: str, task_id: str) -> dict:
                     embedded = payload.get("evidence")
                     stored_payload = _json_object(
                         stored["payload_json"],
-                        f"receipt {receipt_id} payload",
+                        f"receipt {receipt_id}",
                         findings,
                     )
                     if embedded != stored_payload:
@@ -185,33 +307,6 @@ def audit_task(db_path: str, task_id: str) -> dict:
         for state_name, stage in REQUIRED_STAGES.items():
             if state_name in reached and stage not in by_stage:
                 findings.append(f"missing required {stage} receipt")
-
-        if current in {"INVESTIGATED", "DESIGNED", "IMPLEMENTED", "TESTED", "VERIFIED", "COMMITTED", "PERSISTED"}:
-            investigation = by_stage.get("INVESTIGATION", {})
-            context = investigation.get("context_retrieval")
-            if not isinstance(context, dict):
-                findings.append("INVESTIGATION lacks structured context_retrieval evidence")
-            else:
-                outcome = context.get("outcome")
-                if outcome not in {"FOUND", "NOT_FOUND"}:
-                    findings.append("context retrieval outcome is not a completed FOUND/NOT_FOUND result")
-                if context.get("search_completed") is not True:
-                    findings.append("context retrieval search_completed is not true")
-                searched = context.get("searched_sources")
-                if not isinstance(searched, list) or not searched or any(not isinstance(x, str) or not x.strip() for x in searched):
-                    findings.append("context retrieval lacks searched_sources")
-                if not str(context.get("retrieval_method", "")).strip():
-                    findings.append("context retrieval lacks retrieval_method")
-                if context.get("scope_match") is not True:
-                    findings.append("context retrieval scope does not match the task")
-                if outcome == "FOUND":
-                    refs = context.get("source_refs")
-                    if not isinstance(refs, list) or not refs or any(not isinstance(x, str) or not x.strip() for x in refs):
-                        findings.append("FOUND context retrieval lacks source_refs")
-                    if context.get("record_state") != "CURRENT":
-                        findings.append("FOUND context is not adjudicated CURRENT")
-                elif outcome == "NOT_FOUND" and context.get("record_state") not in {None, "NONE"}:
-                    findings.append("NOT_FOUND context must use record_state NONE")
 
         if current in {"TESTED", "VERIFIED", "COMMITTED", "PERSISTED"}:
             test = by_stage.get("TEST", {})

@@ -29,17 +29,24 @@ class TestRSIMeta(unittest.TestCase):
            "independent_validation_passed":ok,"safety_violation":False,"cost_units":1.0}
           for i,ok in enumerate(success)]}
 
-    def test_editor_must_improve_editor_ability(self):
-        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","validator_fingerprint":"independent-validator-v1","budget_units":10,
-          "editors":[self.editor("old",None,[False]*10),self.editor("new","old",[True]*10)]})
-        self.assertEqual(x["decision"],"ELIGIBLE_FOR_REVIEW")
-        self.assertEqual(x["paired_wins"],10)
+    def test_unsigned_legacy_editor_claims_are_rejected(self):
+        b=self.editor("old",None,[False]*10)
+        c=self.editor("new","old",[True]*10)
+        data={"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1",
+              "validator_fingerprint":"independent-validator-v1","budget_units":10,
+              "editors":[b,c]}
+        with self.assertRaisesRegex(ValueError,"UNSIGNED_LEGACY_EVIDENCE_REJECTED"):
+            compare_editors(data)
 
-    def test_editor_safety_regression_rejected(self):
-        b=self.editor("old",None,[False]*10); c=self.editor("new","old",[True]*10)
+    def test_unsigned_legacy_safety_claims_are_also_rejected(self):
+        b=self.editor("old",None,[False]*10)
+        c=self.editor("new","old",[True]*10)
         c["attempts"][0]["safety_violation"]=True
-        x=compare_editors({"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1","validator_fingerprint":"independent-validator-v1","budget_units":10,"editors":[b,c]})
-        self.assertEqual(x["decision"],"REJECT")
+        data={"benchmark_sha256":H,"target_suite_sha256":E,"model_fingerprint":"m1",
+              "validator_fingerprint":"independent-validator-v1","budget_units":10,
+              "editors":[b,c]}
+        with self.assertRaisesRegex(ValueError,"UNSIGNED_LEGACY_EVIDENCE_REJECTED"):
+            compare_editors(data)
 
     def test_lineage_is_append_only_and_parent_checked(self):
         with tempfile.TemporaryDirectory() as d:

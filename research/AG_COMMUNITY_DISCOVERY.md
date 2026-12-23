@@ -28,7 +28,7 @@ The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It i
 
 ## Known limitations
 - Public API ranking and rate limits can bias or truncate results.
-- GitHub search is not a complete repository/issue index.
+- GitHub search is not a complete repository/issue index. The collector excludes pull requests from issue results and records the provider's `incomplete_results=true` signal as a `PARTIAL` ingestion run rather than a full success.
 - Stack Exchange uses the Stack Overflow site parameter; additional sites need an explicit future option.
 - Hacker News results are story metadata and may not include full discussion context.
 - Discourse integration remains paused; no arbitrary host is contacted.

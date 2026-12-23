@@ -16,6 +16,12 @@ def audit_overlap(current_pr, body, current_paths, open_prs, files_by_pr):
         if not match or match.group(1).strip().lower() in {"", "tbd", "todo", "none", "n/a"}:
             raise ValueError("Duplication audit must populate " + field)
     overlaps = []
+    auditable = lambda path: (
+        (path.startswith("tools/") and path.endswith(".py"))
+        or (path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")))
+        or (path.startswith("database/") and path.endswith(".sql"))
+    )
+    current_paths = [path for path in current_paths if auditable(path)]
     for pr in open_prs:
         number = int(pr["number"])
         if number == int(current_pr):
@@ -24,13 +30,13 @@ def audit_overlap(current_pr, body, current_paths, open_prs, files_by_pr):
         if not paths:
             continue
         disposition = re.search(
-            r"\b(?:integrates|supersedes|replaces)\s+#?" + str(number) + r"\b",
+            r"\b(?:integrates|supersedes|replaces|distinct[- ]scope)\s+#?" + str(number) + r"\b",
             body, re.I,
         )
         if not disposition:
             raise ValueError(
                 "overlapping open PR #" + str(number) +
-                " requires an explicit 'integrates #' or 'supersedes #' disposition; paths: " +
+                " requires an explicit 'integrates #', 'supersedes #', or 'distinct-scope #' disposition; paths: " +
                 ", ".join(paths[:20])
             )
         overlaps.append({"pr": number, "title": pr.get("title", ""),

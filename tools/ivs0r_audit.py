@@ -267,14 +267,37 @@ def audit_task(db_path: str, task_id: str) -> dict:
         by_stage = {}
         receipt_ids = set()
         receipt_by_id = {}
+        receipt_payload_by_id = {}
+        referenced_receipts = set()
+        allowed_receipt_stages = set(REQUIRED_STAGES.values()) | {"FAILURE"}
         for receipt in receipts:
             raw = receipt["payload_json"]
             actual = hashlib.sha256(raw.encode("utf-8")).hexdigest()
             if actual != receipt["payload_sha256"]:
                 findings.append(f"receipt {receipt['receipt_id']}: SHA-256 mismatch")
+            if receipt["stage"] not in allowed_receipt_stages:
+                findings.append(f"receipt {receipt['receipt_id']}: unsupported stage {receipt['stage']}")
             receipt_ids.add(receipt["receipt_id"])
             receipt_by_id[receipt["receipt_id"]] = receipt
-            by_stage[receipt["stage"]] = _json_object(raw, f"receipt {receipt['receipt_id']}", findings)
+            parsed = _json_object(raw, f"receipt {receipt['receipt_id']}", findings)
+            receipt_payload_by_id[receipt["receipt_id"]] = parsed
+            by_stage[receipt["stage"]] = parsed
+
+        # Standalone receipts must be referenced by a matching append-only ledger event.
+        for event in events:
+            if event["action"] != "RECEIPT_RECORDED":
+                continue
+            payload = _json_object(event["payload_json"], f"event {event['sequence']} payload", findings)
+            receipt_id = payload.get("receipt_id")
+            if receipt_id not in receipt_ids:
+                findings.append(f"event {event['sequence']}: recorded receipt is missing")
+                continue
+            stored = receipt_by_id[receipt_id]
+            if payload.get("stage") != stored["stage"]:
+                findings.append(f"event {event['sequence']}: recorded receipt stage does not match stored receipt")
+            if payload.get("payload_sha256") != stored["payload_sha256"]:
+                findings.append(f"event {event['sequence']}: recorded receipt digest does not match stored receipt")
+            referenced_receipts.add(receipt_id)
 
         # Every transition to an evidence-bearing stage must point to a stored receipt.
         for event in events:
@@ -284,6 +307,7 @@ def audit_task(db_path: str, task_id: str) -> dict:
                 if receipt_id not in receipt_ids:
                     findings.append(f"event {event['sequence']}: referenced receipt is missing")
                 else:
+                    referenced_receipts.add(receipt_id)
                     stored = receipt_by_id[receipt_id]
                     expected_stage = REQUIRED_STAGES[event["to_state"]]
                     if stored["stage"] != expected_stage:
@@ -291,13 +315,13 @@ def audit_task(db_path: str, task_id: str) -> dict:
                     if payload.get("receipt_sha256") != stored["payload_sha256"]:
                         findings.append(f"event {event['sequence']}: receipt digest reference does not match stored receipt")
                     embedded = payload.get("evidence")
-                    stored_payload = _json_object(
-                        stored["payload_json"],
-                        f"receipt {receipt_id}",
-                        findings,
-                    )
+                    stored_payload = receipt_payload_by_id[receipt_id]
                     if embedded != stored_payload:
                         findings.append(f"event {event['sequence']}: embedded evidence differs from stored receipt")
+
+        for receipt_id in receipt_ids:
+            if receipt_id not in referenced_receipts:
+                findings.append(f"receipt {receipt_id}: no matching ledger event references this receipt")
 
         current = task["state"]
         reached = set()

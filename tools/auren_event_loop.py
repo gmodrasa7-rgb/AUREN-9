@@ -243,6 +243,14 @@ def run_due(state, db, output_dir, limit=3, runner=subprocess.run):
             task = ensure_execution_task(db, event)
             event["execution_task_id"] = task["task_id"]
             event["execution_task_status"] = task["status"]
+            try:
+                from tools.auren_research_bridge import link_task
+            except ModuleNotFoundError:
+                from auren_research_bridge import link_task
+            research_link = link_task(db, task["task_id"], event["query"])
+            event["research_session_id"] = research_link["session_id"]
+            event["research_query_id"] = research_link["query_id"]
+            event["sync_outbox_event_id"] = research_link["outbox_event_id"]
             result = runner(command, check=False, capture_output=True, text=True, timeout=100)
             if result.returncode != 0:
                 raise RuntimeError((result.stderr or result.stdout or "discovery failed")[-1200:])

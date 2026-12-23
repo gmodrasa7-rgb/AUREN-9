@@ -181,7 +181,7 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
             "environment_sha256":data["environment_sha256"], "budget_units":budget,
             "attestation":"HMAC verified; trust depends on key custody outside candidate sandbox"}
 
-def consume_replay_guard(db_path, evaluation_id, envelopes):
+def consume_replay_guard(db_path, evaluation_id, envelopes, key):
     """Atomically consume signed receipt IDs in a durable trusted SQLite registry.
 
     The database must live outside candidate sandboxes and be backed up by the
@@ -192,14 +192,14 @@ def consume_replay_guard(db_path, evaluation_id, envelopes):
     from datetime import datetime, timezone
     if not isinstance(evaluation_id, str) or not evaluation_id.strip():
         raise ValueError("evaluation_id required for replay protection")
+    if not isinstance(key, bytes) or len(key) < 32:
+        raise ValueError("attestation key must contain at least 32 bytes")
     if not isinstance(envelopes, list) or not envelopes:
         raise ValueError("non-empty receipt envelope list required")
     rows = []
     seen = set()
     for envelope in envelopes:
-        payload = envelope.get("payload") if isinstance(envelope, dict) else None
-        if not isinstance(payload, dict) or not isinstance(payload.get("receipt_id"), str):
-            raise ValueError("invalid receipt envelope for replay registry")
+        payload = verify_receipt(envelope, key, expected_evaluation_id=evaluation_id)
         rid = payload["receipt_id"]
         if rid in seen:
             raise ValueError("duplicate receipt_id in replay registry input")
@@ -242,7 +242,7 @@ def main():
     data=json.loads(Path(a.input).read_text(encoding="utf-8"))
     result=compare_attested_editors(data,key,a.min_families,a.alpha,a.max_cost_ratio)
     all_receipts=[r for editor in data["editors"] for r in editor.get("receipts", [])]
-    result["replay_guard"]=consume_replay_guard(a.replay_db,data["evaluation_id"],all_receipts)
+    result["replay_guard"]=consume_replay_guard(a.replay_db,data["evaluation_id"],all_receipts,key)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2))
     return 0 if result["decision"] == "ELIGIBLE_FOR_REVIEW" else 2

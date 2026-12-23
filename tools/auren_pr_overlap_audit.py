@@ -3,6 +3,7 @@
 from __future__ import annotations
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import re
 import sys
 import urllib.request
@@ -84,12 +85,16 @@ def main():
     open_prs = [pr for pr in open_prs if (pr.get("base") or {}).get("ref") == base_ref]
     current_files = github_pages(repo, "pulls/" + pr_number + "/files", token)
     files_by_pr = {}
-    for pr in open_prs:
+    candidates = [pr for pr in open_prs if int(pr["number"]) != int(pr_number)]
+    def fetch_pr_files(pr):
         number = int(pr["number"])
-        if number == int(pr_number):
-            continue
         files = github_pages(repo, "pulls/" + str(number) + "/files", token)
-        files_by_pr[number] = [item["filename"] for item in files]
+        return number, [item["filename"] for item in files]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(fetch_pr_files, pr) for pr in candidates]
+        for future in as_completed(futures):
+            number, paths = future.result()
+            files_by_pr[number] = paths
     result = audit_overlap(
         int(pr_number), body, [item["filename"] for item in current_files],
         open_prs, files_by_pr,

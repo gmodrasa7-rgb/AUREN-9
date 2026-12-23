@@ -23,7 +23,7 @@ def sign_receipt(payload, key):
         raise ValueError("attestation key must contain at least 32 bytes")
     return {"payload": payload, "signature_hmac_sha256": hmac.new(key, canonical(payload), hashlib.sha256).hexdigest()}
 
-def verify_receipt(envelope, key, expected_validator=None):
+def verify_receipt(envelope, key, expected_validator=None, expected_benchmark=None):
     if not isinstance(key, bytes) or len(key) < 32:
         raise ValueError("attestation key must contain at least 32 bytes")
     if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature_hmac_sha256"}:
@@ -38,13 +38,14 @@ def verify_receipt(envelope, key, expected_validator=None):
     if not hmac.compare_digest(signature, expected):
         raise ValueError("receipt signature verification failed")
     required = ("receipt_id", "target_id", "task_family", "editor_id", "patch_sha256",
-                "validator_fingerprint", "passed", "safety_violation", "cost_units")
+                "validator_fingerprint", "benchmark_sha256", "passed", "safety_violation", "cost_units")
     if any(k not in payload for k in required):
         raise ValueError("receipt payload missing required fields")
     for field in ("receipt_id", "target_id", "task_family", "editor_id", "validator_fingerprint"):
         if not isinstance(payload[field], str) or not payload[field].strip():
             raise ValueError(field + " must be a non-empty string")
     valid_sha(payload["patch_sha256"], "patch_sha256")
+    valid_sha(payload["benchmark_sha256"], "benchmark_sha256")
     for field in ("passed", "safety_violation"):
         if not isinstance(payload[field], bool):
             raise ValueError(field + " must be boolean")
@@ -54,6 +55,8 @@ def verify_receipt(envelope, key, expected_validator=None):
         raise ValueError("cost_units must be finite and non-negative")
     if expected_validator is not None and payload["validator_fingerprint"] != expected_validator:
         raise ValueError("receipt validator fingerprint mismatch")
+    if expected_benchmark is not None and payload["benchmark_sha256"] != expected_benchmark:
+        raise ValueError("receipt benchmark fingerprint mismatch")
     return payload
 
 def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ratio=1.05):
@@ -78,7 +81,7 @@ def compare_attested_editors(data, key, min_families=10, alpha=0.05, max_cost_ra
     def indexed(editor):
         out = {}
         for envelope in editor.get("receipts", []):
-            p = verify_receipt(envelope, key, validator)
+            p = verify_receipt(envelope, key, validator, data["benchmark_sha256"])
             if p["editor_id"] != editor.get("editor_id"):
                 raise ValueError("receipt editor_id mismatch")
             if p["target_id"] in out:

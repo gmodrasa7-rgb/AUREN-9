@@ -110,7 +110,7 @@ def github_issues(query, limit, timeout):
         results.append(candidate(
             "github_issues", ("/".join(repo_name) + "#" + str(item.get("number"))) if repo_name else item.get("html_url"),
             item.get("title"), item.get("html_url"), item.get("updated_at"),
-            item.get("user", {}).get("login", ""), item.get("body", ""),
+            item.get("user", {}).get("login", ""), "",
             {"state": item.get("state"), "labels": [x.get("name") for x in item.get("labels", [])],
              "comments": item.get("comments"), "repository_url": repo_url, "raw_url": item.get("url")}
         ))
@@ -143,7 +143,7 @@ def hackernews(query, limit, timeout):
         results.append(candidate(
             "hackernews", object_id, item.get("title") or item.get("story_title"), url,
             item.get("created_at"), item.get("author", ""),
-            item.get("story_text") or item.get("comment_text") or "",
+            "",
             {"points": item.get("points"), "num_comments": item.get("num_comments"),
              "hn_url": "https://news.ycombinator.com/item?id=" + object_id}
         ))
@@ -153,7 +153,7 @@ def hackernews(query, limit, timeout):
 def stackoverflow(query, limit, timeout):
     params = urllib.parse.urlencode({
         "order": "desc", "sort": "relevance", "q": query, "site": "stackoverflow",
-        "pagesize": limit, "filter": "withbody"
+        "pagesize": limit
     })
     data = get_json("https://api.stackexchange.com/2.3/search/advanced?" + params, timeout)
     results = []
@@ -163,7 +163,7 @@ def stackoverflow(query, limit, timeout):
         results.append(candidate(
             "stackoverflow", qid, item.get("title"), item.get("link"),
             datetime.fromtimestamp(item.get("creation_date", 0), timezone.utc).isoformat(),
-            item.get("owner", {}).get("display_name", ""), item.get("body", ""),
+            item.get("owner", {}).get("display_name", ""), "",
             {"score": item.get("score"), "answer_count": item.get("answer_count"),
              "is_answered": item.get("is_answered"), "tags": tags,
              "last_activity_date": item.get("last_activity_date")}

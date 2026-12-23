@@ -14,6 +14,14 @@ class PullRequestOverlapAuditTests(unittest.TestCase):
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["overlapping_open_prs"], [])
 
+    def test_shared_aggregate_test_workflow_is_not_feature_overlap(self):
+        result = audit_overlap(
+            140, BODY, [".github/workflows/tests.yml"],
+            [{"number": 12, "title": "Action pinning"}],
+            {12: [".github/workflows/tests.yml"]},
+        )
+        self.assertEqual(result["overlapping_open_prs"], [])
+
     def test_overlapping_open_pr_requires_explicit_disposition(self):
         with self.assertRaisesRegex(ValueError, "overlapping open PR #12"):
             audit_overlap(

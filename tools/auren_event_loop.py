@@ -204,14 +204,19 @@ def ensure_execution_task(db, event):
         "Record competing hypotheses and a falsification test",
         "Complete IVS-0R verification and remote persistence read-back",
     ]
+    if event.get("event_name") == "schedule":
+        day = str(event.get("created_at", ""))[:10] or "unknown-date"
+        idempotency_key = "scheduled:" + day + ":" + hashlib.sha256(event["query"].encode("utf-8")).hexdigest()[:16]
+    else:
+        idempotency_key = "github-event:" + event["event_id"]
     args = argparse.Namespace(
         db=db,
         objective="Research request: " + event["query"],
         implementer_id="auren-event-worker",
-        idempotency_key="github-event:" + event["event_id"],
+        idempotency_key=idempotency_key,
         repo=os.environ.get("GITHUB_REPOSITORY", ""),
         base_ref=os.environ.get("DEFAULT_BRANCH", "main"),
-        base_sha=os.environ.get("GITHUB_SHA", ""),
+        base_sha="",
         acceptance_json=json.dumps(acceptance, ensure_ascii=False),
     )
     return create_task(args)

@@ -60,6 +60,33 @@ class IVS0RAuditTests(unittest.TestCase):
   self.assertEqual(result['verdict'],'FAIL')
   self.assertTrue(any('lacks structured context_retrieval evidence' in item for item in result['findings']))
 
+ def test_orphan_receipt_without_ledger_event_is_detected(self):
+  self.complete()
+  con=sqlite3.connect(self.db)
+  raw=json.dumps({'exit_code':0,'command':'forged','environment':'test','output_sha256':'a'*64,'output_reference':'https://example.invalid'},sort_keys=True,separators=(',',':'))
+  con.execute("INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
+              ("rcp_orphan",self.task,"TEST",raw,hashlib.sha256(raw.encode()).hexdigest(),"2099-01-01T00:00:00Z"))
+  con.commit()
+  con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('no matching ledger event' in x for x in result['findings']))
+
+ def test_receipt_event_digest_binding_detects_tamper(self):
+  self.complete()
+  subprocess.run([sys.executable,str(CLI),'receipt','--db',self.db,'--task',self.task,'--stage','FAILURE','--payload-json','{"failure":"test receipt"}'],check=True,capture_output=True,text=True)
+  con=sqlite3.connect(self.db)
+  con.execute('DROP TRIGGER execution_events_no_update')
+  row=con.execute("SELECT sequence,payload_json FROM execution_events WHERE task_id=? AND action='RECEIPT_RECORDED' ORDER BY sequence DESC LIMIT 1",(self.task,)).fetchone()
+  payload=json.loads(row[1])
+  payload['payload_sha256']='f'*64
+  con.execute("UPDATE execution_events SET payload_json=? WHERE task_id=? AND sequence=?",(json.dumps(payload),self.task,row[0]))
+  con.commit()
+  con.close()
+  result=audit_task(self.db,self.task)
+  self.assertEqual(result['verdict'],'FAIL')
+  self.assertTrue(any('recorded receipt digest does not match' in x for x in result['findings']))
+
  def test_receipt_tampering_is_detected(self):
   self.complete()
   con=sqlite3.connect(self.db)

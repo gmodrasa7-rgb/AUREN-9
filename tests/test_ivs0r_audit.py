@@ -15,7 +15,9 @@ class IVS0RAuditTests(unittest.TestCase):
  def advance(self,state,evidence):
   subprocess.run([sys.executable,str(CLI),'transition','--db',self.db,'--task',self.task,'--to-state',state,'--evidence-json',json.dumps(evidence)],check=True,capture_output=True,text=True)
  def complete(self):
-  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True})
+  self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True,
+   'context_retrieval':{'outcome':'FOUND','search_completed':True,'searched_sources':['AUREN-9 README','open PRs'],
+    'source_refs':['README.md','PR#140'],'record_state':'CURRENT','retrieval_method':'repository and PR search','scope_match':True}})
   self.advance('DESIGNED',{'acceptance_criteria':['criterion A'],'falsification_test':'force regression failure','competing_hypothesis':'existing code already guarantees it'})
   self.advance('IMPLEMENTED',{'changed_paths':['tools/change.py'],'change_summary':'add verified behavior'})
   self.advance('TESTED',{'command':'python -m unittest','exit_code':0,'environment':'Python 3.11','output_sha256':'a'*64,'output_reference':'https://github.com/example/repo/actions/runs/1'})

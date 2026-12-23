@@ -25,7 +25,7 @@ AG's target loop is discovery → analysis → evidence and counterevidence → 
 - Attested editor evaluator (`tools/auren_rsi_attest.py`): signed receipts bind evaluation/execution IDs, target-input, patch, benchmark, model, tool policy, environment and budget. A required trusted SQLite replay registry rejects reused evaluation and receipt IDs. The registry and HMAC key must stay outside candidate sandboxes; deleting or rolling back the registry removes replay protection.
 - CI failure ingestion enforces compressed and cumulative uncompressed log limits, archive-entry limits, and distinct-run/commit/task-family evidence thresholds. Raw logs are processed in memory and are not persisted.
 - Integrated RSI pipeline components: CI failure evidence ingestion, diversity-preserving successor policy proposals, attested paired editor evaluation, and held-out candidate selection gates. Proposals remain unexecuted until a separately isolated runner and independent attester are available.
-- Pull-request duplicate-development gate: `.github/pull_request_template.md` requires canonical-owner and prior-PR review; CI compares executable changed paths against other open PRs and requires an explicit integration, supersession, or distinct-scope disposition.
+- Pull-request duplicate-development gate: `.github/pull_request_template.md` requires canonical-owner and prior-PR review; CI compares executable changed paths against other open PRs and requires an explicit integration, supersession, distinct-scope, or partial-overlap disposition.
 - Repository-level agent execution contract in AGENTS.md.
 
 ## Not implemented

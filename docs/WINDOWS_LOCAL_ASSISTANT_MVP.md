@@ -20,7 +20,7 @@ A Python interactive prompt (`>>>`) is not a successful launch. The launcher sho
 - Standard-library-only Python implementation.
 - Read-only tools: Windows platform/CPU/RAM/home-drive summary, Ollama model/runtime status, and bounded AI-image environment inventory (A1111/Forge, ComfyUI, NAIA, Python/Torch/CUDA, model folders, custom nodes).
 - AI-image inventory reuses the canonical `tools/windows/auren_readonly_inventory.ps1`; it checks a fixed list of likely install locations rather than recursively scanning entire drives. The local assistant invokes its JSON-to-stdout mode and does not create the Desktop report file.
-- Per-process random bearer token, loopback Host validation, strict Origin validation when present, and bounded request size. A missing Origin is accepted only with a valid bearer token; mismatched Origin requests are rejected and both received headers are shown for diagnosis.
+- Per-process random bearer token, loopback Host validation, Origin validation, JSON-only POST bodies, and bounded request size. The observed portless Origin (`http://127.0.0.1`) is accepted only when it names the exact same loopback host; the bearer token is validated before this exception. Missing Origin, alternate ports, alternate hosts, `null`, and non-HTTP schemes are rejected. Rejection responses show received Origin and Host.
 - No remote LLM, cloud provider, paid API, arbitrary shell or arbitrary PowerShell, file write/delete, installation, administrator action, or inbound LAN listener. The fixed inventory invokes one bundled read-only PowerShell script under the user's existing execution policy; it does not bypass that policy.
 
 ## Important status
@@ -35,4 +35,4 @@ From the repository root:
 python -m unittest tests.test_windows_local_assistant -v
 ```
 
-The tests check the tool allowlist, privacy properties, launcher script-argument guards, metadata-only Python/Torch inspection, and JSON stdout mode. Windows PowerShell 5.1 execution, real installed-environment detection, and end-to-end Windows/Ollama/browser compatibility still require a real local run. HTTP tests cover same-origin, missing-Origin-with-token, and cross-origin rejection. CUDA runtime availability is not probed in this read-only stage.
+The tests check the tool allowlist, privacy properties, launcher script-argument guards, metadata-only Python/Torch inspection, and JSON stdout mode. Windows PowerShell 5.1 execution, real installed-environment detection, and end-to-end Windows/Ollama/browser compatibility still require a real local run. HTTP tests cover the exact-origin request, the observed portless same-host request with a valid token, missing-Origin rejection, token enforcement, simple-content-type rejection, and cross-origin rejection. CUDA runtime availability is not probed in this read-only stage.

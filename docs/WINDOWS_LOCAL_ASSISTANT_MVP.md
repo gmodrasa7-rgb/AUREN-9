@@ -31,4 +31,4 @@ From the repository root:
 python -m unittest tests.test_windows_local_assistant -v
 ```
 
-The tests check the tool allowlist and basic privacy properties. The PowerShell inventory path, Windows PowerShell 5.1 execution, real installed-environment detection, Python/Torch/CUDA probes, and end-to-end Windows/Ollama compatibility still require a real local run.
+The tests check the tool allowlist, privacy properties, metadata-only Python/Torch inspection, and JSON stdout mode. Windows PowerShell 5.1 execution, real installed-environment detection, and end-to-end Windows/Ollama compatibility still require a real local run. CUDA runtime availability is not probed in this read-only stage.

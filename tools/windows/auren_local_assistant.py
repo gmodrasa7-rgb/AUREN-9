@@ -175,15 +175,21 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._safe_host(): return self._send(403,{"error":"host rejected"})
         if self.path!="/api/chat": return self._send(404,{"error":"not found"})
-        origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
+        if not self._safe_host():
+            return self._send(403, {"error": "host rejected"})
+        if not secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + self.token):
+            return self._send(401, {"error": "unauthorized"})
+        origin = self.headers.get("Origin")
         if not origin_allowed(origin, host):
             return self._send(403, {
                 "error": "origin rejected",
                 "received_origin": origin if origin is not None else "(missing)",
                 "received_host": host or "(missing)",
+                "expected_origin": f"http://{host.lower()}",
             })
-        if not secrets.compare_digest(self.headers.get("Authorization",""),"Bearer "+self.token): return self._send(401,{"error":"unauthorized"})
+        if self.headers.get_content_type().lower() != "application/json":
+            return self._send(415, {"error": "application/json required"})
         try:
             size=int(self.headers.get("Content-Length","0"))
             if size<2 or size>MAX_BODY: raise ValueError("요청 크기가 허용 범위를 벗어났습니다.")
@@ -196,20 +202,25 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400,{"error":str(exc)[:300]})
 
 def origin_allowed(origin: str | None, host: str) -> bool:
-    """Accept only an HTTP origin matching this loopback server's allowed host."""
-    if host.lower() not in (f"{HOST}:{PORT}", f"localhost:{PORT}"):
+    """Validate the loopback origin, allowing the observed portless form only.
+
+    The portless form is not same-origin under the web platform rules (HTTP
+    implies port 80). It is accepted here only for the identical loopback
+    hostname, and do_POST still requires the per-process bearer token first.
+    """
+    allowed_hosts = (f"{HOST}:{PORT}", f"localhost:{PORT}")
+    if host.lower() not in allowed_hosts or not origin:
         return False
-    # Missing Origin is tolerated only after Host validation; the per-process
-    # bearer token remains mandatory in do_POST. Some local clients omit Origin.
-    if origin is None:
-        return True
-    if not origin:
-        return False
+    expected_name = host.rsplit(":", 1)[0].lower()
     try:
         parsed = urlsplit(origin)
+        # Exact port or omitted port for the same loopback hostname only.
+        # Explicit alternate ports, alternate hostnames, schemes, null origins,
+        # credentials, paths, queries, and fragments are rejected.
         return (
             parsed.scheme == "http"
-            and parsed.netloc.lower() == host.lower()
+            and parsed.netloc.lower() in (expected_name, f"{expected_name}:{PORT}")
+            and parsed.hostname == expected_name
             and parsed.path in ("", "/")
             and not parsed.query
             and not parsed.fragment

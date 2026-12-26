@@ -176,8 +176,6 @@ class Handler(BaseHTTPRequestHandler):
         if not self._safe_host(): return self._send(403,{"error":"host rejected"})
         if self.path!="/api/chat": return self._send(404,{"error":"not found"})
         host = self.headers.get("Host", "")
-        if not self._safe_host():
-            return self._send(403, {"error": "host rejected"})
         if not secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + self.token):
             return self._send(401, {"error": "unauthorized"})
         origin = self.headers.get("Origin")

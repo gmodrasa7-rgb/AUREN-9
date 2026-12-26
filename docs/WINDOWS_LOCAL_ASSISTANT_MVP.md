@@ -3,7 +3,7 @@
 ## Start
 
 1. Download or clone this repository on the Windows PC.
-2. Open `tools/windows` and double-click `START_AUREN_ASSISTANT.cmd`.
+2. Double-click `START_AUREN_PC_ASSISTANT.cmd` in the extracted repository folder.
 3. A browser tab opens at `http://127.0.0.1:8765/`. Type Korean requests such as "내 PC와 Ollama 상태 점검해".
 4. Close the console window or press Ctrl+C to stop the assistant.
 

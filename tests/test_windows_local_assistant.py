@@ -22,6 +22,17 @@ class LocalAssistantTests(unittest.TestCase):
         self.assertIn('if not exist "%AUREN_SCRIPT%"', launcher)
         self.assertIn('"%AUREN_PY%" -u "%AUREN_SCRIPT%"', launcher)
 
+    def test_origin_allows_same_loopback_origin(self):
+        self.assertTrue(mod.origin_allowed("http://127.0.0.1:8765", "127.0.0.1:8765"))
+        self.assertTrue(mod.origin_allowed("http://localhost:8765/", "localhost:8765"))
+
+    def test_origin_rejects_cross_origin_and_malformed_values(self):
+        self.assertFalse(mod.origin_allowed("http://evil.example:8765", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed("https://127.0.0.1:8765", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed("null", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed(None, "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed("http://127.0.0.1:8765.evil.example", "127.0.0.1:8765"))
+
     def test_only_allowlisted_tools(self):
         self.assertEqual(mod.dispatch_tool("get_pc_status", {} )["mode"], "READ_ONLY")
         with self.assertRaises(ValueError):

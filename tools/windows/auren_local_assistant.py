@@ -98,7 +98,7 @@ def chat(messages):
         if not calls:
             text=message.get("content") or ""
             return {"reply":text if text.strip() else "모델이 빈 응답을 반환했습니다. Ollama 모델의 도구 호출/응답 호환성을 확인해야 합니다.","tools_used":[]}
-        clean.append({"role":"assistant","content":message.get("content") or ""})
+        clean.append({"role":"assistant","content":message.get("content") or "","tool_calls":calls})
         used=[]
         for call in calls[:3]:
             fn=call.get("function") or {}

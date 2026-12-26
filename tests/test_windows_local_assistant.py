@@ -34,5 +34,15 @@ class LocalAssistantTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.dispatch_tool("get_image_ai_inventory", {"root":"C:\\"})
 
+    def test_inventory_script_uses_metadata_only_python_probe(self):
+        script = (ROOT / "tools" / "windows" / "auren_readonly_inventory.ps1").read_text(encoding="utf-8")
+        self.assertIn('cudaRuntimeProbe = "NOT_RUN_READ_ONLY"', script)
+        self.assertNotIn("Start-Job", script)
+        self.assertNotIn("& $exe", script)
+
+    def test_inventory_stdout_mode_precedes_desktop_file_write(self):
+        script = (ROOT / "tools" / "windows" / "auren_readonly_inventory.ps1").read_text(encoding="utf-8")
+        self.assertLess(script.index("if ($JsonToStdout)"), script.index("[System.IO.File]::WriteAllText"))
+
 if __name__ == "__main__":
     unittest.main()

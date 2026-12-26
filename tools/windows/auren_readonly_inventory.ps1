@@ -153,6 +153,7 @@ $candidatePaths = @(
     "C:\ComfyUI_windows_portable\ComfyUI",
     "C:\AI\ComfyUI",
     "C:\IRIS_WORK",
+    "C:\sd-webui-forge-neo",
     "C:\sd.webui",
     "C:\stable-diffusion-webui",
     "C:\stable-diffusion-webui-forge",
@@ -200,6 +201,33 @@ foreach ($base in ($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -P
             $modelDirectories += [ordered]@{ category=$category; path=(Redact-Path $modelPath) }
         }
     }
+    # Read, never execute, webui-user.bat to discover Forge Neo's central model root.
+    $modelRefPath = $null
+    $modelRefDirectories = @()
+    $launchConfig = Join-Path $base "webui-user.bat"
+    if (Test-Path -LiteralPath $launchConfig -PathType Leaf) {
+        $launchText = Get-Content -LiteralPath $launchConfig -Raw
+        if ($launchText -match '--model-ref\s+(?:"([^"]+)"|''([^'']+)''|([^\s]+))') {
+            foreach ($captureIndex in 1..3) {
+                if (-not [string]::IsNullOrWhiteSpace($Matches[$captureIndex])) {
+                    $modelRefPath = [Environment]::ExpandEnvironmentVariables($Matches[$captureIndex])
+                    break
+                }
+            }
+        }
+    }
+    $modelRefExists = $false
+    if ($modelRefPath) {
+        $modelRefExists = Test-Path -LiteralPath $modelRefPath -PathType Container
+        if ($modelRefExists) {
+            foreach ($category in $modelCategories) {
+                $refCategoryPath = Join-Path $modelRefPath $category
+                if (Test-Path -LiteralPath $refCategoryPath -PathType Container) {
+                    $modelRefDirectories += [ordered]@{ category=$category; path=(Redact-Path $refCategoryPath) }
+                }
+            }
+        }
+    }
     $customNodesPath = Join-Path $base "custom_nodes"
     $customNodes = @()
     if (Test-Path -LiteralPath $customNodesPath -PathType Container) {
@@ -210,6 +238,9 @@ foreach ($base in ($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -P
         markers = $markers
         pythonEnvironments = $pythonEnvs
         modelDirectories = $modelDirectories
+        modelRefPath = if ($modelRefPath) { Redact-Path $modelRefPath } else { $null }
+        modelRefExists = $modelRefExists
+        modelRefDirectories = $modelRefDirectories
         customNodeCount = $customNodes.Count
         customNodes = $customNodes
         extraModelPathsExists = (Test-Path -LiteralPath (Join-Path $base "extra_model_paths.yaml") -PathType Leaf)

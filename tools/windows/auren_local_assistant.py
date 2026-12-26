@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """AUREN Windows Local Assistant MVP. Python stdlib only; loopback and read-only tools."""
 from __future__ import annotations
-import json, os, platform, secrets, shutil, socket, threading, time, urllib.error, urllib.request, webbrowser
+import json, os, platform, secrets, shutil, socket, subprocess, threading, time, urllib.error, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,11 +17,12 @@ SYSTEM = """당신은 AUREN의 한국어 PC 보조자입니다.
 PC 상태를 물으면 제공된 읽기 전용 도구만 사용하십시오.
 임의 명령 실행, PowerShell 생성/실행, 파일 수정/삭제, 설치, 관리자 권한, 외부 전송을 할 수 있다고 주장하지 마십시오.
 도구 결과에 없는 사실을 만들어내지 마십시오. 도구가 실패하면 실패했다고 말하십시오.
-현재 첫 버전은 PC/디스크/Ollama 상태 조회만 지원합니다. 변경 작업은 지원하지 않습니다."""
+현재 첫 버전은 PC/디스크/Ollama 및 AI 그림 환경의 읽기 전용 조회만 지원합니다. 변경 작업은 지원하지 않습니다."""
 
 TOOLS = [
     {"type":"function","function":{"name":"get_pc_status","description":"현재 Windows 운영체제, CPU, 메모리, 사용자 홈 드라이브 여유 공간을 읽기 전용으로 조회합니다.","parameters":{"type":"object","properties":{},"additionalProperties":False}}},
-    {"type":"function","function":{"name":"get_ollama_status","description":"로컬 Ollama API 연결 상태와 설치된 모델 목록을 읽기 전용으로 조회합니다.","parameters":{"type":"object","properties":{},"additionalProperties":False}}}
+    {"type":"function","function":{"name":"get_ollama_status","description":"로컬 Ollama API 연결 상태와 설치된 모델 목록을 읽기 전용으로 조회합니다.","parameters":{"type":"object","properties":{},"additionalProperties":False}}},
+    {"type":"function","function":{"name":"get_image_ai_inventory","description":"기존 Forge/A1111, ComfyUI, NAIA 경로와 Python/Torch/CUDA, 모델 폴더, 커스텀 노드를 제한된 알려진 경로에서 읽기 전용으로 조사합니다. 설치나 설정 변경은 하지 않습니다.","parameters":{"type":"object","properties":{},"additionalProperties":False}}}
 ]
 
 def _http_json(url: str, timeout: float = 2.5):
@@ -67,6 +68,38 @@ def get_ollama_status():
     except Exception as exc:
         return {"connected":False,"endpoint":"127.0.0.1:11434","error":type(exc).__name__,"hint":"Ollama가 실행 중인지 확인하십시오."}
 
+def get_image_ai_inventory():
+    if os.name != "nt":
+        return {"status":"UNSUPPORTED_PLATFORM","reason":"Windows 전용 탐지기입니다."}
+    script = Path(__file__).resolve().parents[2] / "tools" / "windows" / "auren_readonly_inventory.ps1"
+    if not script.is_file():
+        return {"status":"MISSING_SCRIPT","reason":"AUREN 읽기 전용 인벤토리 스크립트를 찾지 못했습니다."}
+    powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+    if not powershell:
+        return {"status":"MISSING_POWERSHELL","reason":"Windows PowerShell을 찾지 못했습니다."}
+    try:
+        completed = subprocess.run(
+            [powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
+             "-ExecutionPolicy", "Bypass", "-File", str(script), "-JsonToStdout"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=90, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return {"status":"TIMEOUT","reason":"읽기 전용 인벤토리 제한 시간 90초를 초과했습니다."}
+    except OSError as exc:
+        return {"status":"EXECUTION_ERROR","reason":type(exc).__name__}
+    if completed.returncode != 0:
+        return {"status":"FAILED","exit_code":completed.returncode,
+                "reason":"PowerShell 인벤토리 실행이 실패했습니다."}
+    if len(completed.stdout.encode("utf-8", errors="replace")) > 2 * 1024 * 1024:
+        return {"status":"OUTPUT_LIMIT","reason":"인벤토리 JSON이 2MiB 제한을 초과했습니다."}
+    try:
+        result = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return {"status":"INVALID_JSON","reason":"인벤토리 출력이 유효한 JSON이 아닙니다."}
+    result["assistantInvocation"] = "READ_ONLY"
+    return result
+
 def dispatch_tool(name, arguments):
     if not isinstance(arguments, dict) or arguments:
         raise ValueError("이 도구는 인수를 받지 않습니다.")
@@ -74,6 +107,8 @@ def dispatch_tool(name, arguments):
         return get_pc_status()
     if name == "get_ollama_status":
         return get_ollama_status()
+    if name == "get_image_ai_inventory":
+        return get_image_ai_inventory()
     raise ValueError("허용되지 않은 도구입니다.")
 
 def ask_ollama(messages):

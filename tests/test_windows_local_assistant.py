@@ -30,9 +30,14 @@ class LocalAssistantTests(unittest.TestCase):
         self.assertFalse(mod.origin_allowed("http://evil.example:8765", "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed("https://127.0.0.1:8765", "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed("null", "127.0.0.1:8765"))
-        self.assertFalse(mod.origin_allowed(None, "127.0.0.1:8765"))
+        self.assertTrue(mod.origin_allowed(None, "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed(None, "evil.example:8765"))
         self.assertFalse(mod.origin_allowed("http://127.0.0.1:8765.evil.example", "127.0.0.1:8765"))
 
+    def test_inventory_does_not_override_execution_policy(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        self.assertNotIn('"Bypass"', source)
+        self.assertNotIn('"-ExecutionPolicy"', source)
     def test_only_allowlisted_tools(self):
         self.assertEqual(mod.dispatch_tool("get_pc_status", {} )["mode"], "READ_ONLY")
         with self.assertRaises(ValueError):
@@ -69,6 +74,57 @@ class LocalAssistantTests(unittest.TestCase):
     def test_inventory_stdout_mode_precedes_desktop_file_write(self):
         script = (ROOT / "tools" / "windows" / "auren_readonly_inventory.ps1").read_text(encoding="utf-8")
         self.assertLess(script.index("if ($JsonToStdout)"), script.index("[System.IO.File]::WriteAllText"))
+
+class LocalAssistantHTTPTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        cls.original_port = mod.PORT
+        cls.server = mod.ThreadingHTTPServer((mod.HOST, 0), mod.Handler)
+        mod.PORT = cls.server.server_port
+        mod.Handler.token = "unit-test-token"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+        mod.PORT = cls.original_port
+        mod.Handler.token = ""
+
+    def post(self, origin_marker):
+        import http.client
+        import json
+        headers = {"Authorization": "Bearer unit-test-token", "Content-Type": "application/json"}
+        if origin_marker is not False:
+            headers["Origin"] = origin_marker
+        conn = http.client.HTTPConnection(mod.HOST, mod.PORT, timeout=3)
+        try:
+            with mock.patch.object(mod, "chat", return_value={"reply": "ok", "tools_used": []}):
+                body = json.dumps({"messages": [{"role": "user", "content": "test"}]})
+                conn.request("POST", "/api/chat", body=body, headers=headers)
+                response = conn.getresponse()
+                payload = json.loads(response.read().decode("utf-8"))
+                return response.status, payload
+        finally:
+            conn.close()
+
+    def test_http_same_origin_and_missing_origin_with_token(self):
+        status, payload = self.post("http://%s:%s" % (mod.HOST, mod.PORT))
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["reply"], "ok")
+        status, payload = self.post(False)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["reply"], "ok")
+
+    def test_http_cross_origin_is_rejected_with_diagnostics(self):
+        status, payload = self.post("http://attacker.invalid")
+        self.assertEqual(status, 403)
+        self.assertEqual(payload["error"], "origin rejected")
+        self.assertEqual(payload["received_origin"], "http://attacker.invalid")
+        self.assertEqual(payload["received_host"], "%s:%s" % (mod.HOST, mod.PORT))
 
 if __name__ == "__main__":
     unittest.main()

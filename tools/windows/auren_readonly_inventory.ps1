@@ -170,7 +170,7 @@ $foundPaths = @($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -Path
 
 # Bounded, known-location discovery only. No recursive scan of entire drives.
 $imageAiInstallations = @()
-$modelCategories = @("Stable-diffusion","checkpoints","Lora","loras","VAE","vae","ControlNet","controlnet","ESRGAN","upscale_models","clip","text_encoders","diffusion_models","unet","embeddings","hypernetworks")
+$modelCategories = @("Stable-diffusion","StableDiffusion","checkpoints","Lora","loras","VAE","vae","ControlNet","controlnet","ESRGAN","upscale_models","clip","text_encoders","diffusion_models","unet","embeddings","hypernetworks")
 foreach ($base in ($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -Unique)) {
     $markers = @()
     if (Test-Path -LiteralPath (Join-Path $base "webui-user.bat")) { $markers += "a1111_or_forge" }

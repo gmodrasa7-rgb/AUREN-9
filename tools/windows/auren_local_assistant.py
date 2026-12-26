@@ -16,7 +16,7 @@ MAX_HISTORY = 12
 SYSTEM = """당신은 AUREN의 한국어 PC 보조자입니다.
 사용자의 요청을 정확히 이해하고 간결하게 답하십시오.
 PC 상태를 물으면 제공된 읽기 전용 도구만 사용하십시오.
-임의 명령 실행, PowerShell 생성/실행, 파일 수정/삭제, 설치, 관리자 권한, 외부 전송을 할 수 있다고 주장하지 마십시오.
+임의 명령 실행, 임의 PowerShell 명령 생성/실행, 파일 수정/삭제, 설치, 관리자 권한, 외부 전송을 할 수 있다고 주장하지 마십시오.
 도구 결과에 없는 사실을 만들어내지 마십시오. 도구가 실패하면 실패했다고 말하십시오.
 현재 첫 버전은 PC/디스크/Ollama 및 AI 그림 환경의 읽기 전용 조회만 지원합니다. 변경 작업은 지원하지 않습니다."""
 
@@ -81,7 +81,7 @@ def get_image_ai_inventory():
     try:
         completed = subprocess.run(
             [powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
-             "-ExecutionPolicy", "Bypass", "-File", str(script), "-JsonToStdout"],
+             "-File", str(script), "-JsonToStdout"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=90, check=False
         )
@@ -152,11 +152,11 @@ def chat(messages):
 PAGE = r"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AUREN PC 비서</title>
 <style>
 :root{color-scheme:dark}body{margin:0;background:#111827;color:#e5e7eb;font:16px system-ui,sans-serif}main{max-width:820px;margin:auto;padding:20px;min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column}h1{font-size:22px;margin:4px 0}.sub{color:#9ca3af;font-size:13px}.log{flex:1;min-height:45vh;overflow:auto;margin:18px 0;padding:12px;background:#1f2937;border-radius:14px}.msg{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;margin:8px 0;border-radius:10px;line-height:1.5}.user{background:#164e63;margin-left:12%}.assistant{background:#374151;margin-right:8%}.bar{display:flex;gap:8px}textarea{flex:1;resize:vertical;min-height:54px;max-height:180px;border-radius:10px;padding:12px;background:#1f2937;color:white;border:1px solid #4b5563;font:inherit}button{background:#2563eb;color:white;border:0;border-radius:10px;padding:0 20px;font-weight:700}button:disabled{opacity:.5}.foot{font-size:12px;color:#9ca3af;margin-top:12px}
-</style></head><body><main><h1>AUREN PC 비서</h1><div class="sub">로컬 Ollama · 127.0.0.1 · 읽기 전용 1차 버전</div><div id="log" class="log"><div class="msg assistant">한국어로 PC 상태를 물어보세요. 예: “내 PC와 Ollama 상태 점검해.”</div></div><div class="bar"><textarea id="prompt" placeholder="PC에 요청할 내용을 입력하세요"></textarea><button id="send">전송</button></div><div class="foot">현재는 PC·디스크·Ollama 조회만 가능합니다. 설치·삭제·파일 변경·임의 명령 실행은 차단되어 있습니다.</div></main>
+</style></head><body><main><h1>AUREN PC 비서</h1><div class="sub">로컬 Ollama · 127.0.0.1 · 읽기 전용 1차 버전</div><div id="log" class="log"><div class="msg assistant">한국어로 PC 상태를 물어보세요. 예: “내 PC와 Ollama 상태 점검해.”</div></div><div class="bar"><textarea id="prompt" placeholder="PC에 요청할 내용을 입력하세요"></textarea><button id="send">전송</button></div><div class="foot">현재는 PC·디스크·Ollama·AI 그림 환경의 읽기 전용 조회만 가능합니다. 설치·삭제·파일 변경·임의 명령 실행은 차단되어 있습니다.</div></main>
 <script>
 const TOKEN="__TOKEN__";const log=document.getElementById('log'),input=document.getElementById('prompt'),send=document.getElementById('send');let history=[];
 function add(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight}
-async function submit(){const text=input.value.trim();if(!text||send.disabled)return;input.value='';add('user',text);history.push({role:'user',content:text});history=history.slice(-10);send.disabled=true;send.textContent='처리 중';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({messages:history})});const j=await r.json();if(!r.ok)throw new Error(j.error||'요청 실패');add('assistant',j.reply||'응답 없음');history.push({role:'assistant',content:j.reply||''});history=history.slice(-10)}catch(e){add('assistant','오류: '+e.message)}finally{send.disabled=false;send.textContent='전송';input.focus()}}
+async function submit(){const text=input.value.trim();if(!text||send.disabled)return;input.value='';add('user',text);history.push({role:'user',content:text});history=history.slice(-10);send.disabled=true;send.textContent='처리 중';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN},body:JSON.stringify({messages:history})});const j=await r.json();if(!r.ok){const detail=j.error==='origin rejected'?` [Origin=${j.received_origin||'(missing)'}, Host=${j.received_host||'(missing)'}]`:'';throw new Error((j.error||'요청 실패')+detail)}add('assistant',j.reply||'응답 없음');history.push({role:'assistant',content:j.reply||''});history=history.slice(-10)}catch(e){add('assistant','오류: '+e.message)}finally{send.disabled=false;send.textContent='전송';input.focus()}}
 send.addEventListener('click',submit);input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}})
 </script></body></html>"""
 
@@ -175,7 +175,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._safe_host(): return self._send(403,{"error":"host rejected"})
         if self.path!="/api/chat": return self._send(404,{"error":"not found"})
-        if not origin_allowed(self.headers.get("Origin"), self.headers.get("Host", "")): return self._send(403,{"error":"origin rejected"})
+        origin = self.headers.get("Origin")
+        host = self.headers.get("Host", "")
+        if not origin_allowed(origin, host):
+            return self._send(403, {
+                "error": "origin rejected",
+                "received_origin": origin if origin is not None else "(missing)",
+                "received_host": host or "(missing)",
+            })
         if not secrets.compare_digest(self.headers.get("Authorization",""),"Bearer "+self.token): return self._send(401,{"error":"unauthorized"})
         try:
             size=int(self.headers.get("Content-Length","0"))
@@ -190,7 +197,13 @@ class Handler(BaseHTTPRequestHandler):
 
 def origin_allowed(origin: str | None, host: str) -> bool:
     """Accept only an HTTP origin matching this loopback server's allowed host."""
-    if host.lower() not in (f"{HOST}:{PORT}", f"localhost:{PORT}") or not origin:
+    if host.lower() not in (f"{HOST}:{PORT}", f"localhost:{PORT}"):
+        return False
+    # Missing Origin is tolerated only after Host validation; the per-process
+    # bearer token remains mandatory in do_POST. Some local clients omit Origin.
+    if origin is None:
+        return True
+    if not origin:
         return False
     try:
         parsed = urlsplit(origin)

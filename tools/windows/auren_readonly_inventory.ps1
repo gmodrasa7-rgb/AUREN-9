@@ -5,7 +5,7 @@ $ErrorActionPreference = "SilentlyContinue"
 function Get-CommandInfo([string]$Name) {
     $c = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -eq $c) { return $null }
-    return [ordered]@{ name = $Name; source = $c.Source; commandType = [string]$c.CommandType }
+    return [ordered]@{ name = $Name; source = (Redact-Path $c.Source); commandType = [string]$c.CommandType }
 }
 function Get-LocalHttp([string]$Uri) {
     try {
@@ -49,6 +49,9 @@ if ($ollamaCmd) {
 }
 $ollamaTags = Get-LocalHttp "http://127.0.0.1:11434/api/tags"
 $ollamaPs = Get-LocalHttp "http://127.0.0.1:11434/api/ps"
+$nvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue | Select-Object -First 1
+$nvidiaSummary = $null
+if ($nvidiaSmi) { $nvidiaSummary = (& $nvidiaSmi.Source --query-gpu=name,driver_version,memory.total,memory.used,temperature.gpu --format=csv,noheader 2>&1 | Out-String).Trim() }
 
 $pythonCommands = @("python","py") | ForEach-Object { Get-CommandInfo $_ } | Where-Object { $_ -ne $null }
 $processes = @(Get-Process | Where-Object {
@@ -97,6 +100,7 @@ $result = [ordered]@{
         logicalProcessors = $cs.NumberOfLogicalProcessors
         physicalMemoryGB = [math]::Round(([double]$cs.TotalPhysicalMemory / 1GB), 1)
         gpu = $gpu
+        nvidiaSmi = $nvidiaSummary
         disks = $disks
     }
     software = [ordered]@{

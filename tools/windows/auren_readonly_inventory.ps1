@@ -1,0 +1,129 @@
+# AUREN read-only Windows inventory
+# Compatible with Windows PowerShell 5.1+. No installation, configuration, or system changes.
+$ErrorActionPreference = "SilentlyContinue"
+
+function Get-CommandInfo([string]$Name) {
+    $c = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -eq $c) { return $null }
+    return [ordered]@{ name = $Name; source = $c.Source; commandType = [string]$c.CommandType }
+}
+function Get-LocalHttp([string]$Uri) {
+    try {
+        return Invoke-RestMethod -Uri $Uri -Method Get -TimeoutSec 3 -ErrorAction Stop
+    } catch {
+        return $null
+    }
+}
+function Redact-Path([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) { return $Value }
+    $u = [Environment]::GetFolderPath("UserProfile")
+    if ($u -and $Value.StartsWith($u, [StringComparison]::OrdinalIgnoreCase)) {
+        return "%USERPROFILE%" + $Value.Substring($u.Length)
+    }
+    return $Value
+}
+
+$os = Get-CimInstance Win32_OperatingSystem
+$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+$cs = Get-CimInstance Win32_ComputerSystem
+$gpu = @(Get-CimInstance Win32_VideoController | ForEach-Object {
+    [ordered]@{
+        name = $_.Name
+        driverVersion = $_.DriverVersion
+        adapterRAM_GB = if ($_.AdapterRAM) { [math]::Round(([double]$_.AdapterRAM / 1GB), 2) } else { $null }
+    }
+})
+$disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+    [ordered]@{
+        drive = $_.DeviceID
+        sizeGB = if ($_.Size) { [math]::Round(([double]$_.Size / 1GB), 1) } else { $null }
+        freeGB = if ($_.FreeSpace) { [math]::Round(([double]$_.FreeSpace / 1GB), 1) } else { $null }
+    }
+})
+$ollamaVersion = $null
+$ollamaList = $null
+$ollamaCmd = Get-Command ollama -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($ollamaCmd) {
+    $ollamaVersion = (& $ollamaCmd.Source --version 2>&1 | Out-String).Trim()
+    $ollamaList = (& $ollamaCmd.Source list 2>&1 | Out-String).Trim()
+}
+$ollamaTags = Get-LocalHttp "http://127.0.0.1:11434/api/tags"
+$ollamaPs = Get-LocalHttp "http://127.0.0.1:11434/api/ps"
+
+$pythonCommands = @("python","py") | ForEach-Object { Get-CommandInfo $_ } | Where-Object { $_ -ne $null }
+$processes = @(Get-Process | Where-Object {
+    $_.ProcessName -match "ollama|comfy|python|opencode|antigravity|computer.?agent|localharness"
+} | ForEach-Object {
+    [ordered]@{ name = $_.ProcessName; id = $_.Id }
+})
+$uninstallRoots = @(
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*"
+)
+$apps = @()
+foreach ($root in $uninstallRoots) {
+    $apps += Get-ItemProperty $root | Where-Object {
+        $_.DisplayName -match "ComfyUI|Ollama|OpenCode|LM Studio|AnythingLLM|OpenHands|Python|Git"
+    } | ForEach-Object {
+        [ordered]@{ name = $_.DisplayName; version = $_.DisplayVersion; installLocation = (Redact-Path $_.InstallLocation) }
+    }
+}
+$candidatePaths = @(
+    "$env:USERPROFILE\ComfyUI",
+    "$env:USERPROFILE\ComfyUI_windows_portable",
+    "$env:USERPROFILE\Documents\ComfyUI",
+    "C:\ComfyUI",
+    "C:\ComfyUI_windows_portable",
+    "C:\AI\ComfyUI",
+    "C:\IRIS_WORK"
+)
+$foundPaths = @($candidatePaths | Where-Object { Test-Path $_ } | ForEach-Object { Redact-Path $_ })
+
+$result = [ordered]@{
+    reportType = "AUREN_READ_ONLY_WINDOWS_INVENTORY"
+    schemaVersion = 1
+    collectedAtUtc = [DateTime]::UtcNow.ToString("o")
+    collectionMode = "READ_ONLY"
+    windows = [ordered]@{
+        caption = $os.Caption
+        version = $os.Version
+        build = $os.BuildNumber
+        architecture = $os.OSArchitecture
+        powershell = $PSVersionTable.PSVersion.ToString()
+    }
+    hardware = [ordered]@{
+        cpu = $cpu.Name
+        logicalProcessors = $cs.NumberOfLogicalProcessors
+        physicalMemoryGB = [math]::Round(([double]$cs.TotalPhysicalMemory / 1GB), 1)
+        gpu = $gpu
+        disks = $disks
+    }
+    software = [ordered]@{
+        ollamaCommand = [bool]$ollamaCmd
+        ollamaVersion = $ollamaVersion
+        ollamaList = $ollamaList
+        ollamaApiTags = if ($ollamaTags) { $ollamaTags.models | ForEach-Object { [ordered]@{ name=$_.name; sizeGB=[math]::Round(([double]$_.size / 1GB),2); modified_at=$_.modified_at } } } else { $null }
+        ollamaRunningModels = if ($ollamaPs) { $ollamaPs.models | ForEach-Object { [ordered]@{ name=$_.name; sizeGB=[math]::Round(([double]$_.size / 1GB),2); sizeVRAM_GB=[math]::Round(([double]$_.size_vram / 1GB),2) } } } else { $null }
+        pythonCommands = $pythonCommands
+        matchingInstalledApps = $apps
+        matchingProcesses = $processes
+        candidateDirectoriesFound = $foundPaths
+    }
+    limitations = @(
+        "Read-only inventory only; no package installation or configuration changes.",
+        "Installed-app registry and candidate-directory checks are incomplete discovery methods, not proof of absence.",
+        "No file contents, credentials, tokens, browser history, or personal documents are collected."
+    )
+}
+$json = $result | ConvertTo-Json -Depth 8
+$desktop = [Environment]::GetFolderPath("Desktop")
+if ([string]::IsNullOrWhiteSpace($desktop)) { $desktop = $env:TEMP }
+$outFile = Join-Path $desktop "AUREN_Windows_Inventory.json"
+[System.IO.File]::WriteAllText($outFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host ""
+Write-Host "AUREN read-only inventory finished." -ForegroundColor Green
+Write-Host "Report: $outFile"
+Write-Host "No installation or system configuration was changed."
+Write-Host ""
+Read-Host "Press Enter to close"

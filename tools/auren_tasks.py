@@ -102,9 +102,36 @@ def latest_receipt(con, task_id, stage):
     row = con.execute("SELECT payload_json FROM execution_receipts WHERE task_id=? AND stage=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1", (task_id, stage)).fetchone()
     return json.loads(row[0]) if row else None
 
+def validate_context_retrieval(context):
+    """Validate context provenance before a task can leave PROPOSED."""
+    if not isinstance(context, dict):
+        raise ValueError("evidence-gate: context_retrieval must be an object")
+    outcome = context.get("outcome")
+    if outcome not in {"FOUND", "NOT_FOUND"}:
+        raise ValueError("evidence-gate: context outcome must be FOUND or a completed NOT_FOUND search; NOT_RETRIEVED/ACCESS_BLOCKED fail closed")
+    if context.get("search_completed") is not True:
+        raise ValueError("evidence-gate: context search must be explicitly completed")
+    searched = context.get("searched_sources")
+    if not isinstance(searched, list) or not searched or any(not isinstance(x, str) or not x.strip() for x in searched):
+        raise ValueError("evidence-gate: searched_sources must list the repositories or records actually checked")
+    if not isinstance(context.get("retrieval_method"), str) or not context["retrieval_method"].strip():
+        raise ValueError("evidence-gate: retrieval_method is required")
+    if context.get("scope_match") is not True:
+        raise ValueError("evidence-gate: context search scope must match the task")
+    if outcome == "FOUND":
+        refs = context.get("source_refs")
+        if not isinstance(refs, list) or not refs or any(not isinstance(x, str) or not x.strip() for x in refs):
+            raise ValueError("evidence-gate: FOUND context requires source_refs")
+        if context.get("record_state") != "CURRENT":
+            raise ValueError("evidence-gate: stale, superseded, expired, poisoned, or contradictory context must be adjudicated before progression")
+    elif context.get("record_state") not in {None, "NONE"}:
+        raise ValueError("evidence-gate: NOT_FOUND context must use record_state NONE")
+    return context
+
+
 def gate(con, task_id, target, supplied):
     required = {
-        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed")),
+        "INVESTIGATED": ("INVESTIGATION", ("sources", "search_scope", "prior_work_reviewed", "context_retrieval")),
         "DESIGNED": ("DESIGN", ("acceptance_criteria", "falsification_test", "competing_hypothesis")),
         "IMPLEMENTED": ("IMPLEMENTATION", ("changed_paths", "change_summary")),
         "TESTED": ("TEST", ("command", "exit_code", "environment", "output_sha256", "output_reference")),
@@ -121,8 +148,10 @@ def gate(con, task_id, target, supplied):
     missing = [key for key in keys if key not in receipt or receipt[key] in (None, "", [])]
     if missing:
         raise ValueError(f"evidence-gate: {target} receipt missing fields: {', '.join(missing)}")
-    if target == "INVESTIGATED" and (receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]):
-        raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+    if target == "INVESTIGATED":
+        if receipt["prior_work_reviewed"] is not True or not isinstance(receipt["sources"], list) or not receipt["sources"]:
+            raise ValueError("evidence-gate: INVESTIGATED requires reviewed prior work and a non-empty source list")
+        validate_context_retrieval(receipt["context_retrieval"])
     if target == "DESIGNED":
         task = con.execute("SELECT acceptance_json FROM execution_tasks WHERE task_id=?", (task_id,)).fetchone()
         if receipt["acceptance_criteria"] != json.loads(task["acceptance_json"]):
@@ -217,7 +246,7 @@ def show_task(a):
 def next_task(a):
     """Return the next evidence-gated action for pending work."""
     next_steps = {
-        "PROPOSED": ("INVESTIGATED", "inspect prior work and primary sources", "INVESTIGATION"),
+        "PROPOSED": ("INVESTIGATED", "recover prior work; verify context freshness, scope, and primary sources", "INVESTIGATION"),
         "INVESTIGATED": ("DESIGNED", "freeze acceptance criteria, competing hypothesis, and falsification test", "DESIGN"),
         "DESIGNED": ("IMPLEMENTED", "make the smallest authorized change", "IMPLEMENTATION"),
         "IMPLEMENTED": ("TESTED", "run focused and regression tests; retain immutable output", "TEST"),

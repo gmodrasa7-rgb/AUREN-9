@@ -1,5 +1,6 @@
 # AUREN read-only Windows inventory
 # Compatible with Windows PowerShell 5.1+. No installation, configuration, or system changes.
+param([switch]$JsonToStdout)
 $ErrorActionPreference = "SilentlyContinue"
 
 function Get-CommandInfo([string]$Name) {
@@ -21,6 +22,42 @@ function Redact-Path([string]$Value) {
         return "%USERPROFILE%" + $Value.Substring($u.Length)
     }
     return $Value
+}
+function Get-PythonInfo([string]$PythonPath) {
+    $probe = @'
+import json, sys
+info = {"python": sys.version.split()[0], "executable": sys.executable}
+try:
+    import torch
+    info.update({"torch": torch.__version__, "torch_cuda": torch.version.cuda,
+                 "cuda_available": bool(torch.cuda.is_available())})
+except Exception as exc:
+    info["torch_error"] = type(exc).__name__
+print(json.dumps(info))
+'@
+    $job = $null
+    try {
+        $job = Start-Job -ScriptBlock {
+            param($exe, $code)
+            & $exe -I -c $code 2>$null
+        } -ArgumentList $PythonPath, $probe
+        if (-not (Wait-Job -Job $job -Timeout 12)) {
+            Stop-Job -Job $job
+            return [ordered]@{ path=(Redact-Path $PythonPath); status="TIMEOUT" }
+        }
+        $raw = (Receive-Job -Job $job | Out-String).Trim()
+        if ([string]::IsNullOrWhiteSpace($raw)) {
+            return [ordered]@{ path=(Redact-Path $PythonPath); status="NO_OUTPUT" }
+        }
+        $info = $raw | ConvertFrom-Json -ErrorAction Stop
+        $info | Add-Member -NotePropertyName path -NotePropertyValue (Redact-Path $PythonPath)
+        $info | Add-Member -NotePropertyName status -NotePropertyValue "OK"
+        return $info
+    } catch {
+        return [ordered]@{ path=(Redact-Path $PythonPath); status="ERROR"; error=$_.Exception.GetType().Name }
+    } finally {
+        if ($job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 $os = Get-CimInstance Win32_OperatingSystem
@@ -75,13 +112,77 @@ foreach ($root in $uninstallRoots) {
 $candidatePaths = @(
     "$env:USERPROFILE\ComfyUI",
     "$env:USERPROFILE\ComfyUI_windows_portable",
+    "$env:USERPROFILE\ComfyUI_windows_portable\ComfyUI",
     "$env:USERPROFILE\Documents\ComfyUI",
+    "$env:USERPROFILE\stable-diffusion-webui",
+    "$env:USERPROFILE\stable-diffusion-webui-forge",
     "C:\ComfyUI",
     "C:\ComfyUI_windows_portable",
+    "C:\ComfyUI_windows_portable\ComfyUI",
     "C:\AI\ComfyUI",
-    "C:\IRIS_WORK"
-)
-$foundPaths = @($candidatePaths | Where-Object { Test-Path $_ } | ForEach-Object { Redact-Path $_ })
+    "C:\IRIS_WORK",
+    "C:\sd.webui",
+    "C:\stable-diffusion-webui",
+    "C:\stable-diffusion-webui-forge",
+    "C:\Forge",
+    "D:\ComfyUI",
+    "D:\ComfyUI_windows_portable",
+    "D:\AI\ComfyUI",
+    "D:\sd.webui",
+    "E:\ComfyUI",
+    "E:\ComfyUI_windows_portable",
+    "E:\AI\ComfyUI",
+    "E:\sd.webui"
+) | Select-Object -Unique
+$foundPaths = @($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | ForEach-Object { Redact-Path $_ })
+
+# Bounded, known-location discovery only. No recursive scan of entire drives.
+$imageAiInstallations = @()
+$modelCategories = @("Stable-diffusion","checkpoints","Lora","loras","VAE","vae","ControlNet","controlnet","ESRGAN","upscale_models","clip","text_encoders","diffusion_models","unet","embeddings","hypernetworks")
+foreach ($base in ($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -Unique)) {
+    $markers = @()
+    if (Test-Path -LiteralPath (Join-Path $base "webui-user.bat")) { $markers += "a1111_or_forge" }
+    if ((Test-Path -LiteralPath (Join-Path $base "main.py")) -and (Test-Path -LiteralPath (Join-Path $base "nodes.py"))) { $markers += "comfyui" }
+    if (Test-Path -LiteralPath (Join-Path $base "NAIA_web_headless.py")) { $markers += "naia2_source" }
+    if ((Test-Path -LiteralPath (Join-Path $base "NAIA.exe")) -or (Test-Path -LiteralPath (Join-Path $base "NAIA2.0.exe"))) { $markers += "naia2_portable" }
+    if ($markers.Count -eq 0) { continue }
+
+    $pythonCandidates = @(
+        (Join-Path $base "venv\Scripts\python.exe"),
+        (Join-Path $base ".venv\Scripts\python.exe"),
+        (Join-Path $base "system\python\python.exe"),
+        (Join-Path $base "python_embeded\python.exe"),
+        (Join-Path $base "python_embedded\python.exe"),
+        (Join-Path $base "python\python.exe"),
+        (Join-Path (Split-Path $base -Parent) "python_embeded\python.exe"),
+        (Join-Path (Split-Path $base -Parent) "python_embedded\python.exe")
+    ) | Select-Object -Unique
+    $pythonEnvs = @()
+    foreach ($pythonPath in ($pythonCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -Unique)) {
+        if ($pythonEnvs.Count -lt 4) { $pythonEnvs += Get-PythonInfo $pythonPath }
+    }
+    $modelDirectories = @()
+    foreach ($category in $modelCategories) {
+        $modelPath = Join-Path (Join-Path $base "models") $category
+        if (Test-Path -LiteralPath $modelPath -PathType Container) {
+            $modelDirectories += [ordered]@{ category=$category; path=(Redact-Path $modelPath) }
+        }
+    }
+    $customNodesPath = Join-Path $base "custom_nodes"
+    $customNodes = @()
+    if (Test-Path -LiteralPath $customNodesPath -PathType Container) {
+        $customNodes = @(Get-ChildItem -LiteralPath $customNodesPath -Directory | Select-Object -First 200 -ExpandProperty Name)
+    }
+    $imageAiInstallations += [ordered]@{
+        path = (Redact-Path $base)
+        markers = $markers
+        pythonEnvironments = $pythonEnvs
+        modelDirectories = $modelDirectories
+        customNodeCount = $customNodes.Count
+        customNodes = $customNodes
+        extraModelPathsExists = (Test-Path -LiteralPath (Join-Path $base "extra_model_paths.yaml") -PathType Leaf)
+    }
+}
 
 $result = [ordered]@{
     reportType = "AUREN_READ_ONLY_WINDOWS_INVENTORY"
@@ -114,13 +215,24 @@ $result = [ordered]@{
         matchingProcesses = $processes
         candidateDirectoriesFound = $foundPaths
     }
+    imageAi = [ordered]@{
+        discoveredCount = $imageAiInstallations.Count
+        installations = $imageAiInstallations
+        searchMethod = "bounded_known_locations"
+    }
     limitations = @(
         "Read-only inventory only; no package installation or configuration changes.",
+        "Image-AI discovery checks known candidate locations only; it does not recursively scan whole drives.",
+        "Python/Torch probing is capped at four environments per discovered installation and 12 seconds per probe.",
         "Installed-app registry and candidate-directory checks are incomplete discovery methods, not proof of absence.",
         "No file contents, credentials, tokens, browser history, or personal documents are collected."
     )
 }
-$json = $result | ConvertTo-Json -Depth 8
+$json = $result | ConvertTo-Json -Depth 10
+if ($JsonToStdout) {
+    [Console]::Out.WriteLine($json)
+    return
+}
 $desktop = [Environment]::GetFolderPath("Desktop")
 if ([string]::IsNullOrWhiteSpace($desktop)) { $desktop = $env:TEMP }
 $outFile = Join-Path $desktop "AUREN_Windows_Inventory.json"

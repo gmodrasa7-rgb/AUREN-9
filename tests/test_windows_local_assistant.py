@@ -69,6 +69,13 @@ class LocalAssistantTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mod.dispatch_tool("get_image_ai_inventory", {"root":"C:\\\\"})
 
+    def test_forge_neo_installation_and_model_ref_are_discovered(self):
+        script = (ROOT / "tools" / "windows" / "auren_readonly_inventory.ps1").read_text(encoding="utf-8")
+        self.assertIn(r"C:\sd-webui-forge-neo", script)
+        self.assertIn("--model-ref", script)
+        self.assertIn("modelRefDirectories", script)
+        self.assertIn("Read, never execute, webui-user.bat", script)
+
     def test_inventory_script_uses_metadata_only_python_probe(self):
         script = (ROOT / "tools" / "windows" / "auren_readonly_inventory.ps1").read_text(encoding="utf-8")
         self.assertIn('cudaRuntimeProbe = "NOT_RUN_READ_ONLY"', script)

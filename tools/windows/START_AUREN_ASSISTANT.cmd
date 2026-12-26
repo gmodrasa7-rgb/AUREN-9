@@ -1,16 +1,36 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 chcp 65001 >nul
+title AUREN PC Assistant
+
+set "AUREN_SCRIPT=%~dp0auren_local_assistant.py"
+if not exist "%AUREN_SCRIPT%" (
+  echo [ERROR] AUREN assistant script not found:
+  echo "%AUREN_SCRIPT%"
+  pause
+  exit /b 2
+)
+
 set "AUREN_PY=C:\sd.webui\system\python\python.exe"
-if exist "%AUREN_PY%" (
-  "%AUREN_PY%" "%~dp0auren_local_assistant.py"
-) else (
+if not exist "%AUREN_PY%" set "AUREN_PY="
+if not defined AUREN_PY (
   where python >nul 2>nul
   if errorlevel 1 (
-    echo Python을 찾지 못했습니다. 기존 Python을 변경하거나 설치하지 않았습니다.
+    echo [ERROR] Python was not found. No Python environment was changed.
     pause
-    exit /b 1
+    exit /b 3
   )
-  python "%~dp0auren_local_assistant.py"
+  set "AUREN_PY=python"
 )
-if errorlevel 1 pause
+
+echo [AUREN] Python: %AUREN_PY%
+echo [AUREN] Script: %AUREN_SCRIPT%
+echo [AUREN] Starting local assistant. Keep this window open.
+"%AUREN_PY%" -u "%AUREN_SCRIPT%"
+set "AUREN_EXIT=%ERRORLEVEL%"
+if not "%AUREN_EXIT%"=="0" (
+  echo.
+  echo [ERROR] AUREN exited with code %AUREN_EXIT%.
+  pause
+)
+exit /b %AUREN_EXIT%

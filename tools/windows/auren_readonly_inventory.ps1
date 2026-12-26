@@ -24,39 +24,62 @@ function Redact-Path([string]$Value) {
     return $Value
 }
 function Get-PythonInfo([string]$PythonPath) {
-    $probe = @'
-import json, sys
-info = {"python": sys.version.split()[0], "executable": sys.executable}
-try:
-    import torch
-    info.update({"torch": torch.__version__, "torch_cuda": torch.version.cuda,
-                 "cuda_available": bool(torch.cuda.is_available())})
-except Exception as exc:
-    info["torch_error"] = type(exc).__name__
-print(json.dumps(info))
-'@
-    $job = $null
+    # Read executable/venv/package metadata only. Do not execute an installed Python environment.
     try {
-        $job = Start-Job -ScriptBlock {
-            param($exe, $code)
-            & $exe -I -c $code 2>$null
-        } -ArgumentList $PythonPath, $probe
-        if (-not (Wait-Job -Job $job -Timeout 12)) {
-            Stop-Job -Job $job
-            return [ordered]@{ path=(Redact-Path $PythonPath); status="TIMEOUT" }
+        $pythonDir = Split-Path $PythonPath -Parent
+        $venvRoot = $pythonDir
+        if ((Split-Path $pythonDir -Leaf) -ieq "Scripts") {
+            $venvRoot = Split-Path $pythonDir -Parent
         }
-        $raw = (Receive-Job -Job $job | Out-String).Trim()
-        if ([string]::IsNullOrWhiteSpace($raw)) {
-            return [ordered]@{ path=(Redact-Path $PythonPath); status="NO_OUTPUT" }
+        $pythonVersion = $null
+        try {
+            $pythonVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($PythonPath).ProductVersion
+        } catch { }
+        $venvConfig = Join-Path $venvRoot "pyvenv.cfg"
+        if (Test-Path -LiteralPath $venvConfig -PathType Leaf) {
+            $cfg = Get-Content -LiteralPath $venvConfig -Raw
+            if ($cfg -match '(?m)^version\s*=\s*([^\r\n]+)') { $pythonVersion = $Matches[1].Trim() }
         }
-        $info = $raw | ConvertFrom-Json -ErrorAction Stop
-        $info | Add-Member -NotePropertyName path -NotePropertyValue (Redact-Path $PythonPath)
-        $info | Add-Member -NotePropertyName status -NotePropertyValue "OK"
-        return $info
+        $siteCandidates = @(
+            (Join-Path $pythonDir "Lib\site-packages"),
+            (Join-Path $venvRoot "Lib\site-packages")
+        ) | Select-Object -Unique
+        $torchVersion = $null
+        $torchCudaBuild = $null
+        $torchPresent = $false
+        foreach ($site in $siteCandidates) {
+            $versionFile = Join-Path $site "torch\version.py"
+            if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
+                $torchPresent = $true
+                $torchText = Get-Content -LiteralPath $versionFile -Raw
+                if ($torchText -match '(?m)^__version__\s*=\s*[''"]([^''"]+)[''"]') { $torchVersion = $Matches[1] }
+                if ($torchText -match '(?m)^cuda\s*=\s*[''"]([^''"]*)[''"]') { $torchCudaBuild = $Matches[1] }
+                break
+            }
+            $metadata = Get-ChildItem -LiteralPath $site -Directory -Filter "torch-*.dist-info" | Select-Object -First 1
+            if ($metadata) {
+                $torchPresent = $true
+                $metadataFile = Join-Path $metadata.FullName "METADATA"
+                if (Test-Path -LiteralPath $metadataFile -PathType Leaf) {
+                    $metaText = Get-Content -LiteralPath $metadataFile -TotalCount 30
+                    $versionLine = $metaText | Where-Object { $_ -match '^Version:\s*' } | Select-Object -First 1
+                    if ($versionLine -match '^Version:\s*(.+)$') { $torchVersion = $Matches[1].Trim() }
+                }
+                break
+            }
+        }
+        return [ordered]@{
+            path = (Redact-Path $PythonPath)
+            pythonVersion = $pythonVersion
+            pythonVersionSource = if (Test-Path -LiteralPath $venvConfig -PathType Leaf) { "pyvenv.cfg_or_executable_metadata" } else { "executable_metadata" }
+            torchPresent = $torchPresent
+            torchVersion = $torchVersion
+            torchCudaBuild = $torchCudaBuild
+            cudaRuntimeProbe = "NOT_RUN_READ_ONLY"
+            status = "METADATA_ONLY"
+        }
     } catch {
-        return [ordered]@{ path=(Redact-Path $PythonPath); status="ERROR"; error=$_.Exception.GetType().Name }
-    } finally {
-        if ($job) { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue }
+        return [ordered]@{ path=(Redact-Path $PythonPath); status="METADATA_READ_ERROR"; error=$_.Exception.GetType().Name }
     }
 }
 
@@ -255,7 +278,7 @@ $result = [ordered]@{
     limitations = @(
         "Read-only inventory only; no package installation or configuration changes.",
         "Image-AI discovery checks known candidate locations only; it does not recursively scan whole drives.",
-        "Python/Torch probing is capped at four environments per discovered installation and 12 seconds per probe.",
+        "Python/Torch discovery reads executable, pyvenv.cfg, and package metadata only; it does not execute the installed Python environments or probe CUDA runtime availability.",
         "Installed-app registry and candidate-directory checks are incomplete discovery methods, not proof of absence.",
         "No file contents, credentials, tokens, browser history, or personal documents are collected."
     )

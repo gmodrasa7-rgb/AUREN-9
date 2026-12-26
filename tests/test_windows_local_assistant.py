@@ -30,8 +30,12 @@ class LocalAssistantTests(unittest.TestCase):
         self.assertFalse(mod.origin_allowed("http://evil.example:8765", "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed("https://127.0.0.1:8765", "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed("null", "127.0.0.1:8765"))
-        self.assertTrue(mod.origin_allowed(None, "127.0.0.1:8765"))
+        self.assertTrue(mod.origin_allowed("http://127.0.0.1", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed(None, "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed(None, "evil.example:8765"))
+        self.assertFalse(mod.origin_allowed("http://127.0.0.1:8766", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed("http://127.0.0.1:80", "127.0.0.1:8765"))
+        self.assertFalse(mod.origin_allowed("http://localhost", "127.0.0.1:8765"))
         self.assertFalse(mod.origin_allowed("http://127.0.0.1:8765.evil.example", "127.0.0.1:8765"))
 
     def test_inventory_does_not_override_execution_policy(self):
@@ -94,10 +98,12 @@ class LocalAssistantHTTPTests(unittest.TestCase):
         mod.PORT = cls.original_port
         mod.Handler.token = ""
 
-    def post(self, origin_marker):
+    def post(self, origin_marker, include_token=True, content_type="application/json"):
         import http.client
         import json
-        headers = {"Authorization": "Bearer unit-test-token", "Content-Type": "application/json"}
+        headers = {"Content-Type": content_type}
+        if include_token:
+            headers["Authorization"] = "Bearer unit-test-token"
         if origin_marker is not False:
             headers["Origin"] = origin_marker
         conn = http.client.HTTPConnection(mod.HOST, mod.PORT, timeout=3)
@@ -111,13 +117,28 @@ class LocalAssistantHTTPTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_http_same_origin_and_missing_origin_with_token(self):
+    def test_http_same_origin_and_portless_loopback_origin_with_token(self):
         status, payload = self.post("http://%s:%s" % (mod.HOST, mod.PORT))
         self.assertEqual(status, 200)
         self.assertEqual(payload["reply"], "ok")
-        status, payload = self.post(False)
+        status, payload = self.post("http://%s" % mod.HOST)
         self.assertEqual(status, 200)
         self.assertEqual(payload["reply"], "ok")
+
+    def test_http_missing_origin_is_rejected(self):
+        status, payload = self.post(False)
+        self.assertEqual(status, 403)
+        self.assertEqual(payload["error"], "origin rejected")
+
+    def test_http_portless_origin_still_requires_token(self):
+        status, payload = self.post("http://%s" % mod.HOST, include_token=False)
+        self.assertEqual(status, 401)
+        self.assertEqual(payload["error"], "unauthorized")
+
+    def test_http_simple_content_type_is_rejected(self):
+        status, payload = self.post("http://%s:%s" % (mod.HOST, mod.PORT), content_type="text/plain")
+        self.assertEqual(status, 415)
+        self.assertEqual(payload["error"], "application/json required")
 
     def test_http_cross_origin_is_rejected_with_diagnostics(self):
         status, payload = self.post("http://attacker.invalid")

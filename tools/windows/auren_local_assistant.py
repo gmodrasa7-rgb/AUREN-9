@@ -4,6 +4,7 @@ from __future__ import annotations
 import json, os, platform, secrets, shutil, socket, subprocess, threading, time, urllib.error, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -174,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._safe_host(): return self._send(403,{"error":"host rejected"})
         if self.path!="/api/chat": return self._send(404,{"error":"not found"})
-        if self.headers.get("Origin") not in (f"http://{HOST}:{PORT}",f"http://localhost:{PORT}"): return self._send(403,{"error":"origin rejected"})
+        if not origin_allowed(self.headers.get("Origin"), self.headers.get("Host", "")): return self._send(403,{"error":"origin rejected"})
         if not secrets.compare_digest(self.headers.get("Authorization",""),"Bearer "+self.token): return self._send(401,{"error":"unauthorized"})
         try:
             size=int(self.headers.get("Content-Length","0"))
@@ -186,6 +187,24 @@ class Handler(BaseHTTPRequestHandler):
             self._send(503,{"error":"Ollama 연결 실패","detail":str(exc.reason)[:200]})
         except Exception as exc:
             self._send(400,{"error":str(exc)[:300]})
+
+def origin_allowed(origin: str | None, host: str) -> bool:
+    """Accept only an HTTP origin matching this loopback server's allowed host."""
+    if host.lower() not in (f"{HOST}:{PORT}", f"localhost:{PORT}") or not origin:
+        return False
+    try:
+        parsed = urlsplit(origin)
+        return (
+            parsed.scheme == "http"
+            and parsed.netloc.lower() == host.lower()
+            and parsed.path in ("", "/")
+            and not parsed.query
+            and not parsed.fragment
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except ValueError:
+        return False
 
 def main():
     token=secrets.token_urlsafe(32)

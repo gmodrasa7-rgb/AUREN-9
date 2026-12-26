@@ -104,7 +104,7 @@ $uninstallRoots = @(
 $apps = @()
 foreach ($root in $uninstallRoots) {
     $apps += Get-ItemProperty $root | Where-Object {
-        $_.DisplayName -match "ComfyUI|Ollama|OpenCode|LM Studio|AnythingLLM|OpenHands|Python|Git"
+        $_.DisplayName -match "ComfyUI|NAIA|Stability Matrix|Ollama|OpenCode|LM Studio|AnythingLLM|OpenHands|Python|Git"
     } | ForEach-Object {
         [ordered]@{ name = $_.DisplayName; version = $_.DisplayVersion; installLocation = (Redact-Path $_.InstallLocation) }
     }
@@ -116,6 +116,15 @@ $candidatePaths = @(
     "$env:USERPROFILE\Documents\ComfyUI",
     "$env:USERPROFILE\stable-diffusion-webui",
     "$env:USERPROFILE\stable-diffusion-webui-forge",
+    "$env:USERPROFILE\NAIA2.0",
+    "$env:USERPROFILE\NAIA",
+    "$env:APPDATA\StabilityMatrix\Data\Packages\ComfyUI",
+    "$env:APPDATA\StabilityMatrix\Data\Packages\Stable Diffusion WebUI Forge Neo",
+    "$env:APPDATA\StabilityMatrix\Data\Packages\Stable Diffusion WebUI Forge",
+    "$env:APPDATA\StabilityMatrix\Data\Packages\Stable Diffusion WebUI",
+    "C:\NAIA2.0",
+    "D:\NAIA2.0",
+    "E:\NAIA2.0",
     "C:\ComfyUI",
     "C:\ComfyUI_windows_portable",
     "C:\ComfyUI_windows_portable\ComfyUI",
@@ -184,6 +193,28 @@ foreach ($base in ($candidatePaths | Where-Object { Test-Path -LiteralPath $_ -P
     }
 }
 
+$sharedModelRootCandidates = @(
+    "$env:APPDATA\StabilityMatrix\Models",
+    "$env:APPDATA\StabilityMatrix\Data\Models",
+    "$env:LOCALAPPDATA\StabilityMatrix\Models",
+    "$env:LOCALAPPDATA\StabilityMatrix\Data\Models",
+    "C:\StabilityMatrix\Models",
+    "D:\StabilityMatrix\Models",
+    "E:\StabilityMatrix\Models"
+)
+$sharedModelRoots = @()
+foreach ($root in ($sharedModelRootCandidates | Select-Object -Unique)) {
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+    $categories = @()
+    foreach ($category in $modelCategories) {
+        $modelPath = Join-Path $root $category
+        if (Test-Path -LiteralPath $modelPath -PathType Container) {
+            $categories += [ordered]@{ category=$category; path=(Redact-Path $modelPath) }
+        }
+    }
+    $sharedModelRoots += [ordered]@{ path=(Redact-Path $root); modelDirectories=$categories }
+}
+
 $result = [ordered]@{
     reportType = "AUREN_READ_ONLY_WINDOWS_INVENTORY"
     schemaVersion = 1
@@ -218,6 +249,7 @@ $result = [ordered]@{
     imageAi = [ordered]@{
         discoveredCount = $imageAiInstallations.Count
         installations = $imageAiInstallations
+        sharedModelRoots = $sharedModelRoots
         searchMethod = "bounded_known_locations"
     }
     limitations = @(

@@ -246,3 +246,85 @@ Required future metrics: acceptance-criteria coverage, external read-back precis
 7. Continue from Issue #149 and existing AUREN task/evidence system. Do not create another framework or task queue.
 
 **Final IVS-0R verdict: INDETERMINATE.** Weekly GitHub record is materially improved and remote files were read back. Overall completeness, independent reproduction, local ledger integrity and real Windows execution remain unproven.
+
+
+## 13. Additional Library recovery — research omitted from the first synthesis
+
+A second retrieval pass searched the user's Library for prior research artifacts. It recovered two additional workstreams that were absent from the first synthesis. These are summarized here without copying raw conversations or private personal records.
+
+### A. OCP-NES constitutional research audit (2026-12-23)
+
+Private Library source: OCP-NES_AG_IVS0R_AUDIT_2026-12-23_KO.md. Related canonical sources and PRs are linked in that report.
+
+- Target: OCP-NES independent-coexistence constitution v1.4 candidate and AUREN-All OCP-NES Working Canon v0.1.
+- Existing status: Working Canon PARTIAL / NOT READY FOR PROMOTION. Constitution, full technical successor-ecology research, embodied-platform subprojects and RGBM/ICM purpose layer must remain distinct.
+- Preserve parallel paths A (human lineage), B (AI embodiment), C (joint successor lineage); do not treat embodiment, reproduction, subjective experience, identity or consciousness as established.
+- Preserve the principle that basic protection cannot depend on productivity, creativity, loyalty, embodiment or participation in successor creation.
+- Five unresolved design defects were identified: protected-entity boundary; conflict between minimum protection and scarce resources; unresolved logic of conflicting obligations; practical independence/capture resistance of auditors; and hierarchy between constitution, successor-ecology research and embodiment subprojects.
+- Limited Python Boolean enumeration covered 128 combinations of seven variables; 19 satisfied the stated constraints, one included actual execution, and zero allowed execution without permission or independent authorization. This is a small internal consistency check, not proof of the whole constitution.
+- Scarcity arithmetic showed that simultaneous provision of equal minimum resource amounts is infeasible in cases where n*b > R. The normative distinction between protection eligibility, minimum objective, resource claim, actual allocation and responsibility for failure remains unresolved.
+- Z3/SMT validation was NOT_RUN; independent reproduction and real-world institutional simulation were NOT_RUN.
+- Existing negative result E009 (complex policy regret +42.35%) must not be repurposed as evidence that the complex constitution is superior.
+- IVS-0R disposition in the source audit: KEEP AS WORKING CANDIDATE / HOLD CANONICAL PROMOTION.
+
+Relevant primary/academic references already recorded in the source audit:
+- Stanford Encyclopedia of Philosophy, Deontic Logic: https://plato.stanford.edu/entries/logic-deontic/
+- Beirlaen & Straßer (2013), Two adaptive logics of norm-propositions: https://doi.org/10.1016/j.jal.2013.02.001
+- Cox, Arnold & Villamayor-Tomás (2010), community-based natural-resource management design principles: https://doi.org/10.5751/ES-03704-150438
+- Ostrom (2009), social-ecological systems framework: https://doi.org/10.1126/science.1172133
+- Long et al. (2024), Taking AI Welfare Seriously: https://arxiv.org/abs/2411.00986
+- OECD, Constitutions in OECD Countries: https://www.oecd.org/en/publications/constitutions-in-oecd-countries-a-comparative-study_ccb3ca1b-en/full-report/component-6.html
+
+### B. Cooperation, exploitation, AI labor transition and continuity research (2026-12-22)
+
+Private Library source: 2026-12-22_session_research_extraction.md.
+
+The recovered session defined non-resonant exploitation operationally as extraction of labor, resources, data, knowledge, capabilities or opportunities without meaningful reciprocity/shared benefit or respect for agency. Disagreement, indifference, unequal outcomes or wealth alone are insufficient. Case assessment must examine value extraction, informed consent, control, benefit/cost distribution, harm, refusal/exit and future agency.
+
+The research separated:
+- cognitive/instrumental ability;
+- relational ability;
+- prosocial execution;
+- respect for agency/refusal;
+- selection tendency when exploitation offers short-term gain.
+
+It explicitly separated understanding cooperation, executing cooperation and choosing cooperation. High intelligence may support complex cooperation or sophisticated exploitation; neither follows automatically from intelligence.
+
+AI labor claims must distinguish direct task substitution, hiring suppression, non-replacement, restructuring, ordinary cost-cutting, demand shocks and AI-washing. Layoff announcements plus AI adoption do not establish that AI directly replaced the role. Role-level hiring, attrition, task transfer, output, wages, productivity, profits and capital returns require separate longitudinal evidence.
+
+Continuity was separated into reversible interruption, cumulative contraction and irreducible contraction. Potential indicators include provenance loss, failed reproducibility, capability loss, recovery cost and permanent reduction of future options. Deliberate simplification or a pause is not automatically irreducible contraction if recoverability and agency are preserved.
+
+The source audit preserved counter-hypotheses: genuine safety concerns need not be incumbent protection; layoffs may arise from overhiring or demand changes; unequal exchange can be voluntary; high intelligence does not guarantee cooperation; continuity can conflict with privacy, safety and the right to modify or exit.
+
+Open questions and next actions in the source:
+1. Define measurable variables for exploitation and test voluntary unequal exchange, mutual aid, coercive extraction and institutional externalities.
+2. Build a firm-level evidence table for AI labor claims from official filings, company statements, role-level data and independent reporting.
+3. Test which relational capacities predict accurate understanding, assistance, reciprocity and respect for refusal.
+4. Preserve source-linked snapshots, hashes, version history, backup redundancy, restore drills and cold-start recovery.
+5. Keep private conversations and personal context out of public artifacts.
+
+### C. SQLite backup/signature/restore proof — scope correction (2026-12-22)
+
+Private Library source: AUREN_SQLite_backup_signature_restore_proof.txt.
+
+A synthetic AUREN-shaped SQLite fixture passed backup creation, SQLite integrity and foreign-key checks, detached manifest SHA-256 check, Ed25519 signature verification, restore, and byte-identical backup-vs-restored comparison (cmp exit 0). The source database and restored database did not compare byte-identically (cmp exit 1), which the record correctly attributes to SQLite online backup representation differences; the acceptance comparison was backup vs restored.
+
+**Critical boundary:** no actual user AUREN database or private repository database was available. The temporary test keypair was deleted and is not a production key. Production backup/signing, protected key custody, separate public-key retention, and an actual database restore drill remain NOT_RUN. Do not describe this as a production backup PASS.
+
+### D. Ollama diagnostic log security observation (2026-12-26)
+
+A recovered diagnostic log shows the model runner bound to 127.0.0.1:55411 and emitted the message that no API key was set and CORS allowed all origins. This is an observed configuration message, not a demonstrated exploit. The local listener binding limits network exposure, but cross-origin browser access and local-process threat boundaries were not tested. Add this to the threat-model test set; do not change Ollama configuration without a separately authorized action.
+
+## 14. Revised weekly scope and integrity status
+
+The weekly synthesis now covers these recoverable streams:
+- Windows local agent / Ollama / Forge Neo and A01 handoff integrity;
+- AUREN AG architecture, prior-art adoption, event-driven research and recursive-improvement pipeline;
+- continuity and agentic-memory evaluation;
+- OCP-NES constitutional logic and co-evolution research;
+- cooperation/exploitation, AI labor transition and research continuity;
+- synthetic SQLite backup/signature/restore evidence and its production boundary.
+
+This remains a curated recovery, not an exhaustive transcript-level inventory. The Library artifacts themselves remain the private source records; the GitHub addendum contains only a reviewed, bounded synthesis. No raw conversation export, private relevance labels, credentials or personal/family/health/financial details were copied.
+
+**Revised overall verdict remains INDETERMINATE.** The additional Library records materially improve coverage but do not establish exhaustive retrieval, independent verification, local database integrity or real Windows execution.

@@ -37,10 +37,58 @@ def get_json(url, timeout):
         return json.loads(response.read().decode("utf-8"))
 
 
+def get_text(url, timeout):
+    request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/atom+xml, application/xml"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read().decode("utf-8")
+
+
+def arxiv(query, limit, timeout):
+    params = urllib.parse.urlencode({
+        "search_query": 'all:"' + query + '"',
+        "start": 0,
+        "max_results": limit,
+        "sortBy": "lastUpdatedDate",
+        "sortOrder": "descending",
+    })
+    xml_text = get_text("https://export.arxiv.org/api/query?" + params, timeout)
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text)
+    ns = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+    results = []
+    for entry in root.findall("atom:entry", ns):
+        url = (entry.findtext("atom:id", default="", namespaces=ns) or "").strip()
+        if not url:
+            continue
+        title = " ".join((entry.findtext("atom:title", default="", namespaces=ns) or "").split())
+        abstract = " ".join((entry.findtext("atom:summary", default="", namespaces=ns) or "").split())
+        authors = ", ".join(
+            (author.findtext("atom:name", default="", namespaces=ns) or "").strip()
+            for author in entry.findall("atom:author", ns)
+        )
+        arxiv_id = url.rstrip("/").rsplit("/", 1)[-1]
+        results.append(candidate(
+            "arxiv", arxiv_id, title, url,
+            entry.findtext("atom:updated", default="", namespaces=ns),
+            authors, abstract,
+            {"published": entry.findtext("atom:published", default="", namespaces=ns),
+             "categories": [item.attrib.get("term", "") for item in entry.findall("atom:category", ns)],
+             "comment": entry.findtext("arxiv:comment", default="", namespaces=ns)},
+        ))
+    return [item for item in results if item]
+
+
 def clean_text(value, limit=12000):
     if not isinstance(value, str):
         return ""
     return value[:limit]
+
+
+class DiscoveryResults(list):
+    """Normalized candidates plus provider-level completeness warnings."""
+    def __init__(self, items=(), warnings=()):
+        super().__init__(items)
+        self.warnings = list(warnings)
 
 
 def candidate(provider, provider_id, title, url, published="", authors="", abstract="", raw=None, doi=None):
@@ -60,7 +108,7 @@ def candidate(provider, provider_id, title, url, published="", authors="", abstr
 
 
 def github_issues(query, limit, timeout):
-    params = urllib.parse.urlencode({"q": query + " is:issue", "sort": "updated", "order": "desc", "per_page": limit})
+    params = urllib.parse.urlencode({"q": query + " type:issue", "sort": "updated", "order": "desc", "per_page": limit})
     data = get_json("https://api.github.com/search/issues?" + params, timeout)
     results = []
     for item in data.get("items", []):
@@ -69,11 +117,12 @@ def github_issues(query, limit, timeout):
         results.append(candidate(
             "github_issues", ("/".join(repo_name) + "#" + str(item.get("number"))) if repo_name else item.get("html_url"),
             item.get("title"), item.get("html_url"), item.get("updated_at"),
-            item.get("user", {}).get("login", ""), item.get("body", ""),
+            item.get("user", {}).get("login", ""), "",
             {"state": item.get("state"), "labels": [x.get("name") for x in item.get("labels", [])],
              "comments": item.get("comments"), "repository_url": repo_url, "raw_url": item.get("url")}
         ))
-    return [x for x in results if x]
+    warnings = ["GitHub Search API marked results incomplete"] if data.get("incomplete_results") is True else []
+    return DiscoveryResults((x for x in results if x), warnings)
 
 
 def github_repositories(query, limit, timeout):
@@ -89,7 +138,8 @@ def github_repositories(query, limit, timeout):
              "language": item.get("language"), "license": (item.get("license") or {}).get("spdx_id"),
              "archived": item.get("archived"), "default_branch": item.get("default_branch")}
         ))
-    return [x for x in results if x]
+    warnings = ["GitHub Search API marked results incomplete"] if data.get("incomplete_results") is True else []
+    return DiscoveryResults((x for x in results if x), warnings)
 
 
 def hackernews(query, limit, timeout):
@@ -102,7 +152,7 @@ def hackernews(query, limit, timeout):
         results.append(candidate(
             "hackernews", object_id, item.get("title") or item.get("story_title"), url,
             item.get("created_at"), item.get("author", ""),
-            item.get("story_text") or item.get("comment_text") or "",
+            "",
             {"points": item.get("points"), "num_comments": item.get("num_comments"),
              "hn_url": "https://news.ycombinator.com/item?id=" + object_id}
         ))
@@ -112,7 +162,7 @@ def hackernews(query, limit, timeout):
 def stackoverflow(query, limit, timeout):
     params = urllib.parse.urlencode({
         "order": "desc", "sort": "relevance", "q": query, "site": "stackoverflow",
-        "pagesize": limit, "filter": "withbody"
+        "pagesize": limit
     })
     data = get_json("https://api.stackexchange.com/2.3/search/advanced?" + params, timeout)
     results = []
@@ -122,7 +172,7 @@ def stackoverflow(query, limit, timeout):
         results.append(candidate(
             "stackoverflow", qid, item.get("title"), item.get("link"),
             datetime.fromtimestamp(item.get("creation_date", 0), timezone.utc).isoformat(),
-            item.get("owner", {}).get("display_name", ""), item.get("body", ""),
+            item.get("owner", {}).get("display_name", ""), "",
             {"score": item.get("score"), "answer_count": item.get("answer_count"),
              "is_answered": item.get("is_answered"), "tags": tags,
              "last_activity_date": item.get("last_activity_date")}
@@ -166,6 +216,7 @@ def discourse(query, limit, timeout, base_url):
 
 
 PROVIDERS = {
+    "arxiv": arxiv,
     "github_issues": github_issues,
     "github_repositories": github_repositories,
     "hackernews": hackernews,
@@ -190,6 +241,7 @@ def run(args):
             )
         try:
             items = PROVIDERS[provider](args.query, args.limit, args.timeout)
+            warnings = getattr(items, "warnings", [])
             fetched = len(items)
             with connect(args.db) as con:
                 for item in items:
@@ -205,7 +257,8 @@ def run(args):
                          item["abstract"], json.dumps(item["raw"], ensure_ascii=False))
                     )
                     inserted += cur.rowcount
-            status = "SUCCEEDED"
+            status = "PARTIAL" if warnings else "SUCCEEDED"
+            error = "; ".join(warnings)
         except Exception as exc:
             error = type(exc).__name__ + ": " + str(exc)[:500]
             status = "FAILED"

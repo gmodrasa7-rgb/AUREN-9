@@ -1,7 +1,7 @@
 # AG Community Discovery
 
 ## Scope
-`tools/auren_community_discovery.py` performs bounded, metadata-only searches against public developer/community APIs and stores results as `PENDING` rows in the existing `source_candidates` review queue.
+`tools/auren_community_discovery.py` performs bounded, metadata-only searches against public developer/community APIs and stores results as `PENDING` rows in the existing `source_candidates` review queue. It stores titles, canonical URLs, public author identifiers, dates, and bounded structural fields only; user-authored issue, question, story, and comment bodies are deliberately excluded.
 
 Supported providers:
 - GitHub issue search
@@ -21,14 +21,14 @@ python tools/auren_community_discovery.py list --status PENDING --limit 30
 python tools/auren_discovery.py accept --candidate-id cand_ID
 ```
 
-Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is intentionally excluded until DNS rebinding and redirect-based SSRF defenses can be implemented and tested. The retained parser is not reachable through the CLI/provider registry. Search results are discovery leads, not evidence of correctness or quality; inspect original threads, code, dates, authorship, and context before accepting any source. The existing `auren_discovery.py accept` command performs the explicit promotion from PENDING to the formal source table; acceptance is an administrative action, not a quality verdict.
+Each provider is capped at 25 results and each HTTP request has a bounded timeout. `all` runs the four global providers sequentially. Discourse is intentionally excluded until DNS rebinding and redirect-based SSRF defenses can be implemented and tested. The retained parser is not reachable through the CLI/provider registry. Search results are discovery leads, not evidence of correctness or quality. The collector does not ingest user-authored bodies; inspect original threads, code, dates, authorship, and context at the source before accepting any source. The existing `auren_discovery.py accept` command performs the explicit promotion from PENDING to the formal source table; acceptance is an administrative action, not a quality verdict.
 
 ## GitHub Actions
 The `AG community discovery` workflow is manual-only (`workflow_dispatch`). It is manually runnable from the GitHub Actions tab on the default branch. It runs public API searches, stores the temporary SQLite database and JSON summary as a downloadable workflow artifact, and does not commit to the repository. No secret or paid API key is required. GitHub Actions quotas and retention policies still apply; this workflow does not schedule itself.
 
 ## Known limitations
 - Public API ranking and rate limits can bias or truncate results.
-- GitHub search is not a complete repository/issue index.
+- GitHub search is not a complete repository/issue index. The collector excludes pull requests from issue results and records the provider's `incomplete_results=true` signal as a `PARTIAL` ingestion run rather than a full success.
 - Stack Exchange uses the Stack Overflow site parameter; additional sites need an explicit future option.
 - Hacker News results are story metadata and may not include full discussion context.
 - Discourse integration remains paused; no arbitrary host is contacted.

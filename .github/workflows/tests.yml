@@ -3,10 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, integration/event-driven-rsi-loop-v1]
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: auren-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -20,7 +21,15 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.11"
+      - name: Audit pull-request duplication and overlap
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python tools/auren_pr_overlap_audit.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python tools
-        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_community_discovery.py tools/auren_tasks.py tools/ivs0r_audit.py tools/colab_drive_bridge.py tools/colab_drive_api_bridge.py tools/import_chatgpt_export.py tools/audit_chatgpt_export.py tools/auren_memory_eval.py
+        run: python -m py_compile tools/auren_kb.py tools/auren_discovery.py tools/auren_community_discovery.py tools/auren_tasks.py tools/ivs0r_audit.py tools/colab_drive_bridge.py tools/colab_drive_api_bridge.py tools/import_chatgpt_export.py tools/audit_chatgpt_export.py tools/auren_memory_eval.py tools/auren_event_loop.py tools/auren_pr_overlap_audit.py tools/auren_rsi_attest.py tools/auren_rsi_cycle.py tools/auren_rsi_failure_ingest.py tools/auren_rsi_meta.py tools/auren_self_improve.py

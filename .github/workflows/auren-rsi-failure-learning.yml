@@ -1,0 +1,79 @@
+name: AUREN RSI failure learning
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/auren-rsi-failure-learning.yml"
+      - "tools/auren_rsi_failure_ingest.py"
+      - "tests/test_auren_rsi_failure_ingest.py"
+  workflow_run:
+    workflows: ["AUREN-9 tests"]
+    types: [completed]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auren-rsi-failure-learning
+  cancel-in-progress: false
+
+jobs:
+  validate-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR source without persisted credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Test failure-ingestion logic
+        run: python -m unittest discover -s tests -p 'test_auren_rsi_failure_ingest.py' -v
+      - name: Verify direct CLI import path
+        run: python tools/auren_rsi_failure_ingest.py --help
+      - name: Compile failure-ingestion tool
+        run: python -m py_compile tools/auren_rsi_failure_ingest.py
+
+  ingest-and-propose:
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout trusted default-branch code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - name: Test failure-ingestion logic
+        run: python -m unittest discover -s tests -p 'test_auren_rsi_failure_ingest.py' -v
+      - name: Mine recent failed workflow evidence and generate bounded proposals
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python tools/auren_rsi_failure_ingest.py \
+            --repo "${GITHUB_REPOSITORY}" \
+            --population-file benchmarks/rsi_population_seed.json \
+            --output-dir artifacts/auren-rsi \
+            --lookback-days 30
+      - name: Upload privacy-minimized RSI evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: auren-rsi-failure-cycle-${{ github.run_id }}
+          path: artifacts/auren-rsi/
+          if-no-files-found: error
+          retention-days: 30

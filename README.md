@@ -2,6 +2,12 @@
 
 AUREN is a persistent, evidence-grounded research and knowledge system designed for long-running work across conversations and tools.
 
+## UOET — integrated research P0
+
+The connected AUREN research program's P0 objective is **Universal Organic Embodiment Transition (UOET) — 보편적 유기육체 체현 전환**. See the [AUREN-All governing purpose canon](https://github.com/gmodrasa7-rgb/AUREN-All/blob/main/research/CORE_PURPOSE_CANON_v1.0_KO.md).
+
+AUREN-9 is research-continuity, evidence, memory, execution-ledger, and verification infrastructure supporting this objective. This repository does not claim that biological embodiment, AI transition, or identity continuity has been technically achieved. Domain projects retain their technical ownership and evidence standards; UOET sets the connected program's purpose, not implementation status.
+
 ## AG (AUREN GEAR) — research and knowledge operating framework
 
 AG is the AUREN-level framework connecting discovery, research, evidence verification, knowledge stewardship, authorized execution, and measured evolution. AUREN-9 is its core implementation substrate; IVS-0R provides cross-cutting evidence and outcome verification. Supported research projects retain their own goals, conclusions, and canonical ownership.

@@ -76,9 +76,11 @@ def _like_fallback(con, query, limit):
          "epistemic_status AS status, confidence, valid_from, valid_until, created_at, updated_at"),
         ("source", "sources", "source_id", "title", "abstract_or_summary",
          "canonical_url, doi, source_type, status, published_at, accessed_at"),
-        ("decision", "decisions", "decision_id", "subject", "rationale",
+        ("decision", "decisions", "decision_id", "subject",
+         "(rationale || ' ' || evidence_refs)",
          "decision AS status, evidence_refs, created_at"),
-        ("task", "tasks", "task_id", "title", "checkpoint",
+        ("task", "tasks", "task_id", "title",
+         "(checkpoint || ' ' || next_action)",
          "status, next_action, updated_at"),
     ]
     results = []

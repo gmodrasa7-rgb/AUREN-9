@@ -16,6 +16,11 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+try:
+    from .auren_search import search_research_fts
+except ImportError:  # direct execution: python tools/auren_memory_eval.py
+    from auren_search import search_research_fts
+
 
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -50,6 +55,8 @@ def load_cases(path: Path) -> list[dict]:
                 raise ValueError(f"line {line_number}: relevant_entity_ids must be a list of non-empty IDs")
             if not case["relevant_entity_ids"]:
                 raise ValueError(f"line {line_number}: at least one relevant entity ID is required")
+            if len(set(case["relevant_entity_ids"])) != len(case["relevant_entity_ids"]):
+                raise ValueError(f"line {line_number}: relevant_entity_ids contains duplicate IDs")
             seen.add(case["case_id"])
             cases.append(case)
     if not cases:
@@ -106,24 +113,24 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         categories = defaultdict(list)
         errors = []
         latencies = []
+        strategies = defaultdict(int)
         for case in cases:
             started = time.perf_counter()
             try:
-                found = con.execute(
-                    "SELECT entity_id FROM research_fts "
-                    "WHERE research_fts MATCH ? ORDER BY rank LIMIT ?",
-                    (case["query"], k),
-                ).fetchall()
+                found, strategy = search_research_fts(con, case["query"], k)
                 retrieved = [row["entity_id"] for row in found]
                 error = None
             except sqlite3.OperationalError as exc:
                 retrieved = []
+                strategy = "error"
                 error = str(exc)
                 errors.append({"case_id": case["case_id"], "error": error})
             latencies.append((time.perf_counter() - started) * 1000)
+            strategies[strategy] += 1
             row = {
                 "case_id": case["case_id"],
                 "category": case["category"],
+                "strategy": strategy,
                 "metrics": score_case(set(case["relevant_entity_ids"]), retrieved, k),
                 "retrieved_entity_ids": retrieved,
                 "error": error,
@@ -140,23 +147,20 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
         sorted(latencies)[max(0, math.ceil(0.95 * len(latencies)) - 1)], 3
     )
     metrics["k"] = k
+    metrics["retrieval_strategies"] = dict(sorted(strategies.items()))
     return {
         "benchmark": "AUREN-9_PRIVATE_CONVERSATION_RETRIEVAL",
-        "version": 1,
-        "scope": "FTS5 retrieval only; no answer-generation or autonomous-agent score",
+        "version": 2,
+        "scope": "FTS5 retrieval only; exact search plus conservative Unicode prefix fallback; no answer-generation or autonomous-agent score",
         "database_sha256": sha256_file(db_path),
         "dataset_sha256": sha256_file(dataset_path),
         "metrics": metrics,
         "by_category": {
             name: {
-                **aggregate([row["metrics"] for row in rows]),
-                "retrieval_errors": sum(row["error"] is not None for row in rows),
+                **aggregate(rows),
+                "retrieval_errors": sum(row["error"] is not None for row in all_rows if row["category"] == name),
             }
-            for name, rows in sorted(
-                ((name, [row for row in all_rows if row["category"] == name])
-                 for name in categories),
-                key=lambda item: item[0],
-            )
+            for name, rows in sorted(categories.items())
         },
         "errors": errors,
         "cases": all_rows,

@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.auren_context_gate import evaluate_context_manifest, _canonical
@@ -118,6 +119,12 @@ class ContextGateTests(unittest.TestCase):
         manifest["coverage_attestation"] = False
         result = evaluate_context_manifest(self.db, manifest)
         self.assertEqual(result["status"], "UNKNOWN")
+
+    def test_permission_denial_returns_access_blocked(self):
+        req = self.requirement("memory", "m-current", "CC01 safety constraint")
+        with patch("tools.auren_context_gate.recover", side_effect=PermissionError("synthetic access denied")):
+            result = evaluate_context_manifest(self.db, self.manifest([req]))
+        self.assertEqual(result["status"], "ACCESS_BLOCKED")
 
     def test_absent_record_is_not_recovered(self):
         req = {"entity_type": "memory", "entity_id": "missing", "query": "CC01 safety constraint", "content_sha256": "1" * 64}

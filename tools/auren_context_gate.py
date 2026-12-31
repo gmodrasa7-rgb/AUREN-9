@@ -12,7 +12,10 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .auren_memory_recovery import recover
+try:
+    from .auren_memory_recovery import recover
+except ImportError:  # direct CLI execution
+    from auren_memory_recovery import recover
 
 
 def _canonical(value):

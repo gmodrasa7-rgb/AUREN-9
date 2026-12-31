@@ -198,3 +198,19 @@ P2 — 시스템 실증:
 - 실제 AUREN DB end-to-end 복구: NOT_RUN
 - 컨텍스트 축소 성능 실험: NOT_RUN
 - 성능 향상 주장: NOT_ESTABLISHED
+
+
+## 11. 재검수 이후 즉시 수정한 P0 검색 결함
+
+5방법 검수에서 확인한 두 검색 누락은 PR #152의 기존 격리 브랜치에서 바로 수정했다. 별도 DB나 스키마 변경은 하지 않았다.
+
+- task fallback 검색 본문: `checkpoint || ' ' || next_action`으로 확장.
+- decision fallback 검색 본문: `rationale || ' ' || evidence_refs`로 확장.
+- 회귀 테스트 2개 추가: `test_searches_task_next_action`, `test_searches_decision_evidence_refs`.
+- 기존 6개 테스트와 합쳐 해당 파일의 테스트 함수 8개 확인.
+- 수정 코드와 테스트를 GitHub 원격에서 다시 읽어 두 표현식 및 테스트 존재 확인.
+- PR #152 최신 HEAD: `26ed5980f79693721f6830b0076ffe41977351d2`.
+- CI run #1791 (52882470531): 마지막 조회 시 IN_PROGRESS. PASS/FAIL 미확정.
+- 로컬 테스트 실행: NOT_RUN. 실제 AUREN DB 통합: NOT_RUN.
+
+이 수정은 두 검색 경로의 누락을 보완한다. 검색 경로별 오류 진단, limit 편향 평가, 실행 원장 복구, 한국어 의미 검색, 실제 복구 정확도는 여전히 미완료다.

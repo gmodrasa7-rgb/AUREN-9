@@ -1,0 +1,84 @@
+name: Assistant error report
+description: Record a reproducible assistant error with evidence and correction status.
+title: "[ASSISTANT ERROR] "
+labels: ["assistant-error", "needs-evidence"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include raw private conversations, personal data, credentials, health or financial information. Use redacted excerpts and private evidence references.
+  - type: input
+    id: incident_id
+    attributes:
+      label: Incident ID
+      placeholder: AE-YYYY-MM-DD-NNN
+  - type: input
+    id: occurred_at
+    attributes:
+      label: Date / conversation reference
+  - type: dropdown
+    id: failure_type
+    attributes:
+      label: Failure type
+      multiple: true
+      options:
+        - FALSE_COMPLETION
+        - UNSUPPORTED_CLAIM
+        - SCOPE_OVERCLAIM
+        - CITATION_INTEGRITY
+        - EXECUTION_OMISSION
+        - CONTEXT_RECOVERY_FAILURE
+        - CONTRADICTION
+        - PRIVACY_OR_AUTHORITY
+        - OTHER
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence_level
+    attributes:
+      label: Evidence level
+      options:
+        - DIRECT_CONVERSATION_RECORD
+        - EXTERNAL_READBACK
+        - REPRODUCIBLE_TEST
+        - SUMMARY_ONLY
+        - UNVERIFIED
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed assistant behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence references
+      description: Stable message refs, tool receipts, commit SHA, CI run, or verified URL. Do not paste raw private data.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: User / project impact
+  - type: textarea
+    id: unknowns
+    attributes:
+      label: Unknowns and competing explanations
+  - type: textarea
+    id: correction
+    attributes:
+      label: Correction and regression test
+  - type: checkboxes
+    id: safeguards
+    attributes:
+      label: Review
+      options:
+        - label: Assistant self-report was not treated as proof
+        - label: Sensitive data has been redacted
+        - label: Evidence and inference are separated

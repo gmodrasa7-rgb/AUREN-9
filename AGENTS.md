@@ -13,6 +13,40 @@ This file is the repository-level execution contract. Apply it to every task and
 7. Independently read back the changed object from the target system and verify its identifier, revision, and content. A successful write response alone is not completion.
 8. Report only changed files/objects, exact revision identifiers, tests and outcomes, external read-back evidence, and unresolved blockers.
 
+## Required knowledge-to-action order
+
+For research and consequential technical decisions, the mandatory sequence is:
+
+**INVESTIGATE → VERIFY → REFINE → ACCUMULATE → COMPUTE**
+
+This sequence is a gate, not a slogan. Do not begin substantive synthesis, design selection, or implementation reasoning from internal recall alone when external evidence can materially affect correctness.
+
+1. **Investigate:** define the question and scope; search primary sources, official documentation, source code, issues/PRs, and relevant practitioner evidence through more than one query or route where feasible. Record search scope, date, queries, access failures, and missing evidence.
+2. **Verify:** inspect originals and versions; distinguish independent sources from copied citations; seek counterevidence and competing explanations; check methods, limitations, code/tests, and reproducibility. Never treat search-result volume as independent corroboration.
+3. **Refine:** preserve originals; separate observations, source claims, calculations, inferences, hypotheses, and unknowns; deduplicate without erasing conflicting evidence; retain scope and temporal boundaries.
+4. **Accumulate:** use existing canonical AUREN sources/claims/evidence/memory and execution ledgers. Preserve provenance, locator, version/hash, status, supersession, failures, and checkpoints. Independently read back persistent writes. Do not create parallel databases, task queues, evidence ledgers, or verifiers.
+5. **Compute:** only then synthesize, calculate, design, code, or execute using the retrieved and verified evidence plus appropriate external tools. Record inputs, versions, environment, outputs, and tests.
+6. **Re-verify and loop:** test the result independently. New questions return to investigation. New evidence that changes a conclusion triggers review of dependent claims and decisions.
+
+### Context and memory constraints
+
+- Treat context as a working window, not the canonical memory store. Retrieve a compact task packet from durable records: goal, scope/authorization, repository and commit, current state, evidence, contradictions/failures, unknowns, and next action.
+- Use the packet as an index, not as a substitute for original evidence. Reopen source records before changing consequential conclusions.
+- Search exact identifiers first, then existing full-text retrieval and bounded fallbacks. Expand queries when recall may be incomplete; record NOT_FOUND or INDETERMINATE rather than guessing.
+- Preserve raw originals separately from refined summaries. A summary, embedding, or retrieval hit is not proof of source truth.
+- Design for external-resource failure: record unavailable sources, backup/restore state, and the last independently verified checkpoint.
+
+### Evidence and status gates
+
+- Search failure is not evidence of nonexistence.
+- Multiple pages derived from one original source do not count as independent corroboration.
+- Do not promote discovery candidates or rule-based tallies into confirmed facts without review.
+- Keep retrieval metrics separate from answer correctness, scientific validity, and end-to-end task success.
+- Use NOT_RUN, UNKNOWN, INDETERMINATE, and NOT_ESTABLISHED where evidence is absent; never convert these to PASS.
+- Any benchmark claim must state numerator/denominator or sample count, dataset version/hash, code revision, environment, and evaluation method.
+
+The detailed operating protocol is [External Extended Intelligence Operating Protocol v0.1](research/EXTERNAL_EXTENDED_INTELLIGENCE_OPERATING_PROTOCOL_v0.1_KO.md).
+
 ## Communication constraints
 
 - Do not repeat the user's request as an introduction.

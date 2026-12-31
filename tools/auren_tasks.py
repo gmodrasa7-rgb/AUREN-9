@@ -194,10 +194,9 @@ def transition(a):
             context_gate = evaluate_context_manifest(a.db, payload.get("context_manifest"))
             if context_gate.get("status") != "PASS":
                 raise ValueError("context-gate: " + context_gate.get("status", "UNKNOWN") + ": " + context_gate.get("reason", "unresolved required context"))
+            payload["context_gate"] = context_gate
         evidence = gate(con, a.task, target, payload if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"} else None)
         event_payload = dict(payload)
-        if context_gate is not None:
-            event_payload["context_gate"] = context_gate
         if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"}:
             stage = {"INVESTIGATED":"INVESTIGATION","DESIGNED":"DESIGN","IMPLEMENTED":"IMPLEMENTATION","TESTED":"TEST","VERIFIED":"VERIFICATION","COMMITTED":"COMMIT","PERSISTED":"PERSISTENCE"}[target]
             raw = canonical_json(evidence)
@@ -205,7 +204,7 @@ def transition(a):
             receipt_hash = digest_text(raw)
             con.execute("INSERT INTO execution_receipts(receipt_id,task_id,stage,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?,?)",
                         (receipt_id, a.task, stage, raw, receipt_hash, now()))
-            event_payload = {"evidence": evidence, "receipt_id": receipt_id, "receipt_sha256": receipt_hash}
+            event_payload = {"evidence": evidence, "receipt_id": receipt_id, "receipt_sha256": receipt_hash, "context_gate": context_gate}
         add_event(con, a.task, old, target, "STATE_TRANSITION", event_payload)
         con.execute("UPDATE execution_tasks SET state=?,updated_at=?,last_error=? WHERE task_id=?", (target, now(), payload.get("failure") or payload.get("blocker") or "", a.task))
         if old == "BLOCKED":

@@ -25,7 +25,7 @@ def connect_read_only(db_path):
 
 
 def _terms(query):
-    return [term for term in re.findall(r"[^\\W_]+", query, flags=re.UNICODE) if len(term) > 1][:6]
+    return [term for term in re.findall(r"[^\W_]+", query, flags=re.UNICODE) if len(term) > 1][:6]
 
 
 def _fts_queries(query):

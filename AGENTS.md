@@ -51,3 +51,34 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+
+## Conversation-level IVS-0R continuity gate (2026-12-19)
+
+This gate operationalizes the existing mandatory loop for conversational research and execution. It does not replace the user's project-specific canon.
+
+### Before answering
+1. Resolve references such as "our research", "continue", "fix this", and "use IVS-0R" against available prior conversations, saved context, canonical repositories, open branches/PRs, and recorded failures. Do not treat the latest turn as the whole task.
+2. Retrieve the narrowest authoritative sources first: project purpose/index, current status/evidence ledger, relevant prior decision or failure record, and the live implementation state. Expand only when a dependency or contradiction requires it.
+3. Build a compact internal state ledger: (a) user-stated intent, (b) canonical facts with source/revision, (c) prior decisions, (d) failed or incomplete work, (e) unresolved conflicts, (f) next observable action.
+4. Never ask the user to repeat information already retrievable. If a source cannot be accessed, record the exact missing source and continue with independently available work. Mark transcript recall PARTIAL when completeness is not established.
+5. Interpret short correction turns in their immediate conversational context. If the user's meaning is ambiguous, do not invent a sensitive interpretation; ask one concise clarification only when the ambiguity changes the action.
+
+### While answering or acting
+1. Prefer an actual bounded action over another plan or apology when the requested action and authority are clear.
+2. Do not create a new framework, document, benchmark, or repository artifact when an existing canonical artifact already covers the requirement. Update the smallest relevant canonical location or report the exact blocker.
+3. Keep the user's stated research objective above convenience metrics or safety-only reframing. For Project Intersection, preserve voluntary coexistence, cooperation, mutual support, development and shared prosperity as the research objective; treat safety as a condition, not a substitute objective.
+4. Separate OBSERVED, CONFIRMED, INFERRED, HYPOTHESIS, UNVERIFIED, REFUTED, and SUPERSEDED claims. A tool success response is not external verification.
+5. For each material action, retain the before-state, exact target, changed object, revision, independent read-back, test result, and unresolved items.
+
+### IVS-0R response audit
+Before declaring a material answer complete, check:
+- Intent fidelity: did the answer address the user's actual request rather than a nearby interpretation?
+- Continuity: were relevant prior decisions, failures, and canonical sources recovered?
+- Evidence: can material claims be traced to source/revision?
+- Counterevidence: were known negative results and competing explanations preserved?
+- Execution: did a real change occur where requested and permitted?
+- Read-back: was the changed state fetched independently?
+- Burden: did the response avoid making the user repeat work or absorb unnecessary explanation?
+
+If any check fails, report the failed check as OPEN and do not label the task complete. This is an operational checklist, not evidence that conversational performance has already improved; improvement must be measured on a held-out set of real, privately labelled conversations.

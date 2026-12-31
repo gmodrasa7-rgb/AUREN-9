@@ -35,6 +35,21 @@ class ExecutionTaskTests(unittest.TestCase):
   one=self.create(); again=self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')
   self.assertEqual(one,again['task_id']); self.assertTrue(again['idempotent_replay'])
   self.run_cli('create','--objective','different','--implementer-id','builder-1','--idempotency-key','key-1',ok=False)
+ def test_consequential_transition_rejects_missing_context_manifest(self):
+  task=self.create()
+  evidence={'sources':['synthetic source'],'search_scope':'synthetic test','prior_work_reviewed':True}
+  result=self.run_cli('transition','--task',task,'--to-state','INVESTIGATED','--evidence-json',json.dumps(evidence),ok=False)
+  self.assertIn('context-gate: UNKNOWN',result.stderr)
+
+ def test_sqlite_trigger_rejects_transition_event_without_pass_gate(self):
+  task=self.create()
+  con=sqlite3.connect(self.db)
+  con.execute("INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+              ("evt-forged",task,2,"PROPOSED","INVESTIGATED","STATE_TRANSITION","{}", "2026-12-31T00:00:00Z"))
+  with self.assertRaises(sqlite3.IntegrityError):
+   con.execute("UPDATE execution_tasks SET state='INVESTIGATED' WHERE task_id=?",(task,))
+  con.rollback(); con.close()
+
  def test_evidence_gates_and_valid_lifecycle(self):
   t=self.create()
   self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})

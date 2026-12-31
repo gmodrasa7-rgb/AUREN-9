@@ -12,12 +12,13 @@ This is a manual, user-authorized bridge. It does not create an always-on agent,
 ## First run on Android
 
 1. Open the notebook: [AUREN_Colab_Drive_Bridge.ipynb](../notebooks/AUREN_Colab_Drive_Bridge.ipynb) in Google Colab while signed into the Google account that owns the intended Drive.
-2. Run the mount/clone cell and approve Google's Drive access prompt.
-3. Run the restore/init cell. If no committed snapshot exists, the notebook stops by default. It initializes a new schema-v5 database only if you explicitly set `INITIALIZE_NEW_DATABASE=True` after confirming there is no existing database to import. It does not overwrite an existing DB.
-4. Run AUREN commands in the work cell. Examples:
+2. Create an Ed25519 keypair on a trusted device with `tools/auren_backup.py keygen`. Keep the private key outside the repository and snapshot directory, and retain an offline protected copy.
+3. Run the mount/clone cell and approve Google's Drive access prompt. Upload both PEM files into the temporary Colab runtime at `/content/auren-keys/`; do not upload them to the mounted Drive.
+4. Run the restore/init cell. If no committed snapshot exists, the notebook stops by default. It initializes a new schema-v5 database only if you explicitly set `INITIALIZE_NEW_DATABASE=True` after confirming there is no existing database to import. It does not overwrite an existing DB.
+5. Run AUREN commands in the work cell. Examples:
    - `!python /content/AUREN-9/tools/auren_kb.py check --db /content/auren-work/data/auren.sqlite`
    - `!python /content/AUREN-9/tools/auren_tasks.py list --db /content/auren-work/data/auren.sqlite` (if that subcommand exists in the checked-out CLI)
-5. Run the backup cell before ending the session. It writes a new snapshot directory and a `COMMITTED.json` marker only after database integrity, manifest, SHA-256, and mounted-filesystem read-back checks pass.
+6. Run the backup cell before ending the session. It writes a new snapshot directory and a `COMMITTED.json` marker only after database integrity, manifest, SHA-256, and mounted-filesystem read-back checks pass.
 
 ## Snapshot and recovery rules
 
@@ -43,3 +44,10 @@ Start a fresh Colab runtime, run the first two cells, and the restore cell will 
 ## Verification boundary
 
 `BACKUP_READBACK_VERIFIED` means the file copied into the mounted Drive filesystem was re-read and checked for hash and SQLite integrity. It does **not** prove an independent API read from Google's storage service, nor does it prove the database contents are scientifically true. Do not treat a notebook session's existence as persistence; only a committed snapshot with a matching manifest qualifies.
+
+
+## Mandatory signature requirements
+
+The Colab bridge now requires both key paths for backup and the trusted public-key path for restore. Each snapshot stores the detached manifest signature alongside the SQLite file and manifest. The commit marker records the signature hash, and restore checks all three files before invoking the backup verifier. Older unsigned snapshots are intentionally rejected by the new restore path; retain them separately until a verified signed generation exists.
+
+The private key is uploaded only to the temporary Colab runtime for the active session. The notebook does not create or persist the private key in Drive. Keep an offline protected copy. A lost private key prevents signing new snapshots; the public key is sufficient to verify existing signed snapshots.

@@ -1,0 +1,32 @@
+# AUREN event-driven research worker v1
+
+## Implemented in this branch
+
+- GitHub event wake-ups for issue changes, pull-request changes, push events, explicit `!auren research ...` issue comments, failed CI runs, manual dispatch, and a six-hour recovery sweep.
+- Deterministic event IDs and duplicate suppression.
+- A durable JSON event ledger stored on the dedicated `auren-event-ledger` branch, separate from source code.
+- Bounded worker execution (at most three due tasks per wake-up), three attempts, exponential retry delay, terminal failure records, and artifact receipts.
+- Event text is treated as untrusted input. URLs, markup, control characters, and command punctuation are stripped; event content is used only as a public metadata search query. No event-supplied code or shell command is executed.
+- Research actions currently call the existing bounded community-discovery CLI across GitHub issues, GitHub repositories, Hacker News, and Stack Overflow.
+
+## Wake-up and persistence model
+
+The GitHub Actions runner is ephemeral. It checks out trusted default-branch code and the dedicated state branch, ingests one event, processes due work, and pushes the updated ledger to the state branch. A concurrency group serializes ledger writers. The periodic schedule is a recovery sweep, not the primary trigger.
+
+The workflow must exist on the repository's default branch before repository events can wake it. This feature branch's PR CI can test the Python worker, but cannot make the event workflow operational before merge.
+
+## Failure semantics
+
+- Duplicate event: ignored.
+- Transient worker failure: RETRY with exponential delay (60s, 120s); the third failed attempt becomes FAILED.
+- Permanent or malformed state: fail closed; do not overwrite an invalid ledger.
+- No eligible event: no-op.
+- A six-hour schedule or any later event rechecks due retries.
+
+## Current capability boundary
+
+This is an event-driven autonomous *research-discovery worker*, not a continuously conscious process and not AGI. It does not yet call an LLM to synthesize hypotheses, autonomously edit its own code, or promote a new generation. It creates durable, event-triggered research work and gathers public metadata. The next measured extension is to turn discoveries into evidence-linked hypotheses and experiments, then compare parent and child research policies on sealed task families using the attested editor evaluator.
+
+## Security boundary
+
+The workflow checks out only the trusted default branch, not pull-request head code. It does not run code from issue/PR text. The write-capable token is used only to persist the dedicated state branch. No secret is passed to discovery providers. The worker's query sanitization is defense in depth, not a substitute for source review.

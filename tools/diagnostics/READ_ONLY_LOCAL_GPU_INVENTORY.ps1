@@ -1,6 +1,7 @@
 # AUREN-9 read-only local compute inventory
 # Windows PowerShell 5.1+ / PowerShell 7+
-# No installation, configuration changes, network requests, file writes, or uploads.
+# No installation, configuration changes, external network requests, file writes, or uploads.
+# The Ollama CLI may query the existing local daemon over loopback (localhost).
 # Output contains hardware/software inventory only; review before sharing.
 
 $ErrorActionPreference = "SilentlyContinue"
@@ -44,7 +45,7 @@ $gitVersion = Get-CommandVersion "git" "--version"
 
 $result = [ordered]@{
     collected_utc = (Get-Date).ToUniversalTime().ToString("o")
-    collection_mode = "READ_ONLY_LOCAL_NO_NETWORK_NO_FILE_WRITE"
+    collection_mode = "READ_ONLY_LOCAL_NO_EXTERNAL_NETWORK_NO_FILE_WRITE; OLLAMA_LOOPBACK_QUERY_POSSIBLE"
     os = [ordered]@{
         caption = $os.Caption
         version = $os.Version

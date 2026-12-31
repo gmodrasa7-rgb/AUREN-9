@@ -250,3 +250,12 @@
 - 비교 실험: 기존 3조건 설계는 구성요소 효과가 교란될 수 있어 4조건 단계별 ablation으로 수정.
 
 이 문서는 문서 수준의 운영 계약이다. 구현·통합·벤치마크 결과와 동일시하지 않는다.
+
+
+### PR #152 코드 수준 추가 점검
+
+- `tools/auren_memory_recovery.py`의 task fallback은 legacy `tasks.title`와 `tasks.checkpoint`를 검색하지만 `tasks.next_action`은 검색 조건에 포함하지 않는다. 따라서 다음 작업 내용만을 질의하면 해당 task를 회수하지 못할 수 있다.
+- decision fallback은 `decisions.subject`와 `decisions.rationale`를 검색하지만 `evidence_refs`는 검색하지 않는다.
+- `_merge_results`는 decision과 task 후보를 모두 먼저 추가한 뒤 최종 `limit`로 자른다. `limit=1`이면 decision이 우선되어 task 후보는 결과에서 잘린다. 현재 회귀 테스트는 기본 limit 10을 사용하며 이 경계 조건을 검증하지 않는다.
+- FTS5/LIKE 오류는 일부 경로에서 빈 결과 또는 다음 경로로 조용히 넘어간다. 검색 경로별 오류와 누락 범위를 반환하는 진단 필드는 부족하다.
+- 이 항목들은 PR #152의 코드 수정·추가 테스트가 필요한 후속 결함 후보이며, PR #153에서 수정된 것은 아니다.

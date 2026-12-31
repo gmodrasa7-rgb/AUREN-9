@@ -73,8 +73,8 @@ def evaluate_context_manifest(db_path, manifest):
     requirements = manifest.get("requirements")
     if not isinstance(requirements, list):
         return {"status": "UNKNOWN", "reason": "requirements must be a list"}
-    if not requirements and not str(manifest.get("no_requirements_reason", "")).strip():
-        return {"status": "UNKNOWN", "reason": "empty manifest requires no_requirements_reason"}
+    if not requirements:
+        return {"status": "UNKNOWN", "reason": "empty requirements cannot establish absence of constraints"}
     if manifest.get("coverage_attestation") is not True:
         return {"status": "UNKNOWN", "reason": "coverage_attestation must be explicitly true; completeness remains unproven"}
     manifest_digest = _sha(manifest)
@@ -133,7 +133,12 @@ def evaluate_context_manifest(db_path, manifest):
         con.close()
     except PermissionError as exc:
         return {"status": "ACCESS_BLOCKED", "reason": str(exc), "manifest_sha256": manifest_digest}
-    except (OSError, sqlite3.Error, ValueError) as exc:
+    except sqlite3.OperationalError as exc:
+        message = str(exc)
+        status = "ACCESS_BLOCKED" if any(x in message.lower() for x in ("permission", "unable to open", "access denied")) else "UNKNOWN"
+        return {"status": status, "reason": type(exc).__name__ + ": " + message,
+                "manifest_sha256": manifest_digest}
+    except (OSError, ValueError) as exc:
         return {"status": "UNKNOWN", "reason": type(exc).__name__ + ": " + str(exc),
                 "manifest_sha256": manifest_digest}
     failed = [item for item in outcomes if item.get("status") != "PASS"]

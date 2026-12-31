@@ -16,7 +16,10 @@ class ExecutionTaskTests(unittest.TestCase):
   return self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
-  if evidence is not None: args += ['--evidence-json',json.dumps(evidence)]
+  if evidence is not None:
+   evidence=dict(evidence)
+   evidence.setdefault('context_manifest',{'manifest_id':'test-empty-v1','version':1,'owner':'test-suite','scope':'synthetic fixture only','requirements':[],'no_requirements_reason':'this fixture has no historical constraints','coverage_attestation':True})
+   args += ['--evidence-json',json.dumps(evidence)]
   return self.run_cli(*args)
  def test_idempotent_create_returns_same_task_and_conflict_rejects_changed_payload(self):
   one=self.create(); again=self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')

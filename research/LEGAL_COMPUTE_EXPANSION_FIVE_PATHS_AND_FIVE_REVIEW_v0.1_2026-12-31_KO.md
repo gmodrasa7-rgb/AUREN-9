@@ -345,7 +345,7 @@ Hugging Face ZeroGPU는 공개 데모에 대한 확장 경로로 보존한다. �
 
 - 스크립트: `tools/diagnostics/READ_ONLY_LOCAL_GPU_INVENTORY.ps1`
 - 목적: Windows PC의 OS/build, CPU, RAM, C: 여유 공간, NVIDIA GPU/VRAM/드라이버/현재 사용량, Ollama 버전·모델 목록, Python/Git 버전을 읽기 전용으로 수집한다.
-- 설계 제한: 설치·설정 변경·네트워크 요청·파일 쓰기·업로드 없음. 호스트명, 사용자명, 시리얼, IP, 자격증명, 토큰, 쿠키, 대화 기록은 수집하지 않는다.
+- 설계 제한: 설치·설정 변경·외부 네트워크 요청·파일 쓰기·업로드 없음. 단, Ollama CLI는 기존 로컬 데몬에 loopback(localhost) 조회를 수행할 수 있다. 호스트명, 사용자명, 시리얼, IP, 자격증명, 토큰, 쿠키, 대화 기록은 수집하지 않는다.
 - Ollama의 `list` 명령은 기존 로컬 Ollama 데몬에 조회를 수행할 수 있다. 데몬이 꺼져 있으면 해당 항목은 비어 있을 수 있다.
 - 실행 방법(사용자 PC에서 직접): 저장소 브랜치의 스크립트를 내려받은 뒤 PowerShell에서 `./READ_ONLY_LOCAL_GPU_INVENTORY.ps1` 실행. 실행 정책에 의해 차단되면 정책을 변경하지 말고 결과를 공유해 별도 판단한다.
 - 출력은 JSON이며, 외부 전송이나 자동 업로드를 하지 않는다. 공유 전 사용자가 내용을 검토하고 민감정보가 없는지 확인한다.

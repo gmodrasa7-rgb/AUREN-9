@@ -36,6 +36,8 @@ def load_cases(path: Path) -> list[dict]:
                 case = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"invalid JSONL at line {line_number}: {exc}") from exc
+            if not isinstance(case, dict):
+                raise ValueError(f"line {line_number}: each JSONL record must be an object")
             required = {"case_id", "category", "query", "relevant_entity_ids"}
             missing = required - case.keys()
             if missing:
@@ -45,9 +47,11 @@ def load_cases(path: Path) -> list[dict]:
             if case["case_id"] in seen:
                 raise ValueError(f"line {line_number}: duplicate case_id {case['case_id']}")
             if not isinstance(case["relevant_entity_ids"], list) or not all(
-                isinstance(x, str) and x for x in case["relevant_entity_ids"]
+                isinstance(x, str) and x.strip() for x in case["relevant_entity_ids"]
             ):
                 raise ValueError(f"line {line_number}: relevant_entity_ids must be a list of non-empty IDs")
+            if len(case["relevant_entity_ids"]) != len(set(case["relevant_entity_ids"])):
+                raise ValueError(f"line {line_number}: duplicate relevant_entity_ids")
             if not case["relevant_entity_ids"]:
                 raise ValueError(f"line {line_number}: at least one relevant entity ID is required")
             seen.add(case["case_id"])
@@ -58,6 +62,10 @@ def load_cases(path: Path) -> list[dict]:
 
 
 def score_case(relevant: set[str], retrieved: list[str], k: int) -> dict:
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    if len(retrieved) != len(set(retrieved)):
+        raise ValueError("retrieved contains duplicate entity IDs; refusing to score ambiguous results")
     top = retrieved[:k]
     hits = [1 if item in relevant else 0 for item in top]
     hit_count = sum(hits)
@@ -115,10 +123,12 @@ def evaluate(db_path: Path, dataset_path: Path, k: int = 10) -> dict:
                     (case["query"], k),
                 ).fetchall()
                 retrieved = [row["entity_id"] for row in found]
+                if len(retrieved) != len(set(retrieved)):
+                    raise ValueError("retrieved contains duplicate entity IDs; refusing to score ambiguous results")
                 error = None
-            except sqlite3.OperationalError as exc:
+            except (sqlite3.OperationalError, ValueError) as exc:
                 retrieved = []
-                error = str(exc)
+                error = f"{type(exc).__name__}: {exc}"
                 errors.append({"case_id": case["case_id"], "error": error})
             latencies.append((time.perf_counter() - started) * 1000)
             row = {

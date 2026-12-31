@@ -51,3 +51,16 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+
+## Native systems architecture policy
+
+- Keep Python for high-level research, orchestration, model/provider integration, and fast experimentation.
+- Prefer Rust for new deterministic native control-plane components that require explicit memory/thread control, Windows API integration, reliable task-state transitions, permission enforcement, or low-latency local services.
+- Do not rewrite existing Python modules merely because Rust is lower-level. Profile first; migrate one bounded responsibility at a time behind a versioned IPC or reviewed C ABI.
+- Preserve one authoritative writer per SQLite database and reuse existing schemas/ledgers unless measured evidence justifies a reviewed migration.
+- Prefer documented Windows user-mode APIs and UI Automation. Do not introduce kernel drivers, administrator privileges, unrestricted shell execution, or model-controlled raw pointers for ordinary desktop automation.
+- Keep unsafe Rust and FFI boundaries small, documented, and tested. Use process isolation for the first cross-language boundary where practical.
+- Treat Zig as a benchmark challenger, LLVM as compiler infrastructure, WASM/WASI as an optional plugin sandbox, eBPF as Linux-specific instrumentation, and CUDA/assembly as specialized tools only after profiling.
+- Any language/runtime migration requires baseline measurements, equivalence tests, rollback, independent read-back, and explicit status for NOT_RUN/UNKNOWN. Native code is not presumed faster or safer without workload-specific evidence.
+- Canonical rationale and staged migration: `research/NATIVE_SYSTEMS_CORE_ARCHITECTURE_v0.1_KO.md`.

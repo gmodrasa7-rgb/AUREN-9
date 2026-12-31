@@ -1,4 +1,4 @@
-import json, sqlite3, subprocess, sys, tempfile, unittest
+import hashlib, json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 CLI=ROOT/'tools'/'auren_tasks.py'
@@ -6,6 +6,16 @@ class ExecutionTaskTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(); self.db=str(Path(self.tmp.name)/'tasks.sqlite')
   subprocess.run([sys.executable,str(CLI),'init','--db',self.db],check=True,capture_output=True,text=True)
+  con=sqlite3.connect(self.db)
+  con.execute("INSERT INTO memory_items(memory_id,memory_type,title,body,scope,confidence) VALUES(?,?,?,?,?,?)",
+              ("m-fixture","PROCEDURAL","Execution test constraint","Synthetic current constraint for lifecycle tests","test",1.0))
+  row=con.execute("SELECT memory_id,memory_type,title,body,status,scope,confidence,valid_from,valid_until,created_at,updated_at FROM memory_items WHERE memory_id='m-fixture'").fetchone()
+  names=["memory_id","memory_type","title","body","status","scope","confidence","valid_from","valid_until","created_at","updated_at"]
+  record=dict(zip(names,row))
+  canonical=json.dumps(record,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+  digest=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+  con.commit(); con.close()
+  self.context_manifest={'manifest_id':'test-context-v1','version':1,'owner':'synthetic-test','scope':'lifecycle fixture','requirements':[{'entity_type':'memory','entity_id':'m-fixture','query':'Synthetic current constraint','content_sha256':digest}],'coverage_attestation':True}
  def tearDown(self): self.tmp.cleanup()
  def run_cli(self,*args,ok=True):
   p=subprocess.run([sys.executable,str(CLI),*args,'--db',self.db],capture_output=True,text=True)
@@ -16,12 +26,30 @@ class ExecutionTaskTests(unittest.TestCase):
   return self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')['task_id']
  def advance(self,task,state,evidence=None):
   args=['transition','--task',task,'--to-state',state]
-  if evidence is not None: args += ['--evidence-json',json.dumps(evidence)]
+  if evidence is not None:
+   evidence=dict(evidence)
+   evidence.setdefault('context_manifest',self.context_manifest)
+   args += ['--evidence-json',json.dumps(evidence)]
   return self.run_cli(*args)
  def test_idempotent_create_returns_same_task_and_conflict_rejects_changed_payload(self):
   one=self.create(); again=self.run_cli('create','--objective','test task','--implementer-id','builder-1','--idempotency-key','key-1','--acceptance-json','["must persist"]')
   self.assertEqual(one,again['task_id']); self.assertTrue(again['idempotent_replay'])
   self.run_cli('create','--objective','different','--implementer-id','builder-1','--idempotency-key','key-1',ok=False)
+ def test_consequential_transition_rejects_missing_context_manifest(self):
+  task=self.create()
+  evidence={'sources':['synthetic source'],'search_scope':'synthetic test','prior_work_reviewed':True}
+  result=self.run_cli('transition','--task',task,'--to-state','INVESTIGATED','--evidence-json',json.dumps(evidence),ok=False)
+  self.assertIn('context-gate: UNKNOWN',result.stderr)
+
+ def test_sqlite_trigger_rejects_transition_event_without_pass_gate(self):
+  task=self.create()
+  con=sqlite3.connect(self.db)
+  con.execute("INSERT INTO execution_events(event_id,task_id,sequence,from_state,to_state,action,payload_json,created_at) VALUES(?,?,?,?,?,?,?,?)",
+              ("evt-forged",task,2,"PROPOSED","INVESTIGATED","STATE_TRANSITION","{}", "2026-12-31T00:00:00Z"))
+  with self.assertRaises(sqlite3.IntegrityError):
+   con.execute("UPDATE execution_tasks SET state='INVESTIGATED' WHERE task_id=?",(task,))
+  con.rollback(); con.close()
+
  def test_evidence_gates_and_valid_lifecycle(self):
   t=self.create()
   self.advance(t,'INVESTIGATED',{'sources':['official docs'],'search_scope':'docs + repo','prior_work_reviewed':True})

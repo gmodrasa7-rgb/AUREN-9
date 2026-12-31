@@ -152,7 +152,7 @@ P2:
 - PRISMA-S (2021): https://pmc.ncbi.nlm.nih.gov/articles/PMC7839230/
 - PRESS 2015 Guideline Statement: https://doi.org/10.1016/j.jclinepi.2016.01.021
 - Stanford Introduction to Information Retrieval, Evaluation: https://nlp.stanford.edu/IR-book/html/htmledition/information-retrieval-system-evaluation-1.html
-- Relative recall search-string evaluation: https://doi.org/10.1002/jrsm.1727
+- Relative recall search-string evaluation: https://doi.org/10.1017/rsm.2024.6
 - Citationchaser: https://doi.org/10.1002/jrsm.1563
 - Hybrid search strategies in software engineering SLRs: https://doi.org/10.1016/j.infsof.2020.106294
 - Search strategy updates in software engineering SLRs: https://doi.org/10.1016/j.infsof.2020.106366

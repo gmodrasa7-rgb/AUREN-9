@@ -9,6 +9,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from .auren_context_gate import evaluate_context_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"
@@ -185,8 +186,15 @@ def transition(a):
             payload["resume_state"] = old
             con.execute("INSERT INTO execution_task_blocks(task_id,resume_state,blocker,created_at) VALUES(?,?,?,?)",
                         (a.task, old, payload["blocker"], now()))
+        context_gate = None
+        if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"}:
+            context_gate = evaluate_context_manifest(a.db, payload.get("context_manifest"))
+            if context_gate.get("status") != "PASS":
+                raise ValueError("context-gate: " + context_gate.get("status", "UNKNOWN") + ": " + context_gate.get("reason", "unresolved required context"))
         evidence = gate(con, a.task, target, payload if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"} else None)
-        event_payload = payload
+        event_payload = dict(payload)
+        if context_gate is not None:
+            event_payload["context_gate"] = context_gate
         if target in {"INVESTIGATED","DESIGNED","IMPLEMENTED","TESTED","VERIFIED","COMMITTED","PERSISTED"}:
             stage = {"INVESTIGATED":"INVESTIGATION","DESIGNED":"DESIGN","IMPLEMENTED":"IMPLEMENTATION","TESTED":"TEST","VERIFIED":"VERIFICATION","COMMITTED":"COMMIT","PERSISTED":"PERSISTENCE"}[target]
             raw = canonical_json(evidence)

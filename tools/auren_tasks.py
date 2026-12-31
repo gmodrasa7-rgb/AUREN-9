@@ -9,7 +9,10 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from .auren_context_gate import evaluate_context_manifest
+try:
+    from .auren_context_gate import evaluate_context_manifest
+except ImportError:  # direct CLI execution
+    from auren_context_gate import evaluate_context_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "database" / "schema.sql"

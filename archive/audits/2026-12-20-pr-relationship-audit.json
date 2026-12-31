@@ -1,0 +1,478 @@
+{
+  "audit_version": "1.0.0",
+  "generated_at": "2026-12-20",
+  "source_manifest": "archive/snapshots/2026-12-20.open-pull-requests.json",
+  "source_manifest_blob_sha": "de0ce7682c11c1185ee68c80ce9d4c6ed2c5d30a",
+  "scope": {
+    "all_open_prs_branch_metadata": true,
+    "changed_file_inspection": "targeted 9-PR high-priority sample; not all 146",
+    "repositories": [
+      "gmodrasa7-rgb/AUREN-9",
+      "gmodrasa7-rgb/AUREN-All",
+      "gmodrasa7-rgb/project-intersection-public"
+    ]
+  },
+  "branch_dependency_edges": [
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#60",
+      "child": "gmodrasa7-rgb/AUREN-9#62",
+      "matched_branch": "integration/research-reliability-clean-main-20261207",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#54",
+      "child": "gmodrasa7-rgb/AUREN-9#58",
+      "matched_branch": "fix/research-integrity-ivs0r-20261207",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#53",
+      "child": "gmodrasa7-rgb/AUREN-9#54",
+      "matched_branch": "feature/web-research-reliability-v1-20261203",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#2",
+      "child": "gmodrasa7-rgb/AUREN-9#53",
+      "matched_branch": "feature/adaptive-research-engine-v1-20261117",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#43",
+      "child": "gmodrasa7-rgb/AUREN-9#44",
+      "matched_branch": "integration/auren-verified-consolidation-20261121",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#26",
+      "child": "gmodrasa7-rgb/AUREN-9#27",
+      "matched_branch": "research/permanent-operation-governance-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#25",
+      "child": "gmodrasa7-rgb/AUREN-9#26",
+      "matched_branch": "research/execution-assurance-v2-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#24",
+      "child": "gmodrasa7-rgb/AUREN-9#25",
+      "matched_branch": "research/temporal-memory-provenance-engine-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#23",
+      "child": "gmodrasa7-rgb/AUREN-9#24",
+      "matched_branch": "research/prospective-intent-engine-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#22",
+      "child": "gmodrasa7-rgb/AUREN-9#23",
+      "matched_branch": "research/proactive-long-term-assistant-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#21",
+      "child": "gmodrasa7-rgb/AUREN-9#22",
+      "matched_branch": "research/conversation-reliability-recovery-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#20",
+      "child": "gmodrasa7-rgb/AUREN-9#21",
+      "matched_branch": "research/conversational-intelligence-protocol-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#19",
+      "child": "gmodrasa7-rgb/AUREN-9#20",
+      "matched_branch": "research/memory-audit-regression-implementation-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#18",
+      "child": "gmodrasa7-rgb/AUREN-9#19",
+      "matched_branch": "research/memory-outcome-trace-integration-v0.1-20261120",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#4",
+      "child": "gmodrasa7-rgb/AUREN-9#18",
+      "matched_branch": "research/isolated-execution-harness-20261117",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-9#10",
+      "child": "gmodrasa7-rgb/AUREN-9#11",
+      "matched_branch": "research/global-sync-governance-2026-11-17",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-All#5",
+      "child": "gmodrasa7-rgb/AUREN-All#6",
+      "matched_branch": "ivs0r/cgisa-correctness-foundation-2026-12-12",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/AUREN-All#4",
+      "child": "gmodrasa7-rgb/AUREN-All#5",
+      "matched_branch": "research/auren-asm-mobile-2026-12-12",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/project-intersection-public#404",
+      "child": "gmodrasa7-rgb/project-intersection-public#403",
+      "matched_branch": "e009-gate-mapping",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/project-intersection-public#370",
+      "child": "gmodrasa7-rgb/project-intersection-public#372",
+      "matched_branch": "ivs0r/free-to-fail-raw-reanalysis-20261110",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/project-intersection-public#356",
+      "child": "gmodrasa7-rgb/project-intersection-public#360",
+      "matched_branch": "fix/pi-flr-schedule-observability-v07-20261024",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/project-intersection-public#356",
+      "child": "gmodrasa7-rgb/project-intersection-public#357",
+      "matched_branch": "fix/pi-flr-schedule-observability-v07-20261024",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    },
+    {
+      "parent": "gmodrasa7-rgb/project-intersection-public#342",
+      "child": "gmodrasa7-rgb/project-intersection-public#346",
+      "matched_branch": "audit/version-registry-icm-boundary-20261022",
+      "classification": "BRANCH_STACK_CONFIRMED_BY_METADATA"
+    }
+  ],
+  "changed_file_inspection": [
+    {
+      "repository": "gmodrasa7-rgb/AUREN-9",
+      "number": 127,
+      "files": [
+        "AGENTS.md",
+        "tests/test_ivs0r_conversation_continuity_contract.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-9",
+      "number": 111,
+      "files": [
+        ".github/dependabot.yml",
+        ".github/workflows/ag-community-discovery.yml",
+        ".github/workflows/benchmarks.yml",
+        ".github/workflows/tests.yml",
+        "AGENTS.md",
+        "README.md",
+        "research/CHATGPT_WORK_EXECUTION_EVAL_v1.md",
+        "research/IVS-0R_RESPONSE_AND_RESEARCH_CONTINUITY_v1_1.md",
+        "research/REAL_CONVERSATION_MEMORY_EVALUATION_v1.md",
+        "research/chatgpt_execution_regression_cases_v1.jsonl",
+        "research/purpose_drift_gate_implementation_20261212.json",
+        "tests/test_auren_contract_audit.py",
+        "tests/test_auren_execution_eval.py",
+        "tests/test_chatgpt_execution_regression_cases.py",
+        "tests/test_execution_tasks.py",
+        "tests/test_ivs0r_audit.py",
+        "tests/test_purpose_drift_gate.py",
+        "tools/auren_contract_audit.py",
+        "tools/auren_execution_eval.py",
+        "tools/auren_tasks.py",
+        "tools/ivs0r_audit.py",
+        "tools/purpose_drift_gate.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-9",
+      "number": 128,
+      "files": [
+        ".github/workflows/tests.yml",
+        "archive/README.md",
+        "archive/archive_manifest.schema.json",
+        "archive/snapshots/2026-12-20.open-pull-requests.json",
+        "requirements-archive.txt",
+        "tests/test_archive_manifest_validator.py",
+        "tools/validate_archive_manifest.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "number": 4,
+      "files": [
+        ".github/workflows/cgisa-tests.yml",
+        "README.md",
+        "cgisa_answer_atlas.py",
+        "cgisa_benchmark.py",
+        "cgisa_reference_runtime.py",
+        "cgisa_trace_atlas.py",
+        "docs/AUREN_ASM_MOBILE_v1.md",
+        "docs/AUREN_CGISA_HARDWARE_ISA_RESEARCH_v1.md",
+        "docs/AUREN_COMMON_COMPUTATION_ANSWER_ATLAS_v1.md",
+        "specs/cgisa-op-v1.schema.json",
+        "specs/cgisa-registry-v1.json",
+        "tests/test_cgisa_answer_atlas.py",
+        "tests/test_cgisa_benchmark.py",
+        "tests/test_cgisa_reference_runtime.py",
+        "tests/test_cgisa_trace_atlas.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "number": 5,
+      "files": [
+        ".github/workflows/cgisa-tests.yml",
+        "README.md",
+        "cgisa_answer_atlas.py",
+        "cgisa_benchmark.py",
+        "cgisa_reference_runtime.py",
+        "docs/AUREN_COMMON_COMPUTATION_ANSWER_ATLAS_v1.md",
+        "docs/IVS0R_CGISA_CORRECTNESS_FOUNDATION_2026-12-12.md",
+        "tests/test_cgisa_answer_atlas.py",
+        "tests/test_cgisa_benchmark.py",
+        "tests/test_cgisa_reference_runtime.py",
+        "tests/test_cgisa_schema.py",
+        "tests/test_cgisa_trace_atlas.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "number": 6,
+      "files": [
+        ".github/workflows/llm-benchmark-tests.yml",
+        "README.md",
+        "benchmarks/LLM_PILOT_RUNNER.md",
+        "benchmarks/auren_llm_analyze.py",
+        "benchmarks/auren_llm_runner.py",
+        "benchmarks/llm_pilot_manifest_v1.json",
+        "docs/AUREN_LLM_BENCHMARK_LEARNING_PROTOCOL_v1.md",
+        "docs/IVS0R_LLM_BENCHMARK_AUDIT_ADDENDUM_2026-12-12.md",
+        "docs/IVS0R_LLM_BENCHMARK_AUDIT_v1.md",
+        "docs/IVS0R_LLM_DATASET_PROVENANCE_GATE_v1.md",
+        "docs/IVS0R_SIGNED_DATASET_REVIEW_ATTESTATION_POLICY_v1.md",
+        "tests/test_auren_llm_analyze.py",
+        "tests/test_auren_llm_runner.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "number": 402,
+      "files": [
+        "AUTONOMOUS_RESEARCH_STATE.json",
+        "experiments/e011/README_EN.md",
+        "experiments/e011/README_KO.md",
+        "experiments/e011/RESULT.json",
+        "experiments/e011/e011.py",
+        "experiments/e011/test_e011.py",
+        "knowledge/language-edition-register.json",
+        "navigation/RESEARCH_TOC_EN.md",
+        "navigation/RESEARCH_TOC_KO.md",
+        "operations/PI_RISE_V0_2_0_VERSION_MANIFEST.json",
+        "research/PUBLIC_EVIDENCE_INDEX_EN.md",
+        "research/PUBLIC_EVIDENCE_INDEX_KO.md",
+        "tests/test_pi_flr_replay_gate.py",
+        "tools/pi_flr_replay_gate.py"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "number": 403,
+      "files": [
+        ".github/workflows/e009-prereg-audit.yml",
+        "README.md",
+        "experiments/e009/GLOBAL_SENSITIVITY.json",
+        "experiments/e009/RESULT_EN.md",
+        "experiments/e009/RESULT_KO.md",
+        "experiments/e009/global_sensitivity.py",
+        "experiments/e009/penalty_sensitivity.py",
+        "experiments/e009/test_global_sensitivity.py",
+        "experiments/e009/test_penalty_sensitivity.py",
+        "funding/PI_RISE_APPLICANT_PACK_EN_KO.md",
+        "navigation/AI_REVIEW_EN.md",
+        "navigation/AI_REVIEW_KO.md",
+        "navigation/FIVE_MINUTES_EN.md",
+        "navigation/FIVE_MINUTES_KO.md",
+        "navigation/ONE_MINUTE_EN.md",
+        "navigation/ONE_MINUTE_KO.md",
+        "navigation/RESEARCH_PROGRAM_EN.md",
+        "navigation/RESEARCH_PROGRAM_KO.md",
+        "navigation/RESEARCH_VERSIONS_EN_KO.md",
+        "navigation/START_HERE_EN.md",
+        "navigation/START_HERE_KO.md",
+        "operations/PI_RISE_CASH_TIMING_VERSION_MANIFEST.json",
+        "operations/PI_RISE_V0_2_0_VERSION_MANIFEST.json",
+        "research/PUBLIC_EVIDENCE_INDEX_EN.md",
+        "research/PUBLIC_EVIDENCE_INDEX_KO.md"
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "number": 404,
+      "files": [
+        "AUTONOMOUS_RESEARCH_STATE.json",
+        "tests/test_pi_flr_replay_gate.py",
+        "tools/pi_flr_replay_gate.py"
+      ]
+    }
+  ],
+  "shared_path_overlaps": [
+    {
+      "repository": "gmodrasa7-rgb/AUREN-9",
+      "path": "AGENTS.md",
+      "pull_requests": [
+        127,
+        111
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-9",
+      "path": ".github/workflows/tests.yml",
+      "pull_requests": [
+        111,
+        128
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": ".github/workflows/cgisa-tests.yml",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "README.md",
+      "pull_requests": [
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "cgisa_answer_atlas.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "cgisa_benchmark.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "cgisa_reference_runtime.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "docs/AUREN_COMMON_COMPUTATION_ANSWER_ATLAS_v1.md",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "tests/test_cgisa_answer_atlas.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "tests/test_cgisa_benchmark.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "tests/test_cgisa_reference_runtime.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/AUREN-All",
+      "path": "tests/test_cgisa_trace_atlas.py",
+      "pull_requests": [
+        4,
+        5
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "AUTONOMOUS_RESEARCH_STATE.json",
+      "pull_requests": [
+        402,
+        404
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "operations/PI_RISE_V0_2_0_VERSION_MANIFEST.json",
+      "pull_requests": [
+        402,
+        403
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "research/PUBLIC_EVIDENCE_INDEX_EN.md",
+      "pull_requests": [
+        402,
+        403
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "research/PUBLIC_EVIDENCE_INDEX_KO.md",
+      "pull_requests": [
+        402,
+        403
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "tests/test_pi_flr_replay_gate.py",
+      "pull_requests": [
+        402,
+        404
+      ]
+    },
+    {
+      "repository": "gmodrasa7-rgb/project-intersection-public",
+      "path": "tools/pi_flr_replay_gate.py",
+      "pull_requests": [
+        402,
+        404
+      ]
+    }
+  ],
+  "limitations": [
+    "Branch-stack edges are inferred from exact base_ref == another open PR head_ref; commit ancestry and merge-base equality were not independently verified.",
+    "Changed-file overlap inspection covers only the nine listed PRs, not all 146 open PRs.",
+    "Shared README.md overlaps across repositories are separate repository-local files, not same-file conflicts.",
+    "A shared path is a review/conflict signal, not proof of semantic conflict.",
+    "No PR disposition is changed by this audit."
+  ]
+}

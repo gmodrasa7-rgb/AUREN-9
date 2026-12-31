@@ -149,6 +149,14 @@ BEGIN
      AND sequence=(SELECT MAX(sequence) FROM execution_events WHERE task_id=OLD.task_id)
      AND from_state=OLD.state AND to_state=NEW.state AND action='STATE_TRANSITION'
  ) THEN RAISE(ABORT,'state update requires matching append-only transition event') END;
+ SELECT CASE WHEN NEW.state IN ('INVESTIGATED','DESIGNED','IMPLEMENTED','TESTED','VERIFIED','COMMITTED','PERSISTED')
+   AND NOT EXISTS (
+     SELECT 1 FROM execution_events
+     WHERE task_id=OLD.task_id
+       AND sequence=(SELECT MAX(sequence) FROM execution_events WHERE task_id=OLD.task_id)
+       AND json_extract(payload_json,'$.context_gate.status')='PASS'
+   )
+ THEN RAISE(ABORT,'consequential transition requires PASS context-gate receipt') END;
 END;
 CREATE TRIGGER IF NOT EXISTS execution_events_no_update BEFORE UPDATE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS execution_events_no_delete BEFORE DELETE ON execution_events BEGIN SELECT RAISE(ABORT,'execution_events is append-only'); END;

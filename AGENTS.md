@@ -85,3 +85,8 @@ Track, where applicable:
 - efficiency: latency percentiles, throughput, resource use.
 
 Every metric must include numerator/denominator or sample count, benchmark/data version, and evaluation environment. Mark unavailable metrics UNKNOWN rather than estimating them.
+
+
+## Enforcement status
+
+This contract is agent-facing repository guidance. It is not, by itself, a machine-enforced runtime gate. The currently observed CI job runs unit tests and Python compilation; it does not verify that every agent actually followed the investigate → verify → refine → accumulate → compute sequence. Report this distinction explicitly until a separate CI policy checker or execution wrapper is implemented and tested.

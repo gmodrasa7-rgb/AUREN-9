@@ -49,7 +49,7 @@ class MemoryRecoveryTests(unittest.TestCase):
             "INSERT INTO tasks(task_id,title,status,checkpoint,next_action) "
             "VALUES(?,?,?,?,?)",
             ("t1", "AUREN GEAR context recovery task", "RUNNING",
-             "Cross-category retrieval audit", "Add regression coverage"),
+             "Cross-category retrieval audit", "Recover context after reboot"),
         )
         con.commit()
         con.close()
@@ -86,6 +86,18 @@ class MemoryRecoveryTests(unittest.TestCase):
         result = recover(self.db, "context AUREN", limit=10)
         task = next(x for x in result["results"] if x["entity_type"] == "task")
         self.assertEqual(task["entity_id"], "t1")
+
+    def test_searches_task_next_action(self):
+        result = recover(self.db, "context reboot", limit=10)
+        task = next(x for x in result["results"] if x["entity_type"] == "task")
+        self.assertEqual(task["entity_id"], "t1")
+        self.assertIn("Recover context after reboot", task["next_action"])
+
+    def test_searches_decision_evidence_refs(self):
+        result = recover(self.db, "e1", limit=10)
+        decision = next(x for x in result["results"] if x["entity_type"] == "decision")
+        self.assertEqual(decision["entity_id"], "d1")
+        self.assertEqual(decision["evidence_refs"], "e1")
 
     def test_does_not_modify_database(self):
         before = self.db.read_bytes()

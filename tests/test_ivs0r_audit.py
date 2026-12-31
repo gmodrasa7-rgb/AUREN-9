@@ -1,4 +1,4 @@
-import json, sqlite3, subprocess, sys, tempfile, unittest
+import hashlib, json, sqlite3, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
@@ -10,9 +10,20 @@ class IVS0RAuditTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory()
   self.db=str(Path(self.tmp.name)/'audit.sqlite')
   subprocess.run([sys.executable,str(CLI),'init','--db',self.db],check=True,capture_output=True,text=True)
+  con=sqlite3.connect(self.db)
+  con.execute("INSERT INTO memory_items(memory_id,memory_type,title,body,scope,confidence) VALUES(?,?,?,?,?,?)",
+              ("m-audit","PROCEDURAL","Audit test constraint","Synthetic current context for audit tests","test",1.0))
+  row=con.execute("SELECT memory_id,memory_type,title,body,status,scope,confidence,valid_from,valid_until,created_at,updated_at FROM memory_items WHERE memory_id='m-audit'").fetchone()
+  names=["memory_id","memory_type","title","body","status","scope","confidence","valid_from","valid_until","created_at","updated_at"]
+  canonical=json.dumps(dict(zip(names,row)),ensure_ascii=False,sort_keys=True,separators=(",",":"))
+  digest=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+  con.commit(); con.close()
+  self.context_manifest={'manifest_id':'audit-context-v1','version':1,'owner':'synthetic-test','scope':'audit fixture','requirements':[{'entity_type':'memory','entity_id':'m-audit','query':'Synthetic current context for audit tests','content_sha256':digest}],'coverage_attestation':True}
   self.task=json.loads(subprocess.run([sys.executable,str(CLI),'create','--db',self.db,'--objective','audit test','--implementer-id','writer-1','--idempotency-key','audit-1','--acceptance-json','["criterion A"]'],check=True,capture_output=True,text=True).stdout)['task_id']
  def tearDown(self): self.tmp.cleanup()
  def advance(self,state,evidence):
+  evidence=dict(evidence)
+  evidence.setdefault('context_manifest',self.context_manifest)
   subprocess.run([sys.executable,str(CLI),'transition','--db',self.db,'--task',self.task,'--to-state',state,'--evidence-json',json.dumps(evidence)],check=True,capture_output=True,text=True)
  def complete(self):
   self.advance('INVESTIGATED',{'sources':['official docs'],'search_scope':'official docs + repo','prior_work_reviewed':True})

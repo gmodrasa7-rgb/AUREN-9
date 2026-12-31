@@ -106,6 +106,19 @@ class ContextGateTests(unittest.TestCase):
         result = evaluate_context_manifest(self.db, self.manifest([req]))
         self.assertEqual(result["status"], "NOT_RECOVERED")
 
+    def test_superseded_memory_is_rejected(self):
+        self.con.execute("UPDATE memory_items SET status='SUPERSEDED' WHERE memory_id='m-current'")
+        self.con.commit()
+        req = self.requirement("memory", "m-current", "CC01 safety constraint")
+        result = evaluate_context_manifest(self.db, self.manifest([req]))
+        self.assertEqual(result["status"], "NOT_RECOVERED")
+
+    def test_unattested_manifest_is_unknown(self):
+        manifest = self.manifest([self.requirement("memory", "m-current", "CC01 safety constraint")])
+        manifest["coverage_attestation"] = False
+        result = evaluate_context_manifest(self.db, manifest)
+        self.assertEqual(result["status"], "UNKNOWN")
+
     def test_absent_record_is_not_recovered(self):
         req = {"entity_type": "memory", "entity_id": "missing", "query": "CC01 safety constraint", "content_sha256": "1" * 64}
         result = evaluate_context_manifest(self.db, self.manifest([req]))
